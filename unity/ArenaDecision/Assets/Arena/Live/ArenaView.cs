@@ -44,7 +44,12 @@ namespace ArenaDecision.Live
 
         private void OnDestroy() { foreach (var m in _mats.Values) Destroy(m); }
 
-        public void Build(ArenaMap map, string[] names, Coord[] positions)
+        /// <summary>Column letter / row number of a board edge label: the same convention as Coord.Name.</summary>
+        public static string ColumnLabel(int x) => new Coord(x, 0).Name.Substring(0, 1);
+        public static string RowLabel(int y) => new Coord(0, y).Name.Substring(1);
+
+        /// <summary>`dockRight`: a side panel covers the right part of the screen (human choice), so the board is shifted left of it.</summary>
+        public void Build(ArenaMap map, string[] names, Coord[] positions, bool dockRight = false)
         {
             Clear();
             if (_white == null) _white = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4);
@@ -60,6 +65,7 @@ namespace ArenaDecision.Live
                 r.sharedMaterial = Mat(wall ? Wall : (x + y) % 2 == 0 ? FloorA : FloorB);
             }
             for (int i = 0; i < names.Length; i++) _bodies.Add(NewBody(i, names[i], positions[i]));
+            AddBoardLabels(map);
 
             // Fit the orthographic camera (rotation set by the scene, 30°/45°) on the arena centre.
             var centre = new Vector3((map.Size - 1) / 2f, 0.5f, (map.Height - 1) / 2f);
@@ -67,6 +73,31 @@ namespace ArenaDecision.Live
             bool tall = names.Length > 4; // two scoreboard rows: leave more room above (arena lower, a bit smaller)
             cam.orthographicSize = side * (tall ? 0.74f : 0.68f);
             cam.transform.position = centre - cam.transform.forward * 40f - cam.transform.up * side * (tall ? 0.02f : 0.12f);
+            if (dockRight) cam.transform.position += cam.transform.right * (0.275f * cam.orthographicSize * cam.aspect); // half of the 528 px panel, in world units
+        }
+
+        // Column letters on the south edge, row numbers on the west edge (both face the camera), and an «N» with an arrow on the north edge.
+        private void AddBoardLabels(ArenaMap map)
+        {
+            var grey = new Color(0.92f, 0.94f, 0.97f);
+            for (int x = 0; x < map.Size; x++) AddText(transform, ColumnLabel(x), new Vector3(x, 0.3f, -0.95f), 0.06f, grey);
+            for (int y = 0; y < map.Height; y++) AddText(transform, RowLabel(y), new Vector3(-0.95f, 0.3f, y), 0.06f, grey);
+
+            var gold = new Color(1f, 0.85f, 0.3f);
+            float cx = (map.Size - 1) / 2f, edge = map.Height - 0.5f; // z of the north edge
+            AddBar3D(new Vector3(cx, 0.06f, edge + 0.3f), new Vector3(0.1f, 0.04f, 0.6f), 0f, gold);                        // shaft, pointing +Z (north)
+            AddBar3D(new Vector3(cx - 0.11f, 0.06f, edge + 0.49f), new Vector3(0.1f, 0.04f, 0.34f), 45f, gold);            // arrow head
+            AddBar3D(new Vector3(cx + 0.11f, 0.06f, edge + 0.49f), new Vector3(0.1f, 0.04f, 0.34f), -45f, gold);
+            AddText(transform, "N", new Vector3(cx, 0.35f, edge + 1.05f), 0.09f, gold).fontStyle = FontStyle.Bold;
+        }
+
+        private void AddBar3D(Vector3 pos, Vector3 scale, float yaw, Color c)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(transform);
+            go.transform.position = pos; go.transform.localScale = scale; go.transform.rotation = Quaternion.Euler(0, yaw, 0);
+            go.GetComponent<Renderer>().sharedMaterial = Mat(c);
         }
 
         /// <summary>Removes tiles, capsules and floating numbers of the previous match.</summary>

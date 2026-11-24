@@ -120,8 +120,6 @@ namespace ArenaDecision.Live
         private float _busyUntil;
         private bool _choosing; // a human request is on screen: playback waits
         private HumanRequest _shown; // the request the panel belongs to
-        private float _choiceOpenedAt;
-        private const float KeyGrace = 0.25f; // a key still held from the previous question must not answer this one
         private float _think;
         private bool _firstDecisionShot;
         private string _shotsDir;
@@ -175,13 +173,19 @@ namespace ArenaDecision.Live
             if (Time.time >= _quitAt) { _quitAt = float.MaxValue; Application.Quit(); }
 
             if (_choosing && !_shown.IsOpen) CloseChoice(); // answered elsewhere or cancelled (abandon, turn limit, shutdown)
-            if (_choosing && Time.time >= _choiceOpenedAt + KeyGrace) PollKeys();
+            if (_choosing) PollKeys();
 
-            while (!_choosing && Time.time >= _busyUntil && _queue.TryDequeue(out var it))
-            {
-                if (it.Gen != _gen) continue; // item of an abandoned match
+            while (!_choosing && Time.time >= _busyUntil && TryDequeueCurrent(_queue, _gen, out var it))
                 _busyUntil = Time.time + Play(it);
-            }
+        }
+
+        /// <summary>Next item of match generation `gen`; items of abandoned matches are discarded on the way.</summary>
+        public static bool TryDequeueCurrent(ConcurrentQueue<LiveItem> q, int gen, out LiveItem item)
+        {
+            while (q.TryDequeue(out item))
+                if (item.Gen == gen) return true;
+            item = null;
+            return false;
         }
 
         private void PollKeys()
@@ -208,7 +212,7 @@ namespace ArenaDecision.Live
             switch (it.Kind)
             {
                 case ItemKind.Init:
-                    view.Build(it.Map, it.Names, it.Positions);
+                    view.Build(it.Map, it.Names, it.Positions, human != null);
                     _names = it.Names;
                     hud.Init(it.Names);
                     hud.SetFighters(it.Snap);
@@ -235,7 +239,7 @@ namespace ArenaDecision.Live
                     return PlayEvent(it.Event);
                 case ItemKind.HumanChoice:
                     if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
-                    _choosing = true; _shown = it.Request; _choiceOpenedAt = Time.time;
+                    _choosing = true; _shown = it.Request;
                     var req = it.Request;
                     hud.ShowChoice(it.Choices, l => Pick(l, req));
                     return 0;
