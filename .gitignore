@@ -8,3 +8,5 @@ unity/**/UserSettings/
 *.db
 .superpowers/
 data/
+unity/test-results.xml
+unity/*.log
