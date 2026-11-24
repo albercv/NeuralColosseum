@@ -63,5 +63,35 @@ namespace ArenaDecision.EditorTests
             Assert.IsTrue(b.Submit('A'));
             Assert.IsFalse(b.Submit('A'));
         }
+    
+        [Test]
+        public void Submit_ForStaleRequest_IsIgnoredAndRequestIsClosed()
+        {
+            var reqs = new List<HumanRequest>();
+            var b = new HumanBrain(reqs.Add);
+            b.ChooseAsync(Req(), CancellationToken.None);
+            Assert.IsTrue(reqs[0].IsOpen);
+            Assert.IsTrue(b.Submit('A', reqs[0]));
+            Assert.IsFalse(reqs[0].IsOpen);
+            b.ChooseAsync(Req(), CancellationToken.None); // second step of a two-step question
+            Assert.IsTrue(reqs[1].IsOpen);
+            Assert.IsFalse(b.Submit('A', reqs[0]), "a panel of the first request must not answer the second");
+            Assert.IsTrue(reqs[1].IsOpen);
+            Assert.IsTrue(b.Submit('A', reqs[1]));
+        }
+
+        [Test]
+        public void Cancel_ClosesRequest_AndDisposesRegistration()
+        {
+            HumanRequest got = null;
+            var b = new HumanBrain(r => got = r);
+            using (var cts = new CancellationTokenSource())
+            {
+                b.ChooseAsync(Req(), cts.Token);
+                Assert.IsTrue(b.Submit('A', got));
+                Assert.DoesNotThrow(() => cts.Cancel()); // registration already disposed: nothing runs against the completed task
+                Assert.IsFalse(got.IsOpen);
+            }
+        }
     }
 }

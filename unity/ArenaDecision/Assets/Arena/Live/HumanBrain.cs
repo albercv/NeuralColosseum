@@ -12,12 +12,17 @@ namespace ArenaDecision.Live
     {
         public int FighterId;
         public DecisionQuestion Question;
+        public ArenaDecision.Core.Game.MatchState State; // read on the runner thread only (it is paused while the human chooses)
+        internal Task Done;
+
+        /// <summary>True until this very request is answered or cancelled.</summary>
+        public bool IsOpen => Done != null && !Done.IsCompleted;
     }
 
     /// <summary>Seat played by the person at the keyboard: ChooseAsync waits (runner thread) until Submit is called (main thread).</summary>
     public sealed class HumanBrain : IBrain
     {
-        private sealed class Pending { public TaskCompletionSource<BrainChoice> Tcs; public HashSet<char> Letters; }
+        private sealed class Pending { public TaskCompletionSource<BrainChoice> Tcs; public HashSet<char> Letters; public HumanRequest Request; public CancellationTokenRegistration Reg; }
 
         private readonly Action<HumanRequest> _onRequest;
         private volatile Pending _pending;
@@ -37,18 +42,23 @@ namespace ArenaDecision.Live
                 Tcs = new TaskCompletionSource<BrainChoice>(TaskCreationOptions.RunContinuationsAsynchronously),
                 Letters = new HashSet<char>(r.Question.Options.Select(o => o.Letter)),
             };
+            p.Request = new HumanRequest { FighterId = r.FighterId, Question = r.Question, State = r.State, Done = p.Tcs.Task };
             _pending = p;
-            ct.Register(() => p.Tcs.TrySetCanceled(ct)); // also covers the turn limit and app shutdown
-            _onRequest(new HumanRequest { FighterId = r.FighterId, Question = r.Question });
+            p.Reg = ct.Register(() => p.Tcs.TrySetCanceled(ct)); // also covers the turn limit, abandon and app shutdown
+            _onRequest(p.Request);
             return p.Tcs.Task;
         }
 
-        /// <summary>True only if a request is pending, the letter is one of its options, and this call completed it.</summary>
-        public bool Submit(char letter)
+        public bool Submit(char letter) => Submit(letter, null);
+
+        /// <summary>True only if a request is pending, it is `only` (when given), the letter is one of its options, and this call completed it.</summary>
+        public bool Submit(char letter, HumanRequest only)
         {
             var p = _pending;
-            if (p == null || !p.Letters.Contains(letter)) return false;
-            return p.Tcs.TrySetResult(new BrainChoice(letter, new Dictionary<char, double> { [letter] = 1.0 }, 1.0));
+            if (p == null || !p.Letters.Contains(letter) || (only != null && !ReferenceEquals(only, p.Request))) return false;
+            if (!p.Tcs.TrySetResult(new BrainChoice(letter, new Dictionary<char, double> { [letter] = 1.0 }, 1.0))) return false;
+            p.Reg.Dispose(); // the token outlives the request: do not leave the callback registered
+            return true;
         }
     }
 }
