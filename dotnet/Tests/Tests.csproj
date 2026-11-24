@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
     <ProjectReference Include="../Ollama/Ollama.csproj" />
+    <ProjectReference Include="../Storage/Storage.csproj" />
   </ItemGroup>
 </Project>
