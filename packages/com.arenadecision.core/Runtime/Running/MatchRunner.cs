@@ -61,6 +61,7 @@ namespace ArenaDecision.Core.Running
                 var me = state.Fighters[fid];
                 string? turnError = null;
                 TimeSpan load = TimeSpan.Zero;
+                _observer?.OnTurnStarting(fid);
                 using (var pcts = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
                     pcts.CancelAfter(_preloadLimit);

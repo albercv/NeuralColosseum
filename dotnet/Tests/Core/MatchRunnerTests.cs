@@ -202,7 +202,9 @@ namespace ArenaDecision.Tests.Core
         private sealed class Spy : IMatchObserver
         {
             public int Turns, Decisions; public List<GameEvent> Events = new List<GameEvent>();
-            public void OnTurnStarted(int fighterId, TimeSpan load) => Turns++;
+            public List<string> Calls = new List<string>();
+            public void OnTurnStarting(int fighterId) => Calls.Add("starting " + fighterId);
+            public void OnTurnStarted(int fighterId, TimeSpan load) { Turns++; Calls.Add("started " + fighterId); }
             public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think) => Decisions++;
             public void OnEvents(IReadOnlyList<GameEvent> e) => Events.AddRange(e);
         }
@@ -218,6 +220,20 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(store.Turns.Count, spy.Turns);
             Assert.Equal(state!.Events, spy.Events);
             Assert.Equal(res.EventHash, EventLog.Hash(store.Events.Where(e => e.MatchId == res.MatchId).Select(e => e.Event)));
+        }
+
+        [Fact] public async Task Observer_TurnStarting_PrecedesTurnStarted_ForEachTurn()
+        {
+            var spy = new Spy();
+            await new MatchRunner(C, new InMemoryMatchStore(), spy, TimeSpan.FromSeconds(60))
+                .RunAsync(1, 7, new IBrain[] { new RandomBot(1), new RandomBot(2) }, CancellationToken.None);
+            Assert.True(spy.Turns > 0);
+            Assert.Equal(2 * spy.Turns, spy.Calls.Count);
+            for (int i = 0; i < spy.Calls.Count; i += 2)
+            {
+                Assert.StartsWith("starting ", spy.Calls[i]);
+                Assert.Equal("started " + spy.Calls[i].Substring(9), spy.Calls[i + 1]);
+            }
         }
 
         [Fact] public async Task StoreThrowing_Propagates_NotATurnFailure()

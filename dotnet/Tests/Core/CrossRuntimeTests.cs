@@ -18,7 +18,6 @@ namespace ArenaDecision.Tests.Core
         {
             var runner = new MatchRunner(RulesConfig.Default, new InMemoryMatchStore(), null, TimeSpan.FromSeconds(60));
             var res = await runner.RunAsync(1, 123, new IBrain[] { new RandomBot(1), new RandomBot(2), new RandomBot(3) }, CancellationToken.None);
-            Console.WriteLine("EVENTHASH=" + res.EventHash);
             Assert.Equal(PinnedHash, res.EventHash);
         }
     }

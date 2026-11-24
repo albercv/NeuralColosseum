@@ -9,6 +9,8 @@ namespace ArenaDecision.Core.Running
 {
     public interface IMatchObserver
     {
+        /// <summary>Right before the brain preload (R16: HUD loading overlay).</summary>
+        void OnTurnStarting(int fighterId);
         void OnTurnStarted(int fighterId, TimeSpan load);
         void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think);
         void OnEvents(IReadOnlyList<GameEvent> events);

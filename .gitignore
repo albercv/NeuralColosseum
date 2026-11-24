@@ -10,3 +10,7 @@ unity/**/UserSettings/
 data/
 unity/test-results.xml
 unity/*.log
+unity/**/*.csproj
+unity/**/*.sln
+unity/**/.vsconfig
+unity/Build/
