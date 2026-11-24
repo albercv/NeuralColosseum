@@ -80,8 +80,11 @@ namespace ArenaDecision.Live
 
         public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
         {
-            var top = c.Probabilities.OrderByDescending(p => p.Value).Take(3)
-                .Select(p => new KeyValuePair<string, double>(Spanish(q.Options.First(o => o.Letter == p.Key)), p.Value))
+            // Never throw here: an observer exception aborts the match (R14).
+            var top = c.Probabilities.OrderByDescending(p => p.Value)
+                .Select(p => new { Opt = q.Options.FirstOrDefault(o => o.Letter == p.Key), P = p.Value })
+                .Where(x => x.Opt != null).Take(3)
+                .Select(x => new KeyValuePair<string, double>(Spanish(x.Opt), x.P))
                 .ToList();
             _queue.Enqueue(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap() });
         }
