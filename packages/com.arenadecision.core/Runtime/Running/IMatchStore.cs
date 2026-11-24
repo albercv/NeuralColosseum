@@ -13,7 +13,7 @@ namespace ArenaDecision.Core.Running
         long BeginMatch(long batchId, ulong seed, string rulesVersion, IReadOnlyList<string> seatNames);
         long RecordTurn(long matchId, int round, int fighterId, TimeSpan load);
         void RecordDecision(long turnId, int step, DecisionQuestion q, BrainChoice? c, TimeSpan think, string? error);
-        void FinishTurn(long turnId, TimeSpan think, bool failed);
+        void FinishTurn(long turnId, TimeSpan think, bool failed, string? error);
         void RecordEvents(long matchId, IReadOnlyList<GameEvent> events);
         void EndMatch(long matchId, MatchResult r);
     }

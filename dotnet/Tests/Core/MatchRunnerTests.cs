@@ -93,9 +93,12 @@ namespace ArenaDecision.Tests.Core
                 if (slow.Calls == 1) await Task.Delay(5000, ct);
                 return Find(r, ActionKind.EndTurn);
             };
-            var sw = System.Diagnostics.Stopwatch.StartNew();
             var res = await Runner(store, 100).RunAsync(1, 9, new IBrain[] { slow, new RandomBot(1) }, CancellationToken.None);
-            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1));
+            var failedTurn = store.Turns.Single(t => t.Failed);
+            Assert.True(failedTurn.Think < TimeSpan.FromSeconds(1));
+            Assert.Equal("turn time limit", failedTurn.Error);
+            Assert.True(res.Seats[0].MeanThinkMs * (res.Seats[0].Decisions + 1) >= 90); // R13: the timed-out decision counts in the mean
+            Assert.Equal(res.Seats[0].Decisions + 1, store.Decisions.Count(d => store.Turns.Single(t => t.Id == d.TurnId).FighterId == 0));
             Assert.Equal(1, res.Seats[0].Failures);
             Assert.Contains(store.Decisions, d => d.Choice == null && d.Error == "turn time limit");
         }
@@ -172,6 +175,61 @@ namespace ArenaDecision.Tests.Core
             var t = store.Turns.First(x => x.FighterId == 0);
             Assert.True(t.Load >= TimeSpan.FromMilliseconds(300));
             Assert.All(store.Turns.Where(x => x.FighterId == 0), x => Assert.True(x.Think < TimeSpan.FromMilliseconds(200)));
+        }
+
+        [Fact] public async Task PrepareThrows_FailsTurnWithError_MatchCompletes()
+        {
+            var store = new InMemoryMatchStore();
+            var bad = new FakeBrain("BAD", EndTurn) { Prepare = _ => throw new InvalidOperationException("no model") };
+            var res = await Runner(store).RunAsync(1, 9, new IBrain[] { bad, new RandomBot(1) }, CancellationToken.None);
+            Assert.True(res.Seats[0].Failures > 0);
+            Assert.Equal(0, bad.Calls);
+            Assert.All(store.Turns.Where(t => t.FighterId == 0), t => { Assert.True(t.Failed); Assert.Contains("no model", t.Error); });
+            Assert.Contains(store.Events, e => e.Event.Kind == GameEventKind.LevelEnded);
+        }
+
+        [Fact] public async Task PreloadTooSlow_FailsTurn_Preload()
+        {
+            var store = new InMemoryMatchStore();
+            var slow = new FakeBrain("SLOW", EndTurn) { Prepare = async ct => { await Task.Delay(5000, ct); return TimeSpan.Zero; } };
+            var runner = new MatchRunner(C, store, null, TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(50));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var res = await runner.RunAsync(1, 9, new IBrain[] { slow, new RandomBot(1) }, CancellationToken.None);
+            Assert.True(res.Seats[0].Failures > 0);
+            Assert.All(store.Turns.Where(t => t.FighterId == 0), t => { Assert.True(t.Failed); Assert.Contains("preload", t.Error); });
+        }
+
+        private sealed class Spy : IMatchObserver
+        {
+            public int Turns, Decisions; public List<GameEvent> Events = new List<GameEvent>();
+            public void OnTurnStarted(int fighterId, TimeSpan load) => Turns++;
+            public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think) => Decisions++;
+            public void OnEvents(IReadOnlyList<GameEvent> e) => Events.AddRange(e);
+        }
+
+        [Fact] public async Task Observer_GetsEverything_AndHashMatchesStoredEvents()
+        {
+            var store = new InMemoryMatchStore(); var spy = new Spy();
+            MatchState? state = null;
+            var runner = new MatchRunner(C, store, spy, TimeSpan.FromSeconds(60));
+            runner.StateFactory = (n, rng) => state = MatchEngine.NewLevel1(n, rng);
+            var res = await runner.RunAsync(1, 123, new IBrain[] { new RandomBot(1), new RandomBot(2) }, CancellationToken.None);
+            Assert.True(spy.Turns > 0 && spy.Decisions > 0);
+            Assert.Equal(store.Turns.Count, spy.Turns);
+            Assert.Equal(state!.Events, spy.Events);
+            Assert.Equal(res.EventHash, EventLog.Hash(store.Events.Where(e => e.MatchId == res.MatchId).Select(e => e.Event)));
+        }
+
+        [Fact] public async Task StoreThrowing_Propagates_NotATurnFailure()
+        {
+            var store = new ThrowingStore();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Runner(store).RunAsync(1, 1, new IBrain[] { new RandomBot(1), new RandomBot(2) }, CancellationToken.None));
+        }
+
+        private sealed class ThrowingStore : InMemoryMatchStore
+        {
+            public override void RecordDecision(long turnId, int step, DecisionQuestion q, BrainChoice? c, TimeSpan think, string? error) =>
+                throw new InvalidOperationException("db down");
         }
 
         [Fact] public void EventLog_Serialize_IsStable()

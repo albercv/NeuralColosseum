@@ -20,13 +20,15 @@ namespace ArenaDecision.Core.Running
         private readonly IMatchStore _store;
         private readonly IMatchObserver? _observer;
         private readonly TimeSpan _turnLimit;
+        private readonly TimeSpan _preloadLimit;
 
         /// <summary>Tests inject MatchState.ForTest scenarios here.</summary>
         public Func<IReadOnlyList<string>, SeededRng, MatchState> StateFactory { get; set; } = MatchEngine.NewLevel1;
 
-        public MatchRunner(RulesConfig rules, IMatchStore store, IMatchObserver? observer, TimeSpan turnLimit)
+        public MatchRunner(RulesConfig rules, IMatchStore store, IMatchObserver? observer, TimeSpan turnLimit, TimeSpan? preloadLimit = null)
         {
             _rules = rules; _store = store; _observer = observer; _turnLimit = turnLimit;
+            _preloadLimit = preloadLimit ?? TimeSpan.FromMinutes(5);
         }
 
         public async Task<MatchResult> RunAsync(long batchId, ulong seed, IReadOnlyList<IBrain> seats, CancellationToken ct)
@@ -46,8 +48,8 @@ namespace ArenaDecision.Core.Running
             {
                 if (cursor >= state.Events.Count) return;
                 var batch = state.Events.Skip(cursor).ToList();
-                cursor = state.Events.Count;
                 _store.RecordEvents(matchId, batch);
+                cursor = state.Events.Count; // only after the store accepted them
                 _observer?.OnEvents(batch);
             }
 
@@ -56,72 +58,82 @@ namespace ArenaDecision.Core.Running
             {
                 Flush();
                 var brain = seats[fid];
-                bool failed = false;
+                var me = state.Fighters[fid];
+                string? turnError = null;
                 TimeSpan load = TimeSpan.Zero;
-                try { load = await brain.PrepareAsync(ct).ConfigureAwait(false); }
-                catch (Exception) when (!ct.IsCancellationRequested) { failed = true; }
+                using (var pcts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    pcts.CancelAfter(_preloadLimit);
+                    try { load = await brain.PrepareAsync(pcts.Token).ConfigureAwait(false); }
+                    catch (Exception ex)
+                    {
+                        if (ct.IsCancellationRequested) throw;
+                        turnError = ex is OperationCanceledException && pcts.IsCancellationRequested
+                            ? "preload time limit" : "preload failed: " + ex.Message;
+                    }
+                }
 
                 long turnId = _store.RecordTurn(matchId, state.Round, fid, load);
                 _observer?.OnTurnStarted(fid, load);
                 var think = Stopwatch.StartNew();
 
-                if (!failed)
+                using (var cts = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
-                    using (var cts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                    cts.CancelAfter(_turnLimit);
+                    var ask = new Stopwatch();
+
+                    // Only brain interaction (ChooseAsync + letter check) is a turn failure; everything else propagates.
+                    async Task<DecisionOption?> Ask(string ficha, DecisionQuestion q, int step)
                     {
-                        cts.CancelAfter(_turnLimit);
-                        DecisionQuestion? q = null;
-                        int step = 1;
-                        var ask = Stopwatch.StartNew();
+                        ask.Restart();
+                        BrainChoice? c = null; DecisionOption? o = null; string? err = null;
                         try
                         {
-                            var me = state.Fighters[fid];
-                            while (me.Alive && !engine.LevelOver)
-                            {
-                                var legal = Rules.LegalActions(state, fid, _rules);
-                                if (legal.Count < 2) break; // only EndTurn: brain not called
-                                var ficha = FichaBuilder.Build(state, fid, _rules);
-                                var plan = QuestionBuilder.ForActions(state, legal, _rules, shuffleRng);
-                                step = 1; q = plan.First;
-                                var opt = await AskAsync();
-                                if (opt.Action == null)
-                                {
-                                    step = 2; q = plan.Second(opt.Kind!.Value, shuffleRng);
-                                    opt = await AskAsync();
-                                }
-                                var action = opt.Action!;
-                                if (action.Kind == ActionKind.EndTurn) break;
-                                Rules.Apply(state, fid, action, _rules);
-                                engine.TryFinishLevel();
-                                Flush();
-
-                                async Task<DecisionOption> AskAsync()
-                                {
-                                    ask.Restart();
-                                    var c = await brain.ChooseAsync(new DecisionRequest(state, fid, ficha, q!, _rules), cts.Token).ConfigureAwait(false);
-                                    var o = q!.Options.FirstOrDefault(x => x.Letter == c.Letter);
-                                    if (o == null) throw new InvalidOperationException("Unknown letter '" + c.Letter + "'");
-                                    var t = ask.Elapsed;
-                                    _store.RecordDecision(turnId, step, q, c, t, null);
-                                    _observer?.OnDecision(fid, q, c, t);
-                                    thinkMs[fid].Add(t.TotalMilliseconds); probs[fid].Add(c.ChosenProbability);
-                                    return o;
-                                }
-                            }
+                            c = await brain.ChooseAsync(new DecisionRequest(state, fid, ficha, q, _rules), cts.Token).ConfigureAwait(false);
+                            o = q.Options.FirstOrDefault(x => x.Letter == c.Letter);
+                            if (o == null) err = "Unknown letter '" + c.Letter + "'";
                         }
                         catch (Exception ex)
                         {
                             if (ct.IsCancellationRequested) throw;
-                            failed = true;
-                            string err = ex is OperationCanceledException ? "turn time limit" : ex.Message;
-                            if (q != null) _store.RecordDecision(turnId, step, q, null, ask.Elapsed, err);
+                            err = ex is OperationCanceledException && cts.IsCancellationRequested ? "turn time limit"
+                                : ex is OperationCanceledException ? "brain cancelled: " + ex.Message : ex.Message;
                         }
+                        var t = ask.Elapsed;
+                        thinkMs[fid].Add(t.TotalMilliseconds);
+                        if (err != null)
+                        {
+                            _store.RecordDecision(turnId, step, q, null, t, err);
+                            turnError = err;
+                            return null;
+                        }
+                        _store.RecordDecision(turnId, step, q, c, t, null);
+                        _observer?.OnDecision(fid, q, c!, t);
+                        probs[fid].Add(c!.ChosenProbability);
+                        return o;
+                    }
+
+                    while (turnError == null && me.Alive && !engine.LevelOver)
+                    {
+                        var legal = Rules.LegalActions(state, fid, _rules);
+                        if (legal.Count < 2) break; // only EndTurn: brain not called
+                        var ficha = FichaBuilder.Build(state, fid, _rules);
+                        var plan = QuestionBuilder.ForActions(state, legal, _rules, shuffleRng);
+                        var opt = await Ask(ficha, plan.First, 1).ConfigureAwait(false);
+                        if (opt != null && opt.Action == null)
+                            opt = await Ask(ficha, plan.Second(opt.Kind!.Value, shuffleRng), 2).ConfigureAwait(false);
+                        if (opt == null) break;
+                        var action = opt.Action!;
+                        if (action.Kind == ActionKind.EndTurn) break;
+                        Rules.Apply(state, fid, action, _rules);
+                        engine.TryFinishLevel();
+                        Flush();
                     }
                 }
 
                 think.Stop();
-                if (failed) failures[fid]++;
-                _store.FinishTurn(turnId, think.Elapsed, failed);
+                if (turnError != null) failures[fid]++;
+                _store.FinishTurn(turnId, think.Elapsed, turnError != null, turnError);
                 if (!engine.LevelOver) engine.EndTurn();
                 Flush();
             }
@@ -129,7 +141,7 @@ namespace ArenaDecision.Core.Running
 
             var seatResults = state.Fighters.Select(f => new SeatResult(
                 f.Id, f.Name, f.Points, 1 + state.Fighters.Count(o => o.Points > f.Points), f.Alive,
-                thinkMs[f.Id].Count, failures[f.Id],
+                probs[f.Id].Count, failures[f.Id],
                 thinkMs[f.Id].Count == 0 ? 0 : thinkMs[f.Id].Average(),
                 probs[f.Id].Count == 0 ? 0 : probs[f.Id].Average())).ToList();
             var result = new MatchResult(matchId, seatResults, EventLog.Hash(state.Events));
