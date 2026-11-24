@@ -14,7 +14,7 @@ namespace ArenaDecision.Live
 {
     public struct FighterSnap { public int Hp, Ap, Points; public bool Alive; }
 
-    public enum ItemKind { Init, TurnStarting, TurnStarted, TurnFailed, Decision, Event, Result, Failed }
+    public enum ItemKind { Init, TurnStarting, TurnStarted, TurnFailed, Decision, Event, Result, Failed, HumanChoice }
 
     /// <summary>One thing to show. Built on the runner thread; never references live MatchState objects.</summary>
     public sealed class LiveItem
@@ -29,6 +29,7 @@ namespace ArenaDecision.Live
         public string[] Names;
         public Coord[] Positions;
         public string Text;
+        public HumanRequest Request;
     }
 
     /// <summary>
@@ -39,11 +40,13 @@ namespace ArenaDecision.Live
     {
         public ArenaView view;
         public HudView hud;
+        [System.NonSerialized] public HumanBrain human; // set by ArenaBootstrap when a human is seated
 
         private readonly ConcurrentQueue<LiveItem> _queue = new ConcurrentQueue<LiveItem>();
         private MatchState _state;   // runner thread only
         private string[] _names;     // immutable once set
         private float _busyUntil;
+        private bool _choosing; // a human request is on screen: playback waits
         private float _think;
         private bool _firstDecisionShot;
         private string _shotsDir;
@@ -80,6 +83,9 @@ namespace ArenaDecision.Live
 
         public void OnTurnFailed(int fighterId, string error) =>
             _queue.Enqueue(new LiveItem { Kind = ItemKind.TurnFailed, FighterId = fighterId, Text = error });
+
+        /// <summary>Runner thread, from HumanBrain.ChooseAsync: queued so it shows after the earlier events have played.</summary>
+        public void OnHumanRequest(HumanRequest r) => _queue.Enqueue(new LiveItem { Kind = ItemKind.HumanChoice, FighterId = r.FighterId, Request = r });
 
         public void QuitSoon() { if (_quitAtEnd) _quitAt = Time.time + 2f; }
 
@@ -148,9 +154,27 @@ namespace ArenaDecision.Live
             }
             if (Time.time >= _quitAt) { _quitAt = float.MaxValue; Application.Quit(); }
 
-            while (Time.time >= _busyUntil && _queue.TryDequeue(out var it))
+            if (_choosing && !human.IsPending) CloseChoice(); // cancelled (abandon, turn limit, shutdown)
+            if (_choosing) PollKeys();
+
+            while (!_choosing && Time.time >= _busyUntil && _queue.TryDequeue(out var it))
                 _busyUntil = Time.time + Play(it);
         }
+
+        private void PollKeys()
+        {
+            foreach (char c in Input.inputString)
+                if (Pick(char.ToUpperInvariant(c))) return; // letters that are not options are ignored by Submit
+        }
+
+        private bool Pick(char letter)
+        {
+            if (!human.Submit(letter)) return false;
+            CloseChoice();
+            return true;
+        }
+
+        private void CloseChoice() { _choosing = false; hud.HideChoice(); }
 
         private float Play(LiveItem it)
         {
@@ -182,6 +206,11 @@ namespace ArenaDecision.Live
                     return 0.3f;
                 case ItemKind.Event:
                     return PlayEvent(it.Event);
+                case ItemKind.HumanChoice:
+                    if (human == null || !human.IsPending) return 0;
+                    _choosing = true;
+                    hud.ShowChoice(it.Request.Question.Options.Select(o => new KeyValuePair<char, string>(o.Letter, Spanish(o))).ToList(), l => Pick(l));
+                    return 0;
                 case ItemKind.Result:
                     hud.ShowEnd("Fin del nivel · gana " + it.Text);
                     Shot("03-end.png", 0.5f);

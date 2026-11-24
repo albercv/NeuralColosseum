@@ -59,10 +59,12 @@ namespace ArenaDecision.Live
 
                 var seats = LiveRoster.Parse(roster);
                 var client = seats.Any(e => e.StartsWith("ollama:")) ? LiveRoster.NewClient(ollamaUrl) : null;
-                var brains = LiveRoster.Build(seats, seed, client);
+                var brains = LiveRoster.Build(seats, seed, client, player.OnHumanRequest);
+                player.human = brains.OfType<HumanBrain>().FirstOrDefault();
                 string db = Path.GetFullPath(dbPath); ulong s = seed; var token = _cts.Token;
                 Debug.Log("Arena: roster=" + roster + " seed=" + s + " db=" + db);
-                Task.Run(() => Run(db, s, brains, token));
+                var limit = TimeSpan.FromSeconds(player.human != null ? 1800 : 300); // R15 turn limit; humans get 30 min
+                Task.Run(() => Run(db, s, brains, limit, token));
             }
             catch (Exception e)
             {
@@ -71,7 +73,7 @@ namespace ArenaDecision.Live
             }
         }
 
-        private async Task Run(string db, ulong s, List<IBrain> brains, CancellationToken ct)
+        private async Task Run(string db, ulong s, List<IBrain> brains, TimeSpan turnLimit, CancellationToken ct)
         {
             try
             {
@@ -81,7 +83,7 @@ namespace ArenaDecision.Live
                 using (var store = new SqliteMatchStore(db))
                 {
                     long batch = store.BeginBatch("unity-live");
-                    var runner = new MatchRunner(RulesConfig.Default, store, player, TimeSpan.FromSeconds(300)); // R15 turn limit
+                    var runner = new MatchRunner(RulesConfig.Default, store, player, turnLimit);
                     runner.StateFactory = (names, rng) => player.Capture(MatchEngine.NewLevel1(names, rng));
                     result = await runner.RunAsync(batch, s, brains, ct).ConfigureAwait(false);
                 }
@@ -122,12 +124,13 @@ namespace ArenaDecision.Live
         {
             var entries = list.Split(',').Select(e => e.Trim()).Where(e => e.Length > 0).ToList();
             foreach (var e in entries)
-                if (e != "random" && e != "simple" && !(e.StartsWith("ollama:") && e.Length > 7))
-                    throw new ArgumentException("Entrada de roster no válida: '" + e + "' (usa random, simple u ollama:<tag>)");
+                if (e != "random" && e != "simple" && e != "human" && !(e.StartsWith("ollama:") && e.Length > 7))
+                    throw new ArgumentException("Entrada de roster no válida: '" + e + "' (usa random, simple, human u ollama:<tag>)");
+            if (entries.Count(e => e == "human") > 1) throw new ArgumentException("solo puede haber un humano");
             var byName = new Dictionary<string, string>();
             foreach (var e in entries)
             {
-                string name = e.StartsWith("ollama:") ? DisplayName(e.Substring(7)) : e.ToUpperInvariant();
+                string name = e.StartsWith("ollama:") ? DisplayName(e.Substring(7)) : e == "human" ? "TÚ" : e.ToUpperInvariant();
                 if (byName.TryGetValue(name, out var other) && other != e)
                     throw new ArgumentException("dos modelos distintos tendrían el mismo nombre: " + name);
                 byName[name] = e;
@@ -137,7 +140,7 @@ namespace ArenaDecision.Live
         }
 
         /// <summary>One match, seats in roster order: RandomBot seed = seed*1000 + ROSTER index (same as CLI match 0); Ollama seats share the client.</summary>
-        public static List<IBrain> Build(IReadOnlyList<string> seats, ulong seed, OllamaClient client)
+        public static List<IBrain> Build(IReadOnlyList<string> seats, ulong seed, OllamaClient client, Action<HumanRequest> onHuman = null)
         {
             var brains = new List<IBrain>();
             for (int s = 0; s < seats.Count; s++)
@@ -145,6 +148,7 @@ namespace ArenaDecision.Live
                 string e = seats[s];
                 if (e == "random") brains.Add(new RandomBot(seed * 1000UL + (ulong)s));
                 else if (e == "simple") brains.Add(new SimpleBot());
+                else if (e == "human") brains.Add(new HumanBrain(onHuman ?? (_ => { })));
                 else { string tag = e.Substring(7); brains.Add(new OllamaBrain(client, tag, DisplayName(tag))); }
             }
             return brains;

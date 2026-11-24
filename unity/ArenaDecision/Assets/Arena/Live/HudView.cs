@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using ArenaDecision.Core.Game;
@@ -18,7 +19,7 @@ namespace ArenaDecision.Live
 
         private sealed class Seat { public VisualElement Box, Fill; public Label Warn, Pts; }
 
-        private VisualElement _top, _pips;
+        private VisualElement _top, _pips, _choice;
         private Label _cardDot, _round, _overlay, _end, _error, _cardName, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
@@ -42,7 +43,9 @@ namespace ArenaDecision.Live
             _overlay = AddLabel(middle, "overlay", "");
             _end = AddLabel(middle, "end", "");
             _error = AddLabel(middle, "error", "");
-            Show(_overlay, false); Show(_end, false); Show(_error, false);
+            _choice = Add(middle, "choice");
+            _choice.pickingMode = PickingMode.Position;
+            Show(_overlay, false); Show(_end, false); Show(_error, false); Show(_choice, false);
 
             var card = Add(root, "card");
             var left = Add(card, "card-left");
@@ -142,6 +145,23 @@ namespace ArenaDecision.Live
             Show(_overlay, true);
             _overlayHideAt = Time.time + 3f;
         }
+
+        /// <summary>Human turn: title plus one button per option ("A · texto"); onPick(letter) from a click.</summary>
+        public void ShowChoice(List<KeyValuePair<char, string>> options, Action<char> onPick)
+        {
+            _choice.Clear();
+            AddLabel(_choice, "choice-title", "Tu turno — elige una acción");
+            foreach (var o in options)
+            {
+                char letter = o.Key;
+                var b = new Button(() => onPick(letter)) { text = letter + " · " + o.Value };
+                b.AddToClassList("choice-btn");
+                _choice.Add(b);
+            }
+            Show(_choice, true);
+        }
+
+        public void HideChoice() { Show(_choice, false); _choice.Clear(); }
 
         public void ShowEnd(string text) { _end.text = text; Show(_end, true); Show(_overlay, false); }
 

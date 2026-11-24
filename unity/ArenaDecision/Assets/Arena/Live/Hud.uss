@@ -31,3 +31,8 @@
 .opt { height: 36px; margin-top: 6px; background-color: rgb(42, 47, 55); border-radius: 4px; overflow: hidden; }
 .opt-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
 .opt-label { position: absolute; left: 12px; right: 12px; top: 0; bottom: 0; -unity-text-align: middle-left; color: rgb(255, 255, 255); font-size: 21px; -unity-text-outline-width: 0; }
+
+.choice { background-color: rgba(12, 14, 18, 0.92); padding: 12px 20px; border-radius: 10px; margin-top: 12px; min-width: 520px; }
+.choice-title { color: rgb(255, 255, 255); font-size: 26px; -unity-font-style: bold; margin-bottom: 8px; }
+.choice-btn { font-size: 22px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); -unity-text-align: middle-left; padding: 6px 14px; margin: 3px 0; border-width: 0; border-radius: 6px; }
+.choice-btn:hover { background-color: rgb(70, 78, 92); }
