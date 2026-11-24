@@ -15,7 +15,10 @@ using UnityEngine;
 
 namespace ArenaDecision.Live
 {
-    /// <summary>Starts one match on a worker thread; EventPlayer shows it. Command line overrides the Inspector fields.</summary>
+    /// <summary>
+    /// Without -arenaRoster: launch menu, then matches on a worker thread (EventPlayer shows them).
+    /// With -arenaRoster: starts that match directly (automation). Command line overrides the Inspector fields.
+    /// </summary>
     public sealed class ArenaBootstrap : MonoBehaviour
     {
         public string roster = "ollama:tev1:0.8b,random,simple";
@@ -25,13 +28,22 @@ namespace ArenaDecision.Live
         [Tooltip("Dirección de Ollama; -arenaOllama la sustituye")]
         public string ollamaUrl = "http://localhost:11434";
         public EventPlayer player;
+        public MenuView menu;
 
-        private readonly CancellationTokenSource _cts = new CancellationTokenSource();
+        private readonly CancellationTokenSource _appCts = new CancellationTokenSource();
+        private CancellationTokenSource _matchCts;
+        private Task _running = Task.CompletedTask; // the last match task; a new match waits for it before touching the db
+        private OllamaClient _client;
+        private MatchConfig _config;
+        private List<string> _seats;
+        private ulong _seed;
+        private string _db;
+        private bool _starting;
 
         private void Start()
         {
             Application.runInBackground = true; // the player keeps playing when launched unfocused from a shell
-            string shots = null; bool quitAtEnd = false;
+            string shots = null; bool quitAtEnd = false, rosterGiven = false;
             try
             {
                 var a = Environment.GetCommandLineArgs();
@@ -40,7 +52,7 @@ namespace ArenaDecision.Live
                     // A bad value only costs that one option (warning, default kept); -arenaQuitAtEnd must always work.
                     switch (a[i])
                     {
-                        case "-arenaRoster": { var v = Value(a, ref i); if (v != null) roster = v; break; }
+                        case "-arenaRoster": { var v = Value(a, ref i); if (v != null) { roster = v; rosterGiven = true; } break; }
                         case "-arenaSeed":
                         {
                             var v = Value(a, ref i);
@@ -55,25 +67,107 @@ namespace ArenaDecision.Live
                     }
                 }
                 if (string.IsNullOrEmpty(dbPath)) dbPath = Path.Combine(Application.persistentDataPath, "arena.db");
+                _db = Path.GetFullPath(dbPath);
                 player.Configure(shots, quitAtEnd);
+                _client = LiveRoster.NewClient(ollamaUrl);
+                var hud = player.hud;
+                hud.onAbandon = ToMenu; hud.onMenu = ToMenu; hud.onRematch = Rematch;
+                if (menu != null) menu.onStart = OnMenuStart;
 
-                var seats = LiveRoster.Parse(roster);
-                var client = seats.Any(e => e.StartsWith("ollama:")) ? LiveRoster.NewClient(ollamaUrl) : null;
-                var brains = LiveRoster.Build(seats, seed, client, player.OnHumanRequest);
-                player.human = brains.OfType<HumanBrain>().FirstOrDefault();
-                string db = Path.GetFullPath(dbPath); ulong s = seed; var token = _cts.Token;
-                Debug.Log("Arena: roster=" + roster + " seed=" + s + " db=" + db);
-                var limit = TimeSpan.FromSeconds(player.human != null ? 1800 : 300); // R15 turn limit; humans get 30 min
-                Task.Run(() => Run(db, s, brains, limit, token));
+                if (rosterGiven || menu == null) Launch(LiveRoster.Parse(roster), seed);
+                else ToMenu();
             }
             catch (Exception e)
             {
-                Debug.LogException(e); player.Fail(e);
+                Debug.LogException(e); player.NewMatch().Fail(e);
                 if (quitAtEnd) player.QuitSoon();
             }
         }
 
-        private async Task Run(string db, ulong s, List<IBrain> brains, TimeSpan turnLimit, CancellationToken ct)
+        /// <summary>Main thread. Starts a match with these seats; whatever ran before is cancelled and wiped from the screen.</summary>
+        private void Launch(List<string> seats, ulong s)
+        {
+            _matchCts?.Cancel();
+            var feed = player.NewMatch();
+            if (menu != null) menu.Hide();
+            player.hud.SetVisible(true);
+            var client = seats.Any(e => e.StartsWith("ollama:")) ? _client : null;
+            var brains = LiveRoster.Build(seats, s, client, feed.OnHumanRequest);
+            player.human = brains.OfType<HumanBrain>().FirstOrDefault();
+            _seats = seats; _seed = s;
+            _matchCts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
+            var token = _matchCts.Token; string db = _db;
+            var limit = TimeSpan.FromSeconds(player.human != null ? 1800 : 300); // R15 turn limit; humans get 30 min
+            Debug.Log("Arena: roster=" + string.Join(",", seats) + " seed=" + s + " db=" + db);
+            var prev = _running;
+            _running = Task.Run(async () =>
+            {
+                try { await prev.ConfigureAwait(false); } catch (Exception) { } // Run never throws; just be safe
+                await Run(db, s, brains, limit, feed, token).ConfigureAwait(false);
+            });
+        }
+
+        /// <summary>Abandon / «Menú»: cancel the match (a pending human choice too), wipe it, show the menu.</summary>
+        private void ToMenu()
+        {
+            _matchCts?.Cancel();
+            player.EndMatch();
+            player.hud.SetVisible(false);
+            if (menu == null) return;
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
+            cts.CancelAfter(TimeSpan.FromSeconds(20));
+            var client = _client;
+            menu.Open(_config, Task.Run(() => client.ListDecisionModelsAsync(cts.Token)));
+        }
+
+        private void Rematch()
+        {
+            if (_seats == null) return;
+            _seed++; // same seats, next seed
+            if (_config != null) _config.Seed = _seed;
+            try { Launch(_seats, _seed); }
+            catch (Exception e) { Debug.LogException(e); player.NewMatch().Fail(e); }
+        }
+
+        /// <summary>Menu «Empezar partida»: check every chosen model loads, then launch. Any failure goes back to the menu as text.</summary>
+        private async void OnMenuStart(MatchConfig cfg)
+        {
+            if (_starting) return;
+            _starting = true;
+            try
+            {
+                _config = cfg;
+                var seats = LiveRoster.Parse(cfg.ToRoster());
+                foreach (var m in cfg.DistinctModels.ToList())
+                {
+                    menu.SetBusy("Comprobando modelos… " + m);
+                    try
+                    {
+                        using (var cts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token))
+                        {
+                            cts.CancelAfter(TimeSpan.FromMinutes(5));
+                            var token = cts.Token; var client = _client;
+                            await Task.Run(() => client.PreloadAsync(m, token));
+                        }
+                    }
+                    catch (Exception e) when (!_appCts.IsCancellationRequested)
+                    {
+                        throw new InvalidOperationException("No se pudo cargar " + m + ": " + (e is OperationCanceledException ? "tardó demasiado" : e.Message));
+                    }
+                }
+                if (_appCts.IsCancellationRequested) return;
+                Launch(seats, cfg.Seed);
+            }
+            catch (Exception e)
+            {
+                if (_appCts.IsCancellationRequested) return;
+                Debug.LogWarning("Arena: " + e.Message);
+                menu.ShowError(e.Message);
+            }
+            finally { _starting = false; }
+        }
+
+        private async Task Run(string db, ulong s, List<IBrain> brains, TimeSpan turnLimit, MatchFeed feed, CancellationToken ct)
         {
             try
             {
@@ -83,14 +177,14 @@ namespace ArenaDecision.Live
                 using (var store = new SqliteMatchStore(db))
                 {
                     long batch = store.BeginBatch("unity-live");
-                    var runner = new MatchRunner(RulesConfig.Default, store, player, turnLimit);
-                    runner.StateFactory = (names, rng) => player.Capture(MatchEngine.NewLevel1(names, rng));
+                    var runner = new MatchRunner(RulesConfig.Default, store, feed, turnLimit);
+                    runner.StateFactory = (names, rng) => feed.Capture(MatchEngine.NewLevel1(names, rng));
                     result = await runner.RunAsync(batch, s, brains, ct).ConfigureAwait(false);
                 }
-                player.Finish(result);
+                feed.Finish(result);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { } // app/scene shutting down: nothing to show
-            catch (Exception e) { Debug.LogException(e); player.Fail(e); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { } // abandoned or shutting down: nothing to show
+            catch (Exception e) { Debug.LogException(e); feed.Fail(e); }
         }
 
         /// <summary>Value of option a[i]; null (with a warning) when missing or when the next token is another -flag.</summary>
@@ -104,7 +198,7 @@ namespace ArenaDecision.Live
             return a[++i];
         }
 
-        private void OnDestroy() => _cts.Cancel();
+        private void OnDestroy() => _appCts.Cancel();
     }
 
     /// <summary>Copy of dotnet/Cli/Roster.cs rules (the CLI is a net10.0 exe that Unity cannot reference).</summary>
@@ -148,7 +242,7 @@ namespace ArenaDecision.Live
                 string e = seats[s];
                 if (e == "random") brains.Add(new RandomBot(seed * 1000UL + (ulong)s));
                 else if (e == "simple") brains.Add(new SimpleBot());
-                else if (e == "human") brains.Add(new HumanBrain(onHuman ?? (_ => { })));
+                else if (e == "human") brains.Add(new HumanBrain(onHuman ?? throw new ArgumentException("Un asiento humano necesita una interfaz que le pregunte (onHuman).")));
                 else { string tag = e.Substring(7); brains.Add(new OllamaBrain(client, tag, DisplayName(tag))); }
             }
             return brains;

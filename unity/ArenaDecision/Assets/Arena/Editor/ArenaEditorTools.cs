@@ -47,6 +47,7 @@ namespace ArenaDecisionEditor
             hudGo.AddComponent<UIDocument>().panelSettings = panel;
             var hud = hudGo.AddComponent<HudView>();
             hud.style = AssetDatabase.LoadAssetAtPath<StyleSheet>(Live + "Hud.uss");
+            var menu = hudGo.AddComponent<MenuView>(); // same UIDocument: the menu is an overlay tree above the HUD
 
             var lit = LoadOrCreate(Live + "Lit.mat", () => new Material(Shader.Find("Standard")));
 
@@ -58,7 +59,8 @@ namespace ArenaDecisionEditor
             view.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var player = boot.AddComponent<EventPlayer>();
             player.view = view; player.hud = hud;
-            boot.AddComponent<ArenaBootstrap>().player = player;
+            var bootstrap = boot.AddComponent<ArenaBootstrap>();
+            bootstrap.player = player; bootstrap.menu = menu;
 
             if (panel.themeStyleSheet == null || hud.style == null) throw new InvalidOperationException("HudTheme.tss or Hud.uss not imported");
             if (view.sprite == null || view.font == null) throw new InvalidOperationException("Built-in sprite material or font not found");

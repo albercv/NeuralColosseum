@@ -1,0 +1,73 @@
+using System.Linq;
+using ArenaDecision.Live;
+using NUnit.Framework;
+
+namespace ArenaDecision.EditorTests
+{
+    public class MatchConfigTests
+    {
+        private static readonly string[] Models = { "a:1b", "tev1:4b-nvfp4", "z:9b" };
+
+        [Test]
+        public void Default_WithModels_HumanPreferredModelSimple()
+        {
+            var c = MatchConfig.Default(Models);
+            Assert.AreEqual("human,ollama:tev1:4b-nvfp4,simple", c.ToRoster());
+        }
+
+        [Test]
+        public void Default_WithoutPreferredModel_UsesFirst() =>
+            Assert.AreEqual("human,ollama:a:1b,simple", MatchConfig.Default(new[] { "a:1b", "z:9b" }).ToRoster());
+
+        [Test]
+        public void Default_WithoutModels_SeatTwoIsSimple() =>
+            Assert.AreEqual("human,simple,simple", MatchConfig.Default(new string[0]).ToRoster());
+
+        [Test]
+        public void SetKind_Human_TurnsOtherHumanIntoSimple()
+        {
+            var c = MatchConfig.Default(Models);
+            c.SetKind(2, SeatKind.Human);
+            Assert.AreEqual("simple,ollama:tev1:4b-nvfp4,human", c.ToRoster());
+            Assert.AreEqual(1, c.Seats.Count(s => s.Kind == SeatKind.Human));
+        }
+
+        [Test]
+        public void SetKind_Model_GetsDefaultModelFromList()
+        {
+            var c = MatchConfig.Default(new string[0]);
+            c.SetKind(1, SeatKind.Model, Models);
+            Assert.AreEqual("human,ollama:tev1:4b-nvfp4,simple", c.ToRoster());
+        }
+
+        [Test]
+        public void SetPlayers_ClampsTo2And8_NewSeatsAreSimple()
+        {
+            var c = MatchConfig.Default(Models);
+            c.SetPlayers(99);
+            Assert.AreEqual(8, c.Seats.Count);
+            Assert.IsTrue(c.Seats.Skip(3).All(s => s.Kind == SeatKind.Simple));
+            c.SetPlayers(-5);
+            Assert.AreEqual(2, c.Seats.Count);
+            Assert.AreEqual("human,ollama:tev1:4b-nvfp4", c.ToRoster());
+        }
+
+        [Test]
+        public void ToRoster_AllKinds()
+        {
+            var c = MatchConfig.Default(Models);
+            c.SetPlayers(4);
+            c.SetKind(2, SeatKind.Random); c.SetKind(3, SeatKind.Simple);
+            Assert.AreEqual("human,ollama:tev1:4b-nvfp4,random,simple", c.ToRoster());
+            Assert.DoesNotThrow(() => LiveRoster.Parse(c.ToRoster()));
+        }
+
+        [Test]
+        public void ToRoster_ModelSeatWithoutModel_Throws()
+        {
+            var c = MatchConfig.Default(new string[0]);
+            c.SetKind(1, SeatKind.Model); // no model list given
+            Assert.Throws<System.InvalidOperationException>(() => c.ToRoster());
+        }
+    }
+}

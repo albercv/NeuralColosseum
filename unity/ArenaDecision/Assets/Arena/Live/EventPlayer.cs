@@ -30,23 +30,98 @@ namespace ArenaDecision.Live
         public Coord[] Positions;
         public string Text;
         public HumanRequest Request;
+        public List<KeyValuePair<char, string>> Choices;
+        public int Gen; // match generation; items of an abandoned match are dropped
+    }
+
+    /// <summary>Observer for ONE match (runner thread). Everything it queues is stamped with the match generation, so a match that was abandoned cannot leak into the next one.</summary>
+    public sealed class MatchFeed : IMatchObserver
+    {
+        private readonly EventPlayer _p;
+        private readonly int _gen;
+        private MatchState _state;   // runner thread only
+        private string[] _names;     // immutable once set
+
+        internal MatchFeed(EventPlayer p, int gen) { _p = p; _gen = gen; }
+
+        private void Q(LiveItem it) { it.Gen = _gen; _p.Enqueue(it); }
+
+        public MatchState Capture(MatchState s)
+        {
+            _state = s;
+            _names = s.Fighters.Select(f => f.Name).ToArray();
+            Q(new LiveItem
+            {
+                Kind = ItemKind.Init, Map = s.Map, Names = _names,
+                Positions = s.Fighters.Select(f => f.Pos).ToArray(), Snap = Snap(),
+            });
+            return s;
+        }
+
+        public void OnTurnStarting(int fighterId) => Q(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = fighterId, Snap = Snap() });
+
+        public void OnTurnStarted(int fighterId, TimeSpan load) =>
+            Q(new LiveItem { Kind = ItemKind.TurnStarted, FighterId = fighterId, Seconds = (float)load.TotalSeconds });
+
+        public void OnTurnFailed(int fighterId, string error) =>
+            Q(new LiveItem { Kind = ItemKind.TurnFailed, FighterId = fighterId, Text = SpanishText.Failure(error) });
+
+        /// <summary>Runner thread, from HumanBrain.ChooseAsync (runner paused, state stable): texts are built here, shown after the earlier events have played.</summary>
+        public void OnHumanRequest(HumanRequest r)
+        {
+            List<KeyValuePair<char, string>> choices;
+            try { choices = SpanishText.Options(r.Question, r.State, RulesConfig.Default); }
+            catch (Exception) { choices = r.Question.Options.Select(o => new KeyValuePair<char, string>(o.Letter, SpanishText.Short(o, _names))).ToList(); }
+            Q(new LiveItem { Kind = ItemKind.HumanChoice, FighterId = r.FighterId, Request = r, Choices = choices });
+        }
+
+        public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
+        {
+            // Never throw here: an observer exception aborts the match (R14).
+            var top = c.Probabilities.OrderByDescending(p => p.Value)
+                .Select(p => new { Opt = q.Options.FirstOrDefault(o => o.Letter == p.Key), P = p.Value })
+                .Where(x => x.Opt != null).Take(3)
+                .Select(x => new KeyValuePair<string, double>(SpanishText.Short(x.Opt, _names), x.P))
+                .ToList();
+            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap() });
+        }
+
+        public void OnEvents(IReadOnlyList<GameEvent> events)
+        {
+            var snap = Snap(); // state after the whole batch; shown from its first event on
+            foreach (var e in events) Q(new LiveItem { Kind = ItemKind.Event, Event = e, Snap = snap });
+        }
+
+        public void Finish(MatchResult r)
+        {
+            var winners = r.Seats.Where(x => x.Rank == 1).Select(x => x.Name);
+            Q(new LiveItem { Kind = ItemKind.Result, Text = string.Join(" y ", winners) });
+        }
+
+        public void Fail(Exception e) => Q(new LiveItem { Kind = ItemKind.Failed, Text = e.GetType().Name + ": " + e.Message });
+
+        private FighterSnap[] Snap() => _state == null ? null
+            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive }).ToArray();
     }
 
     /// <summary>
-    /// Observer (runner thread) → ConcurrentQueue → sequential playback on the main thread (Update).
+    /// MatchFeed (runner thread) → ConcurrentQueue → sequential playback on the main thread (Update).
     /// State the HUD needs (HP, AP, points) is copied into each item while the runner is paused in the callback.
     /// </summary>
-    public sealed class EventPlayer : MonoBehaviour, IMatchObserver
+    public sealed class EventPlayer : MonoBehaviour
     {
         public ArenaView view;
         public HudView hud;
         [System.NonSerialized] public HumanBrain human; // set by ArenaBootstrap when a human is seated
 
         private readonly ConcurrentQueue<LiveItem> _queue = new ConcurrentQueue<LiveItem>();
-        private MatchState _state;   // runner thread only
-        private string[] _names;     // immutable once set
+        private int _gen;
+        private string[] _names;
         private float _busyUntil;
         private bool _choosing; // a human request is on screen: playback waits
+        private HumanRequest _shown; // the request the panel belongs to
+        private float _choiceOpenedAt;
+        private const float KeyGrace = 0.25f; // a key still held from the previous question must not answer this one
         private float _think;
         private bool _firstDecisionShot;
         private string _shotsDir;
@@ -62,83 +137,28 @@ namespace ArenaDecision.Live
             Directory.CreateDirectory(_shotsDir);
         }
 
-        // ---- runner thread ----
-        public MatchState Capture(MatchState s)
+        internal void Enqueue(LiveItem it) => _queue.Enqueue(it);
+
+        /// <summary>Main thread: forgets the previous match completely (queue, panel, HUD, arena) and returns the observer for the next one.</summary>
+        public MatchFeed NewMatch()
         {
-            _state = s;
-            _names = s.Fighters.Select(f => f.Name).ToArray();
-            _queue.Enqueue(new LiveItem
-            {
-                Kind = ItemKind.Init, Map = s.Map, Names = _names,
-                Positions = s.Fighters.Select(f => f.Pos).ToArray(), Snap = Snap(),
-            });
-            return s;
+            EndMatch();
+            return new MatchFeed(this, _gen);
         }
 
-        public void OnTurnStarting(int fighterId) =>
-            _queue.Enqueue(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = fighterId, Snap = Snap() });
-
-        public void OnTurnStarted(int fighterId, TimeSpan load) =>
-            _queue.Enqueue(new LiveItem { Kind = ItemKind.TurnStarted, FighterId = fighterId, Seconds = (float)load.TotalSeconds });
-
-        public void OnTurnFailed(int fighterId, string error) =>
-            _queue.Enqueue(new LiveItem { Kind = ItemKind.TurnFailed, FighterId = fighterId, Text = error });
-
-        /// <summary>Runner thread, from HumanBrain.ChooseAsync: queued so it shows after the earlier events have played.</summary>
-        public void OnHumanRequest(HumanRequest r) => _queue.Enqueue(new LiveItem { Kind = ItemKind.HumanChoice, FighterId = r.FighterId, Request = r });
+        /// <summary>Main thread: invalidates the running match's feed and clears everything it showed.</summary>
+        public void EndMatch()
+        {
+            _gen++;
+            while (_queue.TryDequeue(out _)) { }
+            _choosing = false; _shown = null; human = null;
+            _busyUntil = 0; _think = 0; _firstDecisionShot = false; _names = null;
+            _shots.Clear(); _quitAt = float.MaxValue;
+            hud.Clear();
+            view.Clear();
+        }
 
         public void QuitSoon() { if (_quitAtEnd) _quitAt = Time.time + 2f; }
-
-        public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
-        {
-            // Never throw here: an observer exception aborts the match (R14).
-            var top = c.Probabilities.OrderByDescending(p => p.Value)
-                .Select(p => new { Opt = q.Options.FirstOrDefault(o => o.Letter == p.Key), P = p.Value })
-                .Where(x => x.Opt != null).Take(3)
-                .Select(x => new KeyValuePair<string, double>(Spanish(x.Opt), x.P))
-                .ToList();
-            _queue.Enqueue(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap() });
-        }
-
-        public void OnEvents(IReadOnlyList<GameEvent> events)
-        {
-            var snap = Snap(); // state after the whole batch; shown from its first event on
-            foreach (var e in events) _queue.Enqueue(new LiveItem { Kind = ItemKind.Event, Event = e, Snap = snap });
-        }
-
-        public void Finish(MatchResult r)
-        {
-            var winners = r.Seats.Where(x => x.Rank == 1).Select(x => x.Name);
-            _queue.Enqueue(new LiveItem { Kind = ItemKind.Result, Text = string.Join(" y ", winners) });
-        }
-
-        public void Fail(Exception e) => _queue.Enqueue(new LiveItem { Kind = ItemKind.Failed, Text = e.GetType().Name + ": " + e.Message });
-
-        private FighterSnap[] Snap() => _state == null ? null
-            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive }).ToArray();
-
-        private string Spanish(DecisionOption o)
-        {
-            var a = o.Action;
-            string t = a != null && a.TargetId is int id && id >= 0 && id < _names.Length ? _names[id] : "";
-            string d = a != null && a.Dir is Direction dir ? Dir(dir) : "";
-            switch (o.Kind)
-            {
-                case ActionKind.Move: return a == null ? "Moverse…" : "Mover al " + d;
-                case ActionKind.Strike: return a == null ? "Golpear…" : "Golpear a " + t;
-                case ActionKind.HeavyStrike: return a == null ? "Golpe pesado…" : "Golpe pesado a " + t;
-                case ActionKind.Arrow: return a == null ? "Flecha…" : "Flecha a " + t;
-                case ActionKind.Fireball: return a == null ? "Bola de fuego…" : "Bola de fuego sobre " + t;
-                case ActionKind.Shove: return a == null ? "Empujar…" : "Empujar a " + t + " al " + d;
-                case ActionKind.Defend: return "Defenderse";
-                case ActionKind.Heal: return "Curarse";
-                case ActionKind.EndTurn: return "Terminar turno";
-                default: return o.Text;
-            }
-        }
-
-        private static string Dir(Direction d) =>
-            d == Direction.North ? "norte" : d == Direction.East ? "este" : d == Direction.South ? "sur" : "oeste";
 
         // ---- main thread ----
         private void Update()
@@ -154,11 +174,14 @@ namespace ArenaDecision.Live
             }
             if (Time.time >= _quitAt) { _quitAt = float.MaxValue; Application.Quit(); }
 
-            if (_choosing && !human.IsPending) CloseChoice(); // cancelled (abandon, turn limit, shutdown)
-            if (_choosing) PollKeys();
+            if (_choosing && !_shown.IsOpen) CloseChoice(); // answered elsewhere or cancelled (abandon, turn limit, shutdown)
+            if (_choosing && Time.time >= _choiceOpenedAt + KeyGrace) PollKeys();
 
             while (!_choosing && Time.time >= _busyUntil && _queue.TryDequeue(out var it))
+            {
+                if (it.Gen != _gen) continue; // item of an abandoned match
                 _busyUntil = Time.time + Play(it);
+            }
         }
 
         private void PollKeys()
@@ -167,14 +190,16 @@ namespace ArenaDecision.Live
                 if (Pick(char.ToUpperInvariant(c))) return; // letters that are not options are ignored by Submit
         }
 
-        private bool Pick(char letter)
+        private bool Pick(char letter, HumanRequest req)
         {
-            if (!human.Submit(letter)) return false;
+            if (req != _shown || human == null || !human.Submit(letter, req)) return false;
             CloseChoice();
             return true;
         }
 
-        private void CloseChoice() { _choosing = false; hud.HideChoice(); }
+        private bool Pick(char letter) => Pick(letter, _shown);
+
+        private void CloseChoice() { _choosing = false; _shown = null; hud.HideChoice(); }
 
         private float Play(LiveItem it)
         {
@@ -183,6 +208,7 @@ namespace ArenaDecision.Live
             {
                 case ItemKind.Init:
                     view.Build(it.Map, it.Names, it.Positions);
+                    _names = it.Names;
                     hud.Init(it.Names);
                     hud.SetFighters(it.Snap);
                     return 0;
@@ -196,7 +222,7 @@ namespace ArenaDecision.Live
                     hud.ShowLoaded(it.Seconds);
                     return 0;
                 case ItemKind.TurnFailed:
-                    hud.ShowTurnFailed(_names[it.FighterId], it.Text);
+                    hud.ShowTurnFailed(_names[it.FighterId], it.Text); // text already Spanish (SpanishText.Failure)
                     return 3f; // hold playback so the next turn's overlay can't replace the message at once
                 case ItemKind.Decision:
                     _think += it.Seconds;
@@ -207,9 +233,10 @@ namespace ArenaDecision.Live
                 case ItemKind.Event:
                     return PlayEvent(it.Event);
                 case ItemKind.HumanChoice:
-                    if (human == null || !human.IsPending) return 0;
-                    _choosing = true;
-                    hud.ShowChoice(it.Request.Question.Options.Select(o => new KeyValuePair<char, string>(o.Letter, Spanish(o))).ToList(), l => Pick(l));
+                    if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
+                    _choosing = true; _shown = it.Request; _choiceOpenedAt = Time.time;
+                    var req = it.Request;
+                    hud.ShowChoice(it.Choices, l => Pick(l, req));
                     return 0;
                 case ItemKind.Result:
                     hud.ShowEnd("Fin del nivel · gana " + it.Text);

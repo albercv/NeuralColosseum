@@ -34,7 +34,8 @@ namespace ArenaDecision.Live
 
         public void Build(ArenaMap map, string[] names, Coord[] positions)
         {
-            _white = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4);
+            Clear();
+            if (_white == null) _white = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4);
             for (int x = 0; x < map.Size; x++)
             for (int y = 0; y < map.Height; y++)
             {
@@ -52,8 +53,16 @@ namespace ArenaDecision.Live
             // Fit the orthographic camera (rotation set by the scene, 30°/45°) on the arena centre.
             var centre = new Vector3((map.Size - 1) / 2f, 0.5f, (map.Height - 1) / 2f);
             float side = Mathf.Max(map.Size, map.Height);
-            cam.orthographicSize = side * 0.68f;
-            cam.transform.position = centre - cam.transform.forward * 40f - cam.transform.up * side * 0.12f;
+            bool tall = names.Length > 4; // two scoreboard rows: leave more room above (arena lower, a bit smaller)
+            cam.orthographicSize = side * (tall ? 0.74f : 0.68f);
+            cam.transform.position = centre - cam.transform.forward * 40f - cam.transform.up * side * (tall ? 0.02f : 0.12f);
+        }
+
+        /// <summary>Removes tiles, capsules and floating numbers of the previous match.</summary>
+        public void Clear()
+        {
+            foreach (Transform t in transform) Object.Destroy(t.gameObject);
+            _bodies.Clear(); _numbers.Clear();
         }
 
         private Body NewBody(int id, string name, Coord at)

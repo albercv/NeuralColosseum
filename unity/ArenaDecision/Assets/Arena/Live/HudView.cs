@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 namespace ArenaDecision.Live
 {
     /// <summary>Spanish HUD (UI Toolkit, tree built here, styles in Hud.uss): scoreboard, active model card, top-3 options, overlays.</summary>
-    [RequireComponent(typeof(UIDocument))]
+    [RequireComponent(typeof(UIDocument)), DefaultExecutionOrder(-10)]
     public sealed class HudView : MonoBehaviour
     {
         public StyleSheet style;
@@ -19,7 +19,9 @@ namespace ArenaDecision.Live
 
         private sealed class Seat { public VisualElement Box, Fill; public Label Warn, Pts; }
 
-        private VisualElement _top, _pips, _choice;
+        public Action onAbandon, onRematch, onMenu; // set by ArenaBootstrap
+
+        private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _abandon, _endButtons;
         private Label _cardDot, _round, _overlay, _end, _error, _cardName, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
@@ -37,17 +39,24 @@ namespace ArenaDecision.Live
             root.AddToClassList("hud");
 
             _top = Add(root, "top");
-            _round = AddLabel(_top, "round", "Ronda 1");
+            var head0 = Add(_top, "top-head");
+            _round = AddLabel(head0, "round", "Ronda 1");
+            _abandon = AddButton(head0, "top-btn", "Abandonar", () => onAbandon?.Invoke());
+            _seatBox = Add(_top, "seats");
 
-            var middle = Add(root, "middle");
+            var middle = _middle = Add(root, "middle");
             _overlay = AddLabel(middle, "overlay", "");
             _end = AddLabel(middle, "end", "");
             _error = AddLabel(middle, "error", "");
+            _endButtons = Add(middle, "end-buttons");
+            AddButton(_endButtons, "end-btn", "Revancha", () => onRematch?.Invoke());
+            AddButton(_endButtons, "end-btn", "Menú", () => onMenu?.Invoke());
+            Show(_endButtons, false);
             _choice = Add(middle, "choice");
             _choice.pickingMode = PickingMode.Position;
             Show(_overlay, false); Show(_end, false); Show(_error, false); Show(_choice, false);
 
-            var card = Add(root, "card");
+            var card = _card = Add(root, "card");
             var left = Add(card, "card-left");
             var head = Add(left, "card-head");
             _cardDot = AddLabel(head, "dot", "");
@@ -74,9 +83,10 @@ namespace ArenaDecision.Live
         {
             _names = names;
             _lastTop = new List<KeyValuePair<string, double>>[names.Length];
+            _seatBox.EnableInClassList("seats--compact", names.Length > 4); // two compact rows of up to 4 for 5–8 seats
             for (int i = 0; i < names.Length; i++)
             {
-                var s = new Seat { Box = Add(_top, "seat") };
+                var s = new Seat { Box = Add(_seatBox, "seat") };
                 var dot = AddLabel(s.Box, "dot", names[i].Substring(0, 1));
                 dot.style.backgroundColor = Palette.ForSeat(i);
                 AddLabel(s.Box, "name", names[i]);
@@ -166,9 +176,29 @@ namespace ArenaDecision.Live
 
         public void HideChoice() { Show(_choice, false); _choice.Clear(); }
 
-        public void ShowEnd(string text) { _end.text = text; Show(_end, true); Show(_overlay, false); }
+        public void ShowEnd(string text) { _end.text = text; Show(_end, true); Show(_overlay, false); Show(_endButtons, true); Show(_abandon, false); }
 
-        public void ShowError(string text) { _error.text = text; Show(_error, true); Show(_overlay, false); }
+        public void ShowError(string text) { _error.text = text; Show(_error, true); Show(_overlay, false); Show(_endButtons, true); Show(_abandon, false); }
+
+        // The menu shares this UIDocument root, so only the HUD's own parts are toggled.
+        public void SetVisible(bool on) { Show(_top, on); Show(_middle, on); Show(_card, on); }
+
+        /// <summary>Back to the state before Init: no seats, no overlays, no stale choice panel (abandon, rematch, menu).</summary>
+        public void Clear()
+        {
+            foreach (var s in _seats) s.Box.RemoveFromHierarchy();
+            _seats.Clear();
+            _names = null; _snap = null; _lastTop = null; _active = -1;
+            _loadingSince = -1; _overlayHideAt = float.MaxValue;
+            _round.text = "Ronda 1";
+            foreach (var e in new[] { _overlay, _end, _error }) { e.text = ""; Show(e, false); }
+            HideChoice();
+            Show(_endButtons, false); Show(_abandon, true);
+            _cardName.text = _cardDot.text = _hp.text = _ap.text = _think.text = "";
+            _cardDot.style.backgroundColor = StyleKeyword.Null;
+            for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", false);
+            ShowOptions(null);
+        }
 
         public void Tick()
         {
@@ -209,6 +239,14 @@ namespace ArenaDecision.Live
             e.AddToClassList(cls);
             parent.Add(e);
             return e;
+        }
+
+        private static Button AddButton(VisualElement parent, string cls, string text, Action onClick)
+        {
+            var b = new Button(onClick) { text = text };
+            b.AddToClassList(cls);
+            parent.Add(b);
+            return b;
         }
 
         private static Label AddLabel(VisualElement parent, string cls, string text)
