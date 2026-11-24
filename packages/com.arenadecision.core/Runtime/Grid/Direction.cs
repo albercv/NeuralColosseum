@@ -1,3 +1,4 @@
+#nullable enable
 namespace ArenaDecision.Core.Grid
 {
     /// <summary>North increases Y.</summary>
