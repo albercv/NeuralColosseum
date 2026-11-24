@@ -173,7 +173,7 @@ namespace ArenaDecision.Live
                     return 0;
                 case ItemKind.TurnFailed:
                     hud.ShowTurnFailed(_names[it.FighterId], it.Text);
-                    return 0;
+                    return 3f; // hold playback so the next turn's overlay can't replace the message at once
                 case ItemKind.Decision:
                     _think += it.Seconds;
                     hud.SetThink(_think);
