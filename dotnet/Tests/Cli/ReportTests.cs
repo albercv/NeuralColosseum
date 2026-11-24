@@ -29,5 +29,51 @@ namespace ArenaDecision.Tests.Cli
             Assert.False(Report.GoNoGo(Rows(14, 89), "M").Pass);
             Assert.False(Report.GoNoGo(new List<ResultRow>(), "M").Pass);
         }
+
+        static List<ResultRow> Sums(string model, int n, int beats, int sm, int sr, int ss)
+        {
+            var rows = new List<ResultRow>();
+            for (int i = 0; i < n; i++)
+            {
+                // spread the sums as evenly as integers allow
+                int Part(int total) => total / n + (i < total % n ? 1 : 0);
+                int mp = Part(sm), rp = i < beats ? mp - 1 : mp + 1;
+                rows.Add(new ResultRow { MatchId = i + 1, Seat = 0, Name = model, Points = mp });
+                rows.Add(new ResultRow { MatchId = i + 1, Seat = 1, Name = "RANDOM", Points = rp });
+                rows.Add(new ResultRow { MatchId = i + 1, Seat = 2, Name = "SIMPLE", Points = Part(ss) });
+            }
+            return rows;
+        }
+
+        [Fact]
+        public void GoNoGo_ExactNinetyPercent_AtN11()
+        {
+            // model sum 90 vs SIMPLE sum 100 over 11 matches is exactly 90%: must pass (mean gate vs RANDOM sum ~ 90 +/- beats)
+            var rows = Sums("M", 11, 11, 90, 0, 100);
+            // make RANDOM clearly lower overall
+            foreach (var r in rows) if (r.Name == "RANDOM") r.Points = 0;
+            Assert.True(Report.GoNoGo(rows, "M").Pass);
+        }
+
+        [Fact]
+        public void GoNoGo_MeanGateFails_WhenBeatsPassButSumNotAbove()
+        {
+            var rows = Sums("M", 10, 7, 100, 0, 100);
+            // wins 7/10 by 1 point, loses 3 by a lot: sum model 100 <= sum random
+            int k = 0;
+            foreach (var r in rows.FindAll(x => x.Name == "RANDOM")) { r.Points = (k < 7 ? 9 : 40); k++; }
+            var v = Report.GoNoGo(rows, "M");
+            Assert.Equal(7, v.BeatsRandom); Assert.False(v.Pass);
+        }
+
+        [Fact]
+        public void Render_GroupsByExactName_AndVerdictForDigitSuffixedModel()
+        {
+            var rows = Sums("FOO-8", 10, 10, 100, 0, 100);
+            foreach (var r in rows) if (r.Name == "RANDOM") r.Points = 0;
+            var text = Report.Render(rows);
+            Assert.Contains("FOO-8: PASA", text);
+            Assert.True(Report.GoNoGo(rows, "FOO-8").Pass);
+        }
     }
 }

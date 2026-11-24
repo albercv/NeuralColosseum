@@ -47,10 +47,10 @@ namespace ArenaDecision.Cli
         static async Task<int> RunAsync(Dictionary<string, string> o)
         {
             var roster = Roster.Parse(Get(o, "roster"));
-            int matches = int.Parse(Get(o, "matches", "20"), CultureInfo.InvariantCulture);
-            ulong seed = ulong.Parse(Get(o, "seed", "1"), CultureInfo.InvariantCulture);
+            int matches = Args.PosInt(Get(o, "matches", "20"), "matches");
+            ulong seed = Args.Seed(Get(o, "seed", "1"));
             string db = Get(o, "db", "data/arena.db");
-            int turnLimit = int.Parse(Get(o, "turn-limit", "60"), CultureInfo.InvariantCulture);
+            int turnLimit = Args.PosInt(Get(o, "turn-limit", "60"), "turn-limit");
             var dir = Path.GetDirectoryName(Path.GetFullPath(db));
             if (dir != null) Directory.CreateDirectory(dir);
 
@@ -82,7 +82,7 @@ namespace ArenaDecision.Cli
             string db = Get(o, "db");
             if (!File.Exists(db)) throw new ArgumentException("No existe la base de datos: " + db);
             using var store = new SqliteMatchStore(db);
-            Console.Write(Report.Render(store.Results(long.Parse(Get(o, "batch"), CultureInfo.InvariantCulture))));
+            Console.Write(Report.Render(store.Results(Args.PosInt(Get(o, "batch"), "batch"))));
             return 0;
         }
     }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using ArenaDecision.Storage;
 
 namespace ArenaDecision.Cli
@@ -24,26 +23,22 @@ namespace ArenaDecision.Cli
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        // The runner suffixes duplicate names (RANDOM-2); the report groups them back.
-        static string Base(string name) => Regex.Replace(name, "-[0-9]+$", "");
-
         public static Verdict GoNoGo(IReadOnlyList<ResultRow> rows, string model)
         {
-            int n = 0, beats = 0; double m = 0, r = 0, s = 0;
+            int n = 0, beats = 0; long sm = 0, sr = 0, ss = 0;
             foreach (var g in rows.GroupBy(x => x.MatchId))
             {
                 var mo = g.FirstOrDefault(x => x.Name == model);
                 var ra = g.FirstOrDefault(x => x.Name == "RANDOM");
                 var si = g.FirstOrDefault(x => x.Name == "SIMPLE");
                 if (mo == null || ra == null || si == null) continue;
-                n++; m += mo.Points; r += ra.Points; s += si.Points;
+                n++; sm += mo.Points; sr += ra.Points; ss += si.Points;
                 if (mo.Points > ra.Points) beats++;
             }
             if (n == 0) return new Verdict(false, 0, 0, 0, 0, 0);
-            m /= n; r /= n; s /= n;
-            // integer-scaled comparisons avoid 0.9 * 100 = 90.00000000000001
-            bool pass = beats * 10 >= n * 7 && m > r && m * 10 >= s * 9;
-            return new Verdict(pass, beats, n, m, r, s);
+            // exact integer arithmetic on the sums (same n on both sides of each comparison)
+            bool pass = beats * 10 >= n * 7 && sm > sr && sm * 10 >= ss * 9;
+            return new Verdict(pass, beats, n, (double)sm / n, (double)sr / n, (double)ss / n);
         }
 
         public static string Render(IReadOnlyList<ResultRow> rows)
@@ -51,10 +46,10 @@ namespace ArenaDecision.Cli
             var sb = new StringBuilder();
             string F(double d) => d.ToString("F1", Inv);
             sb.AppendLine("cerebro".PadRight(26) + "partidas  pts_medios  victorias  ms_por_decisión  seguridad  fallos");
-            var names = rows.Select(x => Base(x.Name)).Distinct().ToList();
+            var names = rows.Select(x => x.Name).Distinct().ToList();
             foreach (var name in names)
             {
-                var mine = rows.Where(x => Base(x.Name) == name).ToList();
+                var mine = rows.Where(x => x.Name == name).ToList();
                 // per-match mean first (two RANDOM seats count as one match), then mean of means
                 var perMatch = mine.GroupBy(x => x.MatchId).ToList();
                 double pts = perMatch.Average(g => g.Average(x => x.Points));
