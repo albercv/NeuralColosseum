@@ -1,6 +1,6 @@
 using System.Linq;
 using ArenaDecision.Core.Grid;
-using ArenaDecision.Core.Rules;
+using ArenaDecision.Core.Game;
 using Xunit;
 
 namespace ArenaDecision.Tests.Core

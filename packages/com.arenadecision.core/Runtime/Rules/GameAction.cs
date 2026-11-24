@@ -2,7 +2,7 @@
 using System.Linq;
 using ArenaDecision.Core.Grid;
 
-namespace ArenaDecision.Core.Rules
+namespace ArenaDecision.Core.Game
 {
     public sealed class GameAction
     {

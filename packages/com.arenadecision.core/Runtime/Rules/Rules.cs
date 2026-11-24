@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using ArenaDecision.Core.Grid;
 
-namespace ArenaDecision.Core.Rules
+namespace ArenaDecision.Core.Game
 {
     public static partial class Rules
     {

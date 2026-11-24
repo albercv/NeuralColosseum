@@ -1,5 +1,5 @@
 #nullable enable
-namespace ArenaDecision.Core.Rules
+namespace ArenaDecision.Core.Game
 {
     public sealed class RulesConfig
     {
