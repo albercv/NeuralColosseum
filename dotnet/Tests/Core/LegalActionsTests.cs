@@ -47,7 +47,8 @@ namespace ArenaDecision.Tests.Core
         [Fact]
         public void LowAp_FiltersByCost()
         {
-            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "c2"));
+            // C at distance 2 with line of sight: Arrow is in range, so only AP excludes it
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "c2"), ("C", "c3"));
             s.Fighters[0].Ap = 2; s.Fighters[0].Hp = 50;
             var k = Kinds(s);
             Assert.Contains(ActionKind.Strike, k); Assert.Contains(ActionKind.Shove, k);
@@ -129,7 +130,7 @@ namespace ArenaDecision.Tests.Core
         public void Describe_ShoveBlockedAndArrow()
         {
             var s = MatchState.ForTest(Open(5), ("A", "a1"), ("KEV", "b1"), ("PPLX", "e1"));
-            s.Fighters[2].Pos = Coord.Parse("c1"); // blocks the shove after one cell... lands on b1 (cannot move)
+            s.Fighters[2].Pos = Coord.Parse("c1"); // adjacent behind KEV: the shove cannot move him at all, so he stays on b1
             Assert.Contains("Shove KEV east (2 AP, lands on b1)", Descs(s));
             s.Fighters[2].Pos = Coord.Parse("d1");
             Assert.Contains("Shove KEV east (2 AP, lands on c1)", Descs(s));
