@@ -1,0 +1,9 @@
+dotnet/**/bin/
+dotnet/**/obj/
+unity/**/Library/
+unity/**/Temp/
+unity/**/Logs/
+unity/**/obj/
+unity/**/UserSettings/
+*.db
+.superpowers/
