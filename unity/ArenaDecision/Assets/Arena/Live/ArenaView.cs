@@ -31,6 +31,18 @@ namespace ArenaDecision.Live
         private readonly List<Body> _bodies = new List<Body>();
         private readonly List<KeyValuePair<float, TextMesh>> _numbers = new List<KeyValuePair<float, TextMesh>>();
         private Sprite _white;
+        private readonly Dictionary<Color, Material> _mats = new Dictionary<Color, Material>(); // shared per color: no material per tile or per match
+        private MaterialPropertyBlock _mpb; // created lazily: not allowed in a field initializer
+
+        private Material Mat(Color c)
+        {
+            if (!_mats.TryGetValue(c, out var m)) _mats[c] = m = new Material(lit) { color = c };
+            return m;
+        }
+
+        private void Tint(Renderer r, Color c) { if (_mpb == null) _mpb = new MaterialPropertyBlock(); _mpb.SetColor("_Color", c); r.SetPropertyBlock(_mpb); }
+
+        private void OnDestroy() { foreach (var m in _mats.Values) Destroy(m); }
 
         public void Build(ArenaMap map, string[] names, Coord[] positions)
         {
@@ -45,8 +57,7 @@ namespace ArenaDecision.Live
                 c.transform.localScale = wall ? new Vector3(1f, 1.2f, 1f) : new Vector3(1f, 0.1f, 1f);
                 c.transform.position = new Vector3(x, wall ? 0.6f : 0f, y);
                 var r = c.GetComponent<Renderer>();
-                r.sharedMaterial = lit;
-                r.material.color = wall ? Wall : (x + y) % 2 == 0 ? FloorA : FloorB;
+                r.sharedMaterial = Mat(wall ? Wall : (x + y) % 2 == 0 ? FloorA : FloorB);
             }
             for (int i = 0; i < names.Length; i++) _bodies.Add(NewBody(i, names[i], positions[i]));
 
@@ -80,7 +91,7 @@ namespace ArenaDecision.Live
             b.Capsule.localScale = new Vector3(0.6f, 0.6f, 0.6f);
             b.Renderer = cap.GetComponent<Renderer>();
             b.Renderer.sharedMaterial = lit;
-            b.Renderer.material.color = b.Color;
+            Tint(b.Renderer, b.Color);
 
             // Nameplate: emblem (initial) + name, always visible.
             AddText(b.Root, "[" + name.Substring(0, 1) + "] " + name, new Vector3(0, 2.05f, 0), 0.055f, Color.white);
@@ -174,7 +185,7 @@ namespace ArenaDecision.Live
                     b.Capsule.localPosition = new Vector3(0, 0.65f - 0.9f * d, 0);    // sinks out of sight
                     col = Color.Lerp(col, new Color(0.15f, 0.15f, 0.15f), d);         // fades to dark
                 }
-                b.Renderer.material.color = col;
+                Tint(b.Renderer, col);
             }
             for (int i = _numbers.Count - 1; i >= 0; i--)
             {

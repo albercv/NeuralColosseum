@@ -69,5 +69,17 @@ namespace ArenaDecision.EditorTests
             c.SetKind(1, SeatKind.Model); // no model list given
             Assert.Throws<System.InvalidOperationException>(() => c.ToRoster());
         }
+    
+        [Test]
+        public void TrySetSeed_StoresValidAndKeepsOldOnInvalid()
+        {
+            var c = MatchConfig.Default(Models);
+            Assert.IsTrue(c.TrySetSeed(" 42 "));
+            Assert.AreEqual(42UL, c.Seed);
+            Assert.IsFalse(c.TrySetSeed("abc"));
+            Assert.IsFalse(c.TrySetSeed("-3"));
+            Assert.IsFalse(c.TrySetSeed(""));
+            Assert.AreEqual(42UL, c.Seed);
+        }
     }
 }

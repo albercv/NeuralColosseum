@@ -34,6 +34,7 @@ namespace ArenaDecision.Live
         private CancellationTokenSource _matchCts;
         private Task _running = Task.CompletedTask; // the last match task; a new match waits for it before touching the db
         private OllamaClient _client;
+        private OllamaClient Client => _client ?? (_client = LiveRoster.NewClient(ollamaUrl)); // only built when a model or the menu needs it
         private MatchConfig _config;
         private List<string> _seats;
         private ulong _seed;
@@ -69,7 +70,6 @@ namespace ArenaDecision.Live
                 if (string.IsNullOrEmpty(dbPath)) dbPath = Path.Combine(Application.persistentDataPath, "arena.db");
                 _db = Path.GetFullPath(dbPath);
                 player.Configure(shots, quitAtEnd);
-                _client = LiveRoster.NewClient(ollamaUrl);
                 var hud = player.hud;
                 hud.onAbandon = ToMenu; hud.onMenu = ToMenu; hud.onRematch = Rematch;
                 if (menu != null) menu.onStart = OnMenuStart;
@@ -87,12 +87,13 @@ namespace ArenaDecision.Live
         /// <summary>Main thread. Starts a match with these seats; whatever ran before is cancelled and wiped from the screen.</summary>
         private void Launch(List<string> seats, ulong s)
         {
-            _matchCts?.Cancel();
-            var feed = player.NewMatch();
+            MatchFeed feed = null;
+            var client = seats.Any(e => e.StartsWith("ollama:")) ? Client : null;
+            var brains = LiveRoster.Build(seats, s, client, r => feed.OnHumanRequest(r)); // may throw: nothing has been touched yet
+            EndMatchToken();
+            feed = player.NewMatch();
             if (menu != null) menu.Hide();
             player.hud.SetVisible(true);
-            var client = seats.Any(e => e.StartsWith("ollama:")) ? _client : null;
-            var brains = LiveRoster.Build(seats, s, client, feed.OnHumanRequest);
             player.human = brains.OfType<HumanBrain>().FirstOrDefault();
             _seats = seats; _seed = s;
             _matchCts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
@@ -110,14 +111,25 @@ namespace ArenaDecision.Live
         /// <summary>Abandon / «Menú»: cancel the match (a pending human choice too), wipe it, show the menu.</summary>
         private void ToMenu()
         {
-            _matchCts?.Cancel();
+            EndMatchToken();
             player.EndMatch();
             player.hud.SetVisible(false);
             if (menu == null) return;
             var cts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
             cts.CancelAfter(TimeSpan.FromSeconds(20));
-            var client = _client;
-            menu.Open(_config, Task.Run(() => client.ListDecisionModelsAsync(cts.Token)));
+            var client = Client;
+            var list = Task.Run(() => client.ListDecisionModelsAsync(cts.Token));
+            list.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
+            menu.Open(_config, list);
+        }
+
+        /// <summary>Cancels the running match; its token source is disposed once the match task has unwound (it still uses the token until then).</summary>
+        private void EndMatchToken()
+        {
+            var cts = _matchCts; _matchCts = null;
+            if (cts == null) return;
+            cts.Cancel();
+            _running.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
         }
 
         private void Rematch()
@@ -146,7 +158,7 @@ namespace ArenaDecision.Live
                         using (var cts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token))
                         {
                             cts.CancelAfter(TimeSpan.FromMinutes(5));
-                            var token = cts.Token; var client = _client;
+                            var token = cts.Token; var client = Client;
                             await Task.Run(() => client.PreloadAsync(m, token));
                         }
                     }

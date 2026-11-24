@@ -27,6 +27,10 @@ namespace ArenaDecision.Live
         private readonly Action<HumanRequest> _onRequest;
         private volatile Pending _pending;
 
+        private int _cancelCallbacks;
+        /// <summary>How many times a token cancellation reached a request's callback (tests: proves the registration is disposed on Submit).</summary>
+        public int CancelCallbackCount => _cancelCallbacks;
+
         public HumanBrain(Action<HumanRequest> onRequest) { _onRequest = onRequest; }
 
         public string Name => "TÚ";
@@ -44,7 +48,7 @@ namespace ArenaDecision.Live
             };
             p.Request = new HumanRequest { FighterId = r.FighterId, Question = r.Question, State = r.State, Done = p.Tcs.Task };
             _pending = p;
-            p.Reg = ct.Register(() => p.Tcs.TrySetCanceled(ct)); // also covers the turn limit, abandon and app shutdown
+            p.Reg = ct.Register(() => { Interlocked.Increment(ref _cancelCallbacks); p.Tcs.TrySetCanceled(ct); }); // also covers the turn limit, abandon and app shutdown
             _onRequest(p.Request);
             return p.Tcs.Task;
         }

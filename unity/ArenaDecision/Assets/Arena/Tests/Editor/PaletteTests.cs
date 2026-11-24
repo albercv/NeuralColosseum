@@ -1,3 +1,4 @@
+using System.Linq;
 using ArenaDecision.Live;
 using NUnit.Framework;
 using UnityEngine;
@@ -15,8 +16,11 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("#d95926", Hex(Palette.ForSeat(1)));
             Assert.AreEqual("#199e70", Hex(Palette.ForSeat(2)));
             Assert.AreEqual("#e8c547", Hex(Palette.ForSeat(3)));
-            Assert.AreEqual("#8a94a3", Hex(Palette.ForSeat(4)));
+            Assert.AreEqual("#d55181", Hex(Palette.ForSeat(4)));
+            Assert.AreEqual("#9085e9", Hex(Palette.ForSeat(5)));
+            Assert.AreEqual("#a0703c", Hex(Palette.ForSeat(6)));
             Assert.AreEqual("#8a94a3", Hex(Palette.ForSeat(7)));
+            Assert.AreEqual(8, System.Linq.Enumerable.Range(0, 8).Select(i => Hex(Palette.ForSeat(i))).Distinct().Count());
         }
 
         [Test]

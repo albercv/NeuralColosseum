@@ -186,8 +186,9 @@ namespace ArenaDecision.Live
 
         private void PollKeys()
         {
-            foreach (char c in Input.inputString)
-                if (Pick(char.ToUpperInvariant(c))) return; // letters that are not options are ignored by Submit
+            // Key-down only: a held key / OS auto-repeat cannot answer the next question. Letters that are not options are ignored by Submit.
+            for (KeyCode k = KeyCode.A; k <= KeyCode.Z; k++)
+                if (Input.GetKeyDown(k) && Pick((char)('A' + (k - KeyCode.A)))) return;
         }
 
         private bool Pick(char letter, HumanRequest req)

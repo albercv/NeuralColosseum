@@ -81,7 +81,25 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
-        public void Cancel_ClosesRequest_AndDisposesRegistration()
+        public void Cancel_PendingRequest_ClosesItAndTheBrain()
+        {
+            HumanRequest got = null;
+            var b = new HumanBrain(r => got = r);
+            using (var cts = new CancellationTokenSource())
+            {
+                var t = b.ChooseAsync(Req(), cts.Token);
+                Assert.IsTrue(got.IsOpen);
+                cts.Cancel();
+                Assert.IsTrue(t.IsCanceled);
+                Assert.IsFalse(got.IsOpen);
+                Assert.IsFalse(b.IsPending);
+                Assert.IsFalse(b.Submit('A', got));
+                Assert.AreEqual(1, b.CancelCallbackCount);
+            }
+        }
+
+        [Test]
+        public void Submit_DisposesCancellationRegistration()
         {
             HumanRequest got = null;
             var b = new HumanBrain(r => got = r);
@@ -89,7 +107,8 @@ namespace ArenaDecision.EditorTests
             {
                 b.ChooseAsync(Req(), cts.Token);
                 Assert.IsTrue(b.Submit('A', got));
-                Assert.DoesNotThrow(() => cts.Cancel()); // registration already disposed: nothing runs against the completed task
+                cts.Cancel(); // without the Dispose the callback would still run here
+                Assert.AreEqual(0, b.CancelCallbackCount);
                 Assert.IsFalse(got.IsOpen);
             }
         }

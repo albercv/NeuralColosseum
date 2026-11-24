@@ -53,12 +53,12 @@ namespace ArenaDecision.Live
             seed.Add(Lbl("menu-label", "Semilla"));
             _seedField = new TextField { value = "1" };
             _seedField.AddToClassList("menu-seed");
-            _seedField.RegisterValueChangedCallback(_ => _dirty = true);
+            _seedField.RegisterValueChangedCallback(e => { if (_cfg != null) _cfg.TrySetSeed(e.newValue); }); // seed edits live in the config; they don't count as "dirty"
             seed.Add(_seedField);
             seed.Add(Btn("menu-btn", "🎲 Al azar", () =>
             {
-                _seedField.value = UnityEngine.Random.Range(1, int.MaxValue).ToString(CultureInfo.InvariantCulture); // not the game RNG
-                _dirty = true;
+                _cfg.Seed = (ulong)UnityEngine.Random.Range(1, int.MaxValue); // not the game RNG
+                _seedField.SetValueWithoutNotify(_cfg.Seed.ToString(CultureInfo.InvariantCulture));
             }));
 
             _status = Lbl("menu-status", "");
@@ -112,9 +112,8 @@ namespace ArenaDecision.Live
         private void OnStartClicked()
         {
             if (_busy) return;
-            if (!ulong.TryParse(_seedField.value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var seed)) { ShowError("La semilla debe ser un número entero positivo."); return; }
+            if (!_cfg.TrySetSeed(_seedField.value)) { ShowError("La semilla debe ser un número entero positivo."); return; }
             if (_listTask != null) { ShowError("Espera: todavía se están buscando los modelos."); return; }
-            _cfg.Seed = seed;
             onStart?.Invoke(_cfg);
         }
 
@@ -142,15 +141,14 @@ namespace ArenaDecision.Live
                     if (kind == SeatKind.Model && _models.Count == 0) b.SetEnabled(false);
                     row.Add(b);
                 }
-                if (choice.Kind == SeatKind.Model && choice.Model != null)
-                    row.Add(Btn("menu-model", choice.Model + "  ▸", () => // click = next installed model
-                    {
-                        if (_busy) return;
-                        _dirty = true;
-                        int at = _models.ToList().IndexOf(choice.Model);
-                        choice.Model = _models[(at + 1) % _models.Count];
-                        Render();
-                    }));
+                if (choice.Kind == SeatKind.Model && _models.Count > 0)
+                {
+                    var list = _models.ToList();
+                    var dd = new DropdownField(list, Math.Max(0, list.IndexOf(choice.Model)));
+                    dd.AddToClassList("menu-model");
+                    dd.RegisterValueChangedCallback(e => { if (!_busy) { _dirty = true; choice.Model = e.newValue; } });
+                    row.Add(dd);
+                }
             }
             if (!_busy) // keep a start-time error visible; everything else reflects the model list
             {

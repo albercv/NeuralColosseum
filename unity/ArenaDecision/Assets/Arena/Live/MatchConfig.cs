@@ -54,6 +54,14 @@ namespace ArenaDecision.Live
             while (Seats.Count < n) Seats.Add(new SeatChoice { Kind = SeatKind.Simple });
         }
 
+        /// <summary>Menu seed field: stores the seed when the text is a non-negative integer; otherwise leaves it untouched.</summary>
+        public bool TrySetSeed(string text)
+        {
+            if (!ulong.TryParse((text ?? "").Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)) return false;
+            Seed = n;
+            return true;
+        }
+
         public bool HasHuman => Seats.Any(s => s.Kind == SeatKind.Human);
 
         public IEnumerable<string> DistinctModels => Seats.Where(s => s.Kind == SeatKind.Model).Select(s => s.Model).Distinct();

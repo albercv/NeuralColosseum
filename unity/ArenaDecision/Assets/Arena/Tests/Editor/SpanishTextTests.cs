@@ -22,8 +22,17 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también te alcanza a ti)", Long(State(), ActionKind.Fireball, null, 1, 5));
 
         [Test]
+        public void Long_Fireball_ListsOthersHitAndYou()
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c2"), ("KEV", "c3"), ("ANA", "d4"), ("PPLX", "e1"));
+            Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también alcanza a ANA y a ti)", Long(s, ActionKind.Fireball, null, 1, 5));
+            s.Fighters[0].Pos = Coord.Parse("a1"); // out of the blast
+            Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también alcanza a ANA)", Long(s, ActionKind.Fireball, null, 1, 5));
+        }
+
+        [Test]
         public void Long_Shove_ShowsLanding() =>
-            StringAssert.StartsWith("Empujar a KEV al este (2 PA · cae en ", Long(State(), ActionKind.Shove, Direction.East, 1, 2));
+            Assert.AreEqual("Empujar a KEV al este (2 PA · cae en d3)", Long(State(), ActionKind.Shove, Direction.East, 1, 2)); // PPLX on e3 blocks: KEV stops at d3
 
         [Test]
         public void Long_Arrow_ShowsDistance() =>
