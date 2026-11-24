@@ -1,0 +1,14 @@
+{
+  "name": "ArenaDecision.EditorTools",
+  "rootNamespace": "ArenaDecisionEditor",
+  "references": ["ArenaDecision.Live"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

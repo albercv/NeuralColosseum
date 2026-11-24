@@ -1,7 +1,7 @@
 {
   "name": "ArenaDecision.EditorTests",
   "rootNamespace": "ArenaDecision.EditorTests",
-  "references": ["ArenaDecision.Core", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+  "references": ["ArenaDecision.Core", "ArenaDecision.Live", "ArenaDecision.Ollama", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
   "includePlatforms": ["Editor"],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

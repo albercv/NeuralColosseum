@@ -1,0 +1,180 @@
+using System.Collections.Generic;
+using ArenaDecision.Core.Game;
+using ArenaDecision.Core.Grid;
+using UnityEngine;
+
+namespace ArenaDecision.Live
+{
+    /// <summary>Placeholder 3D arena: green floor tiles, grey walls, coloured capsules with nameplate, emblem and HP bar.</summary>
+    public sealed class ArenaView : MonoBehaviour
+    {
+        // Assigned by ArenaEditorTools.BuildLiveScene so the shaders and font ship in the player.
+        public Camera cam;
+        public Material lit;
+        public Material sprite;
+        public Font font;
+
+        private static readonly Color FloorA = Palette.Hex("#3f7d3a"), FloorB = Palette.Hex("#4c9145"), Wall = Palette.Hex("#6b7280");
+        private const float FlashTime = 0.4f, DieTime = 0.6f;
+
+        private sealed class Body
+        {
+            public Transform Root, Capsule, HpFill;
+            public Renderer Renderer;
+            public SpriteRenderer HpFillSprite;
+            public TextMesh Warn;
+            public Color Color;
+            public Vector3 From, To;
+            public float MoveT0, MoveDur, FlashT0 = -99, DieT0 = float.PositiveInfinity;
+        }
+
+        private readonly List<Body> _bodies = new List<Body>();
+        private readonly List<KeyValuePair<float, TextMesh>> _numbers = new List<KeyValuePair<float, TextMesh>>();
+        private Sprite _white;
+
+        public void Build(ArenaMap map, string[] names, Coord[] positions)
+        {
+            _white = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4);
+            for (int x = 0; x < map.Size; x++)
+            for (int y = 0; y < map.Height; y++)
+            {
+                bool wall = map.IsWall(new Coord(x, y));
+                var c = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                c.transform.SetParent(transform);
+                c.transform.localScale = wall ? new Vector3(1f, 1.2f, 1f) : new Vector3(1f, 0.1f, 1f);
+                c.transform.position = new Vector3(x, wall ? 0.6f : 0f, y);
+                var r = c.GetComponent<Renderer>();
+                r.sharedMaterial = lit;
+                r.material.color = wall ? Wall : (x + y) % 2 == 0 ? FloorA : FloorB;
+            }
+            for (int i = 0; i < names.Length; i++) _bodies.Add(NewBody(i, names[i], positions[i]));
+
+            // Fit the orthographic camera (rotation set by the scene, 30°/45°) on the arena centre.
+            var centre = new Vector3((map.Size - 1) / 2f, 0.5f, (map.Height - 1) / 2f);
+            float side = Mathf.Max(map.Size, map.Height);
+            cam.orthographicSize = side * 0.68f;
+            cam.transform.position = centre - cam.transform.forward * 40f - cam.transform.up * side * 0.12f;
+        }
+
+        private Body NewBody(int id, string name, Coord at)
+        {
+            var b = new Body { Color = Palette.ForSeat(id) };
+            b.Root = new GameObject(name).transform;
+            b.Root.SetParent(transform);
+            b.Root.position = b.From = b.To = Pos(at);
+
+            var cap = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            Object.Destroy(cap.GetComponent<Collider>());
+            b.Capsule = cap.transform;
+            b.Capsule.SetParent(b.Root, false);
+            b.Capsule.localPosition = new Vector3(0, 0.65f, 0);
+            b.Capsule.localScale = new Vector3(0.6f, 0.6f, 0.6f);
+            b.Renderer = cap.GetComponent<Renderer>();
+            b.Renderer.sharedMaterial = lit;
+            b.Renderer.material.color = b.Color;
+
+            // Nameplate: emblem (initial) + name, always visible.
+            AddText(b.Root, "[" + name.Substring(0, 1) + "] " + name, new Vector3(0, 2.05f, 0), 0.055f, Color.white);
+
+            var bar = new GameObject("hp").transform;
+            bar.SetParent(b.Root, false);
+            bar.localPosition = new Vector3(0, 1.7f, 0);
+            bar.rotation = cam.transform.rotation;
+            AddBar(bar, new Vector3(0, 0, 0.01f), new Vector3(1f, 0.14f, 1f), new Color(0.1f, 0.1f, 0.12f), 0);
+            b.HpFillSprite = AddBar(bar, Vector3.zero, new Vector3(1f, 0.14f, 1f), Color.white, 1);
+            b.HpFill = b.HpFillSprite.transform;
+            b.Warn = AddText(bar, "!", new Vector3(0.62f, 0, 0), 0.07f, Palette.Danger); // ❗ is not in the legacy font
+            b.Warn.fontStyle = FontStyle.Bold;
+            b.Warn.gameObject.SetActive(false);
+            return b;
+        }
+
+        private SpriteRenderer AddBar(Transform parent, Vector3 local, Vector3 scale, Color c, int order)
+        {
+            var go = new GameObject("bar");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = local;
+            go.transform.localScale = scale;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = _white; sr.sharedMaterial = sprite; sr.color = c; sr.sortingOrder = order;
+            return sr;
+        }
+
+        private TextMesh AddText(Transform parent, string s, Vector3 local, float size, Color c)
+        {
+            var go = new GameObject("text");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = local;
+            go.transform.rotation = cam.transform.rotation;
+            var t = go.AddComponent<TextMesh>();
+            t.font = font; t.fontSize = 64; t.characterSize = size; t.anchor = TextAnchor.MiddleCenter;
+            t.text = s; t.color = c;
+            go.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+            return t;
+        }
+
+        private static Vector3 Pos(Coord c) => new Vector3(c.X, 0.05f, c.Y);
+
+        public void SetHp(FighterSnap[] snap)
+        {
+            for (int i = 0; i < snap.Length && i < _bodies.Count; i++)
+            {
+                var b = _bodies[i];
+                int max = RulesConfig.Default.MaxHp;
+                float f = Mathf.Clamp01(snap[i].Hp / (float)max);
+                b.HpFill.localScale = new Vector3(f, 0.14f, 1f);
+                b.HpFill.localPosition = new Vector3((f - 1f) / 2f, 0, 0);
+                b.HpFillSprite.color = Palette.HpBar(snap[i].Hp, max);
+                b.Warn.gameObject.SetActive(snap[i].Alive && Palette.HpWarning(snap[i].Hp, max));
+            }
+        }
+
+        public void Slide(int id, Coord to, float dur)
+        {
+            var b = _bodies[id];
+            b.From = b.Root.position; b.To = Pos(to); b.MoveT0 = Time.time; b.MoveDur = dur;
+        }
+
+        public void Damage(int id, int amount)
+        {
+            var b = _bodies[id];
+            b.FlashT0 = Time.time;
+            var n = AddText(transform, "-" + amount, b.Root.position + new Vector3(0, 1.3f, 0), 0.08f, Palette.Danger);
+            _numbers.Add(new KeyValuePair<float, TextMesh>(Time.time, n));
+        }
+
+        public void Eliminate(int id) => _bodies[id].DieT0 = Time.time;
+
+        private void Update()
+        {
+            float now = Time.time;
+            foreach (var b in _bodies)
+            {
+                if (!b.Root.gameObject.activeSelf) continue;
+                float m = b.MoveDur > 0 ? Mathf.Clamp01((now - b.MoveT0) / b.MoveDur) : 1f;
+                b.Root.position = Vector3.Lerp(b.From, b.To, Mathf.SmoothStep(0, 1, m));
+
+                float fl = (now - b.FlashT0) / FlashTime;
+                var col = fl >= 0 && fl < 1 ? Color.Lerp(Color.white, b.Color, fl) : b.Color;
+
+                float d = (now - b.DieT0) / DieTime;
+                if (d >= 0)
+                {
+                    if (d >= 1) { b.Root.gameObject.SetActive(false); continue; }
+                    b.Capsule.localRotation = Quaternion.Euler(0, 0, 90f * d);         // falls
+                    b.Capsule.localPosition = new Vector3(0, 0.65f - 0.9f * d, 0);    // sinks out of sight
+                    col = Color.Lerp(col, new Color(0.15f, 0.15f, 0.15f), d);         // fades to dark
+                }
+                b.Renderer.material.color = col;
+            }
+            for (int i = _numbers.Count - 1; i >= 0; i--)
+            {
+                float t = (now - _numbers[i].Key) / FlashTime;
+                var tm = _numbers[i].Value;
+                if (t >= 1) { Object.Destroy(tm.gameObject); _numbers.RemoveAt(i); continue; }
+                tm.transform.position += Vector3.up * Time.deltaTime * 1.5f;
+                var c = tm.color; c.a = 1f - t; tm.color = c;
+            }
+        }
+    }
+}

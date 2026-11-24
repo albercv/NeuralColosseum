@@ -1,0 +1,193 @@
+using System.Collections.Generic;
+using System.Globalization;
+using ArenaDecision.Core.Game;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace ArenaDecision.Live
+{
+    /// <summary>Spanish HUD (UI Toolkit, tree built here, styles in Hud.uss): scoreboard, active model card, top-3 options, overlays.</summary>
+    [RequireComponent(typeof(UIDocument))]
+    public sealed class HudView : MonoBehaviour
+    {
+        public StyleSheet style;
+
+        private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
+        private static readonly int MaxHp = RulesConfig.Default.MaxHp, MaxAp = RulesConfig.Default.ActionPoints;
+        public const string Warning = "❗";
+
+        private sealed class Seat { public VisualElement Box, Fill; public Label Warn, Pts; }
+
+        private VisualElement _top, _pips;
+        private Label _cardDot, _round, _overlay, _end, _error, _cardName, _hp, _ap, _think, _optTitle;
+        private readonly List<Seat> _seats = new List<Seat>();
+        private readonly List<VisualElement> _optFill = new List<VisualElement>();
+        private readonly List<Label> _optLabel = new List<Label>();
+        private string[] _names;
+        private FighterSnap[] _snap;
+        private List<KeyValuePair<string, double>>[] _lastTop;
+        private int _active = -1;
+        private float _loadingSince = -1, _overlayHideAt = float.MaxValue;
+
+        private void Start()
+        {
+            var root = GetComponent<UIDocument>().rootVisualElement;
+            root.styleSheets.Add(style);
+            root.AddToClassList("hud");
+
+            _top = Add(root, "top");
+            _round = AddLabel(_top, "round", "Ronda 1");
+
+            var middle = Add(root, "middle");
+            _overlay = AddLabel(middle, "overlay", "");
+            _end = AddLabel(middle, "end", "");
+            _error = AddLabel(middle, "error", "");
+            Show(_overlay, false); Show(_end, false); Show(_error, false);
+
+            var card = Add(root, "card");
+            var left = Add(card, "card-left");
+            var head = Add(left, "card-head");
+            _cardDot = AddLabel(head, "dot", "");
+            _cardName = AddLabel(head, "card-name", "");
+            _hp = AddLabel(left, "stat", "");
+            var apRow = Add(left, "ap-row");
+            _ap = AddLabel(apRow, "stat", "");
+            _pips = Add(apRow, "pips");
+            for (int i = 0; i < MaxAp; i++) Add(_pips, "pip");
+            _think = AddLabel(left, "stat", "");
+
+            var right = Add(card, "card-right");
+            _optTitle = AddLabel(right, "opt-title", "Opciones más probables de su última decisión");
+            for (int i = 0; i < 3; i++)
+            {
+                var row = Add(right, "opt");
+                _optFill.Add(Add(row, "opt-fill"));
+                _optLabel.Add(AddLabel(row, "opt-label", ""));
+            }
+            ShowOptions(null);
+        }
+
+        public void Init(string[] names)
+        {
+            _names = names;
+            _lastTop = new List<KeyValuePair<string, double>>[names.Length];
+            for (int i = 0; i < names.Length; i++)
+            {
+                var s = new Seat { Box = Add(_top, "seat") };
+                var dot = AddLabel(s.Box, "dot", names[i].Substring(0, 1));
+                dot.style.backgroundColor = Palette.ForSeat(i);
+                AddLabel(s.Box, "name", names[i]);
+                var hp = Add(s.Box, "hp");
+                s.Fill = Add(hp, "hp-fill");
+                s.Warn = AddLabel(s.Box, "warn", "");
+                s.Pts = AddLabel(s.Box, "pts", "");
+                _seats.Add(s);
+            }
+        }
+
+        public void SetRound(int round) => _round.text = "Ronda " + round + "/" + RulesConfig.Default.MaxRounds;
+
+        public void SetFighters(FighterSnap[] snap)
+        {
+            if (snap == null || _names == null) return;
+            _snap = snap;
+            for (int i = 0; i < _seats.Count; i++)
+            {
+                var s = _seats[i]; var f = snap[i];
+                s.Fill.style.width = Length.Percent(100f * f.Hp / MaxHp);
+                s.Fill.style.backgroundColor = Palette.HpBar(f.Hp, MaxHp);
+                s.Warn.text = f.Alive && Palette.HpWarning(f.Hp, MaxHp) ? Warning : "";
+                s.Pts.text = f.Points + " pts";
+                s.Box.EnableInClassList("seat--active", i == _active);
+                s.Box.EnableInClassList("seat--dead", !f.Alive);
+            }
+            RefreshCard();
+        }
+
+        public void SetActive(int id)
+        {
+            _active = id;
+            SetFighters(_snap);
+            ShowOptions(_lastTop[id]);
+        }
+
+        public void SetThink(float seconds) => _think.text = "Pensando " + seconds.ToString("F1", Es) + " s";
+
+        public void ShowDecision(int id, List<KeyValuePair<string, double>> top)
+        {
+            _lastTop[id] = top;
+            if (id == _active) ShowOptions(top);
+        }
+
+        public void ShowLoading(int id)
+        {
+            _loadingSince = Time.time;
+            _overlayHideAt = float.MaxValue;
+            Tick();
+            Show(_overlay, true);
+        }
+
+        public void ShowLoaded(float seconds)
+        {
+            _loadingSince = -1;
+            if (seconds < 0.05f) { Show(_overlay, false); return; } // bots: nothing to load
+            _overlay.text = "Turno de " + _names[_active] + " · carga " + seconds.ToString("F1", Es) + " s";
+            _overlayHideAt = Time.time + 1.2f;
+        }
+
+        public void ShowEnd(string text) { _end.text = text; Show(_end, true); Show(_overlay, false); }
+
+        public void ShowError(string text) { _error.text = text; Show(_error, true); Show(_overlay, false); }
+
+        public void Tick()
+        {
+            if (_loadingSince >= 0)
+                _overlay.text = "Turno de " + _names[_active] + " · cargando… " + (Time.time - _loadingSince).ToString("F0", Es) + " s";
+            if (Time.time >= _overlayHideAt) { _overlayHideAt = float.MaxValue; Show(_overlay, false); }
+        }
+
+        private void RefreshCard()
+        {
+            if (_active < 0 || _snap == null) return;
+            var f = _snap[_active];
+            _cardDot.text = _names[_active].Substring(0, 1);
+            _cardDot.style.backgroundColor = Palette.ForSeat(_active);
+            _cardName.text = _names[_active];
+            _hp.text = "Vida " + f.Hp + (Palette.HpWarning(f.Hp, MaxHp) ? " " + Warning : "");
+            _hp.style.color = Palette.HpBar(f.Hp, MaxHp);
+            _ap.text = "Acciones " + f.Ap + "/" + MaxAp;
+            for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", i < f.Ap);
+        }
+
+        private void ShowOptions(List<KeyValuePair<string, double>> top)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                bool has = top != null && i < top.Count;
+                int pct = has ? Mathf.RoundToInt((float)top[i].Value * 100f) : 0;
+                _optFill[i].style.width = Length.Percent(pct);
+                var c = Palette.ForSeat(_active); c.a = 0.65f; // keeps the white label readable on yellow
+                _optFill[i].style.backgroundColor = c;
+                _optLabel[i].text = has ? top[i].Key + "  " + pct + "%" : (i == 0 ? "Sin decisiones aún" : "");
+            }
+        }
+
+        private static VisualElement Add(VisualElement parent, string cls)
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore };
+            e.AddToClassList(cls);
+            parent.Add(e);
+            return e;
+        }
+
+        private static Label AddLabel(VisualElement parent, string cls, string text)
+        {
+            var l = new Label(text) { pickingMode = PickingMode.Ignore };
+            l.AddToClassList(cls);
+            parent.Add(l);
+            return l;
+        }
+
+        private static void Show(VisualElement e, bool on) => e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+    }
+}

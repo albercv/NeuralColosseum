@@ -1,0 +1,14 @@
+{
+  "name": "ArenaDecision.Live",
+  "rootNamespace": "ArenaDecision.Live",
+  "references": ["ArenaDecision.Core", "ArenaDecision.Ollama", "ArenaDecision.Storage"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
