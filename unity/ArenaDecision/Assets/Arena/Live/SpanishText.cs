@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using ArenaDecision.Core.Game;
 using ArenaDecision.Core.Grid;
 using ArenaDecision.Core.Prompt;
@@ -73,6 +74,22 @@ namespace ArenaDecision.Live
                 try { text = Long(o, s, c); } catch (Exception) { text = Short(o, names); }
                 return new KeyValuePair<char, string>(o.Letter, text);
             }).ToList();
+        }
+
+        /// <summary>Ollama/connection failures in Spanish, technical detail in parentheses. `model` (when known) turns an HTTP 404 into "not installed".</summary>
+        public static string Error(Exception e, string url, string model = null)
+        {
+            bool connect = false, timeout = false;
+            for (var x = e; x != null; x = x.InnerException)
+            {
+                if (x is HttpRequestException || x.Message.StartsWith("HTTP request failed", StringComparison.Ordinal)) connect = true;
+                if (x is OperationCanceledException || x is TimeoutException || x.Message.Contains("timed out")) timeout = true;
+            }
+            string text = connect ? "no se puede conectar con Ollama en " + url
+                : model != null && e.Message.StartsWith("HTTP 404", StringComparison.Ordinal) ? "el modelo " + model + " no está instalado en Ollama"
+                : timeout ? "Ollama tardó demasiado en responder"
+                : "error inesperado";
+            return text + " (" + e.Message + ")";
         }
 
         /// <summary>Known MatchRunner turn errors in Spanish; unknown ones keep their text.</summary>

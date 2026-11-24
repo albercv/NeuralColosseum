@@ -13,13 +13,16 @@ namespace ArenaDecision.Live
     public sealed class MenuView : MonoBehaviour
     {
         public Action<MatchConfig> onStart; // set by ArenaBootstrap
+        public Func<Task<IReadOnlyList<string>>> reload; // «Reintentar»: starts a fresh model-list request (off the main thread)
+        [NonSerialized] public string ollamaUrl; // for the Spanish connection errors
 
         private static readonly string[] KindNames = { "Tú (humano)", "Modelo IA", "Bot aleatorio", "Bot sencillo" };
 
-        private VisualElement _menu, _seatsBox;
+        private VisualElement _menu, _seatsBox, _controls;
         private Label _count, _status;
         private TextField _seedField;
-        private Button _start;
+        private Button _start, _retry;
+        private bool _canRetry;
         private MatchConfig _cfg;
         private bool _dirty; // the user edited the config: a late model list must not replace it
         private bool _busy;
@@ -38,7 +41,9 @@ namespace ArenaDecision.Live
             _menu.Add(panel);
 
             panel.Add(Lbl("menu-title", "Arena de Decisión"));
-            var players = Row(panel);
+            _controls = new VisualElement(); // everything the user edits: disabled as a whole while models are being checked
+            panel.Add(_controls);
+            var players = Row(_controls);
             players.Add(Lbl("menu-label", "Jugadores"));
             players.Add(Btn("menu-small", "−", () => SetPlayers(_cfg.Seats.Count - 1)));
             _count = Lbl("menu-count", "");
@@ -47,9 +52,9 @@ namespace ArenaDecision.Live
 
             _seatsBox = new VisualElement();
             _seatsBox.AddToClassList("menu-seats");
-            panel.Add(_seatsBox);
+            _controls.Add(_seatsBox);
 
-            var seed = Row(panel);
+            var seed = Row(_controls);
             seed.Add(Lbl("menu-label", "Semilla"));
             _seedField = new TextField { value = "1" };
             _seedField.AddToClassList("menu-seed");
@@ -61,12 +66,16 @@ namespace ArenaDecision.Live
                 _seedField.SetValueWithoutNotify(_cfg.Seed.ToString(CultureInfo.InvariantCulture));
             }));
 
+            var statusRow = new VisualElement();
+            statusRow.AddToClassList("menu-status-row");
+            panel.Add(statusRow);
             _status = Lbl("menu-status", "");
-            panel.Add(_status);
+            statusRow.Add(_status);
+            _retry = Btn("menu-retry", "Reintentar", OnRetryClicked);
+            statusRow.Add(_retry);
             _start = Btn("menu-start", "Empezar partida", OnStartClicked);
             panel.Add(_start);
-            _menu.style.display = DisplayStyle.None;
-            if (_cfg != null) Render(); // Open() ran before Start
+            _menu.style.display = DisplayStyle.None; // Open() comes from ArenaBootstrap.Start, after this one (execution order -9)
         }
 
         /// <summary>Shows the menu. `config` (null = defaults) is kept as the user left it; models arrive asynchronously.</summary>
@@ -75,16 +84,19 @@ namespace ArenaDecision.Live
             _cfg = config; _dirty = config != null; _busy = false;
             _listTask = models; _models = new string[0]; _modelsError = null;
             if (_cfg == null) _cfg = MatchConfig.Default(_models);
-            if (_menu == null) return; // Start() will render
             _menu.style.display = DisplayStyle.Flex;
             Render();
         }
 
-        public void Hide() { if (_menu != null) _menu.style.display = DisplayStyle.None; }
+        public void Hide()
+        {
+            _menu.panel?.focusController?.focusedElement?.Blur(); // a focused «Empezar partida» must not fire again on Enter/Space mid-match
+            _menu.style.display = DisplayStyle.None;
+        }
 
-        public void SetBusy(string text) { _busy = true; _status.text = text; _status.EnableInClassList("menu-status--error", false); Refresh(); }
+        public void SetBusy(string text) { _busy = true; _canRetry = false; _status.text = text; _status.EnableInClassList("menu-status--error", false); Refresh(); }
 
-        public void ShowError(string text) { _busy = false; _status.text = text; _status.EnableInClassList("menu-status--error", true); Refresh(); }
+        public void ShowError(string text) { _busy = false; _canRetry = false; _status.text = text; _status.EnableInClassList("menu-status--error", true); Refresh(); }
 
         private void Update()
         {
@@ -93,21 +105,28 @@ namespace ArenaDecision.Live
             if (t.IsFaulted || t.IsCanceled)
             {
                 // Any failure (not only DecisionFailedException): the menu keeps working with bots and the human.
-                var e = t.Exception?.GetBaseException();
-                _modelsError = "Ollama no responde: " + (e?.Message ?? "tiempo agotado");
+                var e = t.Exception?.GetBaseException() ?? new OperationCanceledException();
+                _modelsError = "Ollama no responde: " + SpanishText.Error(e, ollamaUrl);
                 _models = new string[0];
-                foreach (var s in _cfg.Seats.Where(x => x.Kind == SeatKind.Model)) s.Kind = SeatKind.Simple;
             }
             else
             {
                 _models = t.Result;
                 if (!_dirty) { var seed = _cfg.Seed; _cfg = MatchConfig.Default(_models); _cfg.Seed = seed; }
-                else foreach (var s in _cfg.Seats.Where(x => x.Kind == SeatKind.Model && (x.Model == null || !_models.Contains(x.Model)))) s.Kind = SeatKind.Simple;
             }
+            _cfg.Normalize(_models); // the dropdown must show what the roster will use
             Render();
         }
 
         private void SetPlayers(int n) { if (_busy) return; _dirty = true; _cfg.SetPlayers(n); Render(); }
+
+        private void OnRetryClicked()
+        {
+            if (_busy || _listTask != null || reload == null) return;
+            _modelsError = null;
+            _listTask = reload();
+            Render();
+        }
 
         private void OnStartClicked()
         {
@@ -144,7 +163,7 @@ namespace ArenaDecision.Live
                 if (choice.Kind == SeatKind.Model && _models.Count > 0)
                 {
                     var list = _models.ToList();
-                    var dd = new DropdownField(list, Math.Max(0, list.IndexOf(choice.Model)));
+                    var dd = new DropdownField(list, list.IndexOf(choice.Model)); // Normalize guarantees it is in the list
                     dd.AddToClassList("menu-model");
                     dd.RegisterValueChangedCallback(e => { if (!_busy) { _dirty = true; choice.Model = e.newValue; } });
                     row.Add(dd);
@@ -155,11 +174,17 @@ namespace ArenaDecision.Live
                 bool err = _modelsError != null;
                 _status.text = _listTask != null ? "Buscando modelos en Ollama…" : err ? _modelsError + " — «Modelo IA» desactivado." : _models.Count == 0 ? "No hay modelos de decisión instalados en Ollama." : "";
                 _status.EnableInClassList("menu-status--error", err);
+                _canRetry = err && _listTask == null;
             }
             Refresh();
         }
 
-        private void Refresh() => _start?.SetEnabled(!_busy);
+        private void Refresh()
+        {
+            _start.SetEnabled(!_busy);
+            _controls.SetEnabled(!_busy);
+            _retry.style.display = _canRetry ? DisplayStyle.Flex : DisplayStyle.None;
+        }
 
         private static VisualElement Row(VisualElement parent)
         {

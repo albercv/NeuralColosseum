@@ -43,12 +43,11 @@
 .opt-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
 .opt-label { position: absolute; left: 12px; right: 12px; top: 0; bottom: 0; -unity-text-align: middle-left; color: rgb(255, 255, 255); font-size: 21px; -unity-text-outline-width: 0; }
 
-.choice { background-color: rgba(12, 14, 18, 0.92); padding: 12px 20px; border-radius: 10px; margin-top: 12px; width: 900px; }
+.choice { position: absolute; right: 8px; top: 8px; bottom: 8px; width: 520px; background-color: rgba(12, 14, 18, 0.85); padding: 12px 14px; border-radius: 10px; }
 .choice-title { color: rgb(255, 255, 255); font-size: 26px; -unity-font-style: bold; margin-bottom: 8px; }
-.choice-btn { font-size: 20px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); -unity-text-align: middle-left; padding: 4px 14px; margin: 3px 1%; width: 47%; border-width: 0; border-radius: 6px; }
+.choice-btn { font-size: 20px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); -unity-text-align: middle-left; white-space: normal; padding: 6px 14px; margin: 3px 0; border-width: 0; border-radius: 6px; }
 .choice-btn:hover { background-color: rgb(70, 78, 92); }
-.choice-list { max-height: 420px; }
-.choice-list .unity-scroll-view__content-container { flex-direction: row; flex-wrap: wrap; }
+.choice-list { flex-grow: 1; flex-shrink: 1; }
 
 .end-buttons { flex-direction: row; margin-top: 14px; }
 .end-btn { font-size: 26px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); border-width: 0; border-radius: 8px; padding: 8px 28px; margin: 0 10px; }
@@ -69,7 +68,9 @@
 .menu-model .unity-base-popup-field__input { font-size: 19px; color: rgb(255, 255, 255); background-color: rgb(52, 70, 100); border-width: 0; border-radius: 6px; padding: 6px 12px; margin: 0; }
 .menu-seed { width: 220px; font-size: 22px; margin-right: 10px; }
 .menu-btn { font-size: 20px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); border-width: 0; border-radius: 6px; padding: 6px 14px; }
-.menu-status { color: rgb(201, 209, 217); font-size: 20px; margin-top: 14px; min-height: 28px; white-space: normal; }
+.menu-status-row { flex-direction: row; align-items: center; margin-top: 14px; min-height: 36px; }
+.menu-status { color: rgb(201, 209, 217); font-size: 20px; flex-grow: 1; flex-shrink: 1; white-space: normal; }
+.menu-retry { font-size: 20px; color: rgb(255, 255, 255); background-color: rgb(52, 70, 100); border-width: 0; border-radius: 6px; padding: 6px 16px; margin: 0 0 0 12px; }
 .menu-status--error { color: rgb(229, 72, 77); }
 .menu-start { font-size: 30px; -unity-font-style: bold; color: rgb(16, 18, 21); background-color: rgb(25, 158, 112); border-width: 0; border-radius: 8px; padding: 10px; margin-top: 12px; }
 .menu-start:disabled { opacity: 0.5; }

@@ -46,6 +46,16 @@ namespace ArenaDecision.Live
             if (k == SeatKind.Model && Seats[seat].Model == null) Seats[seat].Model = Pick(models);
         }
 
+        /// <summary>Model seats whose model is missing or not installed get the preferred (else first) one; with no models at all they become simple bots. What the dropdown shows is then what the roster uses.</summary>
+        public void Normalize(IReadOnlyList<string> models)
+        {
+            foreach (var s in Seats.Where(x => x.Kind == SeatKind.Model && (x.Model == null || !models.Contains(x.Model))))
+            {
+                s.Model = Pick(models);
+                if (s.Model == null) s.Kind = SeatKind.Simple;
+            }
+        }
+
         /// <summary>Clamped to 2–8; new seats are simple bots.</summary>
         public void SetPlayers(int n)
         {

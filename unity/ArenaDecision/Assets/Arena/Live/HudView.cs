@@ -20,8 +20,9 @@ namespace ArenaDecision.Live
         private sealed class Seat { public VisualElement Box, Fill; public Label Warn, Pts; }
 
         public Action onAbandon, onRematch, onMenu; // set by ArenaBootstrap
+        public Func<bool> canRematch; // false when there is nothing to replay (the match never started)
 
-        private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _abandon, _endButtons;
+        private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _abandon, _endButtons, _rematch;
         private Label _cardDot, _round, _overlay, _end, _error, _cardName, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
@@ -49,7 +50,7 @@ namespace ArenaDecision.Live
             _end = AddLabel(middle, "end", "");
             _error = AddLabel(middle, "error", "");
             _endButtons = Add(middle, "end-buttons");
-            AddButton(_endButtons, "end-btn", "Revancha", () => onRematch?.Invoke());
+            _rematch = AddButton(_endButtons, "end-btn", "Revancha", () => onRematch?.Invoke());
             AddButton(_endButtons, "end-btn", "Menú", () => onMenu?.Invoke());
             Show(_endButtons, false);
             _choice = Add(middle, "choice");
@@ -161,7 +162,7 @@ namespace ArenaDecision.Live
         {
             _choice.Clear();
             AddLabel(_choice, "choice-title", "Tu turno — elige una acción");
-            var list = new ScrollView(ScrollViewMode.Vertical); // 26 options: two columns, scrolls past max-height
+            var list = new ScrollView(ScrollViewMode.Vertical); // up to 26 options in one column: scrolls inside the side panel
             list.AddToClassList("choice-list");
             _choice.Add(list);
             foreach (var o in options)
@@ -176,9 +177,11 @@ namespace ArenaDecision.Live
 
         public void HideChoice() { Show(_choice, false); _choice.Clear(); }
 
-        public void ShowEnd(string text) { _end.text = text; Show(_end, true); Show(_overlay, false); Show(_endButtons, true); Show(_abandon, false); }
+        public void ShowEnd(string text) { _end.text = text; Show(_end, true); Show(_overlay, false); ShowEndButtons(); }
 
-        public void ShowError(string text) { _error.text = text; Show(_error, true); Show(_overlay, false); Show(_endButtons, true); Show(_abandon, false); }
+        public void ShowError(string text) { _error.text = text; Show(_error, true); Show(_overlay, false); ShowEndButtons(); }
+
+        private void ShowEndButtons() { Show(_rematch, canRematch?.Invoke() ?? true); Show(_endButtons, true); Show(_abandon, false); }
 
         // The menu shares this UIDocument root, so only the HUD's own parts are toggled.
         public void SetVisible(bool on) { Show(_top, on); Show(_middle, on); Show(_card, on); }
@@ -193,6 +196,7 @@ namespace ArenaDecision.Live
             _round.text = "Ronda 1";
             foreach (var e in new[] { _overlay, _end, _error }) { e.text = ""; Show(e, false); }
             HideChoice();
+            _top.panel?.focusController?.focusedElement?.Blur(); // a focused «Revancha»/«Abandonar» must not react to Enter/Space once hidden
             Show(_endButtons, false); Show(_abandon, true);
             _cardName.text = _cardDot.text = _hp.text = _ap.text = _think.text = "";
             _cardDot.style.backgroundColor = StyleKeyword.Null;

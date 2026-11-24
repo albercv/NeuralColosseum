@@ -75,5 +75,37 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("no se pudo cargar el modelo: boom", SpanishText.Failure("preload failed: boom"));
             Assert.AreEqual("Unknown letter 'Z'", SpanishText.Failure("Unknown letter 'Z'"));
         }
+    
+        private const string Url = "http://localhost:11434";
+
+        [Test]
+        public void Error_ConnectionRefused_SaysCannotConnectWithUrlAndDetail()
+        {
+            var inner = new System.Net.Http.HttpRequestException("Connection refused");
+            var e = new ArenaDecision.Ollama.DecisionFailedException("HTTP request failed: Connection refused", inner);
+            Assert.AreEqual("no se puede conectar con Ollama en " + Url + " (HTTP request failed: Connection refused)", SpanishText.Error(e, Url, "m:1b"));
+            Assert.AreEqual("no se puede conectar con Ollama en " + Url + " (x)", SpanishText.Error(new System.Net.Http.HttpRequestException("x"), Url));
+        }
+
+        [Test]
+        public void Error_Http404OnModel_SaysModelNotInstalled()
+        {
+            var e = new ArenaDecision.Ollama.DecisionFailedException("HTTP 404: model 'm:1b' not found");
+            Assert.AreEqual("el modelo m:1b no está instalado en Ollama (HTTP 404: model 'm:1b' not found)", SpanishText.Error(e, Url, "m:1b"));
+            StringAssert.StartsWith("error inesperado", SpanishText.Error(e, Url)); // no model: not a missing-model case
+        }
+
+        [Test]
+        public void Error_Timeouts_SayOllamaTookTooLong()
+        {
+            var a = new ArenaDecision.Ollama.DecisionFailedException("HTTP request timed out: The request was canceled");
+            var b = new System.OperationCanceledException("A task was canceled.");
+            Assert.AreEqual("Ollama tardó demasiado en responder (" + a.Message + ")", SpanishText.Error(a, Url));
+            Assert.AreEqual("Ollama tardó demasiado en responder (A task was canceled.)", SpanishText.Error(b, Url, "m:1b"));
+        }
+
+        [Test]
+        public void Error_Anything_Else_IsUnexpectedWithDetail() =>
+            Assert.AreEqual("error inesperado (boom)", SpanishText.Error(new System.InvalidOperationException("boom"), Url));
     }
 }

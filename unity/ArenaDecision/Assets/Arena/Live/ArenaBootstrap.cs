@@ -72,7 +72,8 @@ namespace ArenaDecision.Live
                 player.Configure(shots, quitAtEnd);
                 var hud = player.hud;
                 hud.onAbandon = ToMenu; hud.onMenu = ToMenu; hud.onRematch = Rematch;
-                if (menu != null) menu.onStart = OnMenuStart;
+                hud.canRematch = () => _seats != null;
+                if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; }
 
                 if (rosterGiven || menu == null) Launch(LiveRoster.Parse(roster), seed);
                 else ToMenu();
@@ -115,12 +116,18 @@ namespace ArenaDecision.Live
             player.EndMatch();
             player.hud.SetVisible(false);
             if (menu == null) return;
+            menu.Open(_config, LoadModels());
+        }
+
+        /// <summary>Main thread: starts the model-list request on a worker thread (20 s limit); the menu polls the task.</summary>
+        private Task<IReadOnlyList<string>> LoadModels()
+        {
             var cts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
             cts.CancelAfter(TimeSpan.FromSeconds(20));
             var client = Client;
             var list = Task.Run(() => client.ListDecisionModelsAsync(cts.Token));
             list.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
-            menu.Open(_config, list);
+            return list;
         }
 
         /// <summary>Cancels the running match; its token source is disposed once the match task has unwound (it still uses the token until then).</summary>
@@ -164,7 +171,7 @@ namespace ArenaDecision.Live
                     }
                     catch (Exception e) when (!_appCts.IsCancellationRequested)
                     {
-                        throw new InvalidOperationException("No se pudo cargar " + m + ": " + (e is OperationCanceledException ? "tardó demasiado" : e.Message));
+                        throw new InvalidOperationException("No se pudo cargar " + m + ": " + SpanishText.Error(e, ollamaUrl, m));
                     }
                 }
                 if (_appCts.IsCancellationRequested) return;
@@ -213,7 +220,7 @@ namespace ArenaDecision.Live
         private void OnDestroy() => _appCts.Cancel();
     }
 
-    /// <summary>Copy of dotnet/Cli/Roster.cs rules (the CLI is a net10.0 exe that Unity cannot reference).</summary>
+    /// <summary>Copy of dotnet/Cli/Roster.cs rules (the CLI is a net10.0 exe that Unity cannot reference), plus the Unity-only `human` entry (display name TÚ, at most one).</summary>
     public static class LiveRoster
     {
         public static string DisplayName(string tag)

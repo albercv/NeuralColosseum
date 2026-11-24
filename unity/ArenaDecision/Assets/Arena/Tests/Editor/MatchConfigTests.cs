@@ -69,7 +69,30 @@ namespace ArenaDecision.EditorTests
             c.SetKind(1, SeatKind.Model); // no model list given
             Assert.Throws<System.InvalidOperationException>(() => c.ToRoster());
         }
-    
+
+        [Test]
+        public void Normalize_StaleOrMissingModel_BecomesPreferredThenFirst()
+        {
+            var c = MatchConfig.Default(Models);
+            c.SetPlayers(4);
+            c.SetKind(2, SeatKind.Model, Models); c.Seats[2].Model = "gone:1b"; // not installed any more
+            c.SetKind(3, SeatKind.Model); c.Seats[3].Model = null;
+            c.Normalize(Models);
+            Assert.AreEqual("human,ollama:tev1:4b-nvfp4,ollama:tev1:4b-nvfp4,ollama:tev1:4b-nvfp4", c.ToRoster());
+            c.Seats[1].Model = "z:9b"; // still installed: untouched
+            c.Seats[2].Model = "q:1b";
+            c.Normalize(new[] { "a:1b", "z:9b" });
+            Assert.AreEqual("human,ollama:z:9b,ollama:a:1b,ollama:a:1b", c.ToRoster());
+        }
+
+        [Test]
+        public void Normalize_NoModels_ModelSeatsBecomeSimple()
+        {
+            var c = MatchConfig.Default(Models);
+            c.Normalize(new string[0]);
+            Assert.AreEqual("human,simple,simple", c.ToRoster());
+        }
+
         [Test]
         public void TrySetSeed_StoresValidAndKeepsOldOnInvalid()
         {
