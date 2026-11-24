@@ -135,6 +135,14 @@ namespace ArenaDecision.Live
             _overlayHideAt = Time.time + 1.2f;
         }
 
+        public void ShowTurnFailed(string name, string error)
+        {
+            _loadingSince = -1;
+            _overlay.text = "Turno fallido de " + name + ": " + error;
+            Show(_overlay, true);
+            _overlayHideAt = Time.time + 3f;
+        }
+
         public void ShowEnd(string text) { _end.text = text; Show(_end, true); Show(_overlay, false); }
 
         public void ShowError(string text) { _error.text = text; Show(_error, true); Show(_overlay, false); }

@@ -18,6 +18,7 @@ namespace ArenaDecisionEditor
         [MenuItem("Arena/Build Live Scene")]
         public static void BuildLiveScene()
         {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };

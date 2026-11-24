@@ -22,6 +22,8 @@ namespace ArenaDecision.Live
         public ulong seed = 1;
         [Tooltip("Vacío = Application.persistentDataPath/arena.db")]
         public string dbPath = "";
+        [Tooltip("Dirección de Ollama; -arenaOllama la sustituye")]
+        public string ollamaUrl = "http://localhost:11434";
         public EventPlayer player;
 
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
@@ -35,11 +37,19 @@ namespace ArenaDecision.Live
                 var a = Environment.GetCommandLineArgs();
                 for (int i = 0; i < a.Length; i++)
                 {
+                    // A bad value only costs that one option (warning, default kept); -arenaQuitAtEnd must always work.
                     switch (a[i])
                     {
-                        case "-arenaRoster": roster = Value(a, ref i); break;
-                        case "-arenaSeed": seed = ulong.Parse(Value(a, ref i), CultureInfo.InvariantCulture); break;
-                        case "-arenaDb": dbPath = Value(a, ref i); break;
+                        case "-arenaRoster": { var v = Value(a, ref i); if (v != null) roster = v; break; }
+                        case "-arenaSeed":
+                        {
+                            var v = Value(a, ref i);
+                            if (v != null && ulong.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n)) seed = n;
+                            else if (v != null) Debug.LogWarning("Arena: -arenaSeed no válido '" + v + "', se usa " + seed);
+                            break;
+                        }
+                        case "-arenaDb": { var v = Value(a, ref i); if (v != null) dbPath = v; break; }
+                        case "-arenaOllama": { var v = Value(a, ref i); if (v != null) ollamaUrl = v; break; }
                         case "-arenaScreenshots": shots = Value(a, ref i); break;
                         case "-arenaQuitAtEnd": quitAtEnd = true; break;
                     }
@@ -48,13 +58,17 @@ namespace ArenaDecision.Live
                 player.Configure(shots, quitAtEnd);
 
                 var seats = LiveRoster.Parse(roster);
-                var client = seats.Any(e => e.StartsWith("ollama:")) ? LiveRoster.NewClient() : null;
+                var client = seats.Any(e => e.StartsWith("ollama:")) ? LiveRoster.NewClient(ollamaUrl) : null;
                 var brains = LiveRoster.Build(seats, seed, client);
                 string db = Path.GetFullPath(dbPath); ulong s = seed; var token = _cts.Token;
                 Debug.Log("Arena: roster=" + roster + " seed=" + s + " db=" + db);
                 Task.Run(() => Run(db, s, brains, token));
             }
-            catch (Exception e) { Debug.LogException(e); player.Fail(e); }
+            catch (Exception e)
+            {
+                Debug.LogException(e); player.Fail(e);
+                if (quitAtEnd) player.QuitSoon();
+            }
         }
 
         private async Task Run(string db, ulong s, List<IBrain> brains, CancellationToken ct)
@@ -73,12 +87,18 @@ namespace ArenaDecision.Live
                 }
                 player.Finish(result);
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { } // app/scene shutting down: nothing to show
             catch (Exception e) { Debug.LogException(e); player.Fail(e); }
         }
 
+        /// <summary>Value of option a[i]; null (with a warning) when missing or when the next token is another -flag.</summary>
         private static string Value(string[] a, ref int i)
         {
-            if (i + 1 >= a.Length) throw new ArgumentException("Falta el valor de " + a[i]);
+            if (i + 1 >= a.Length || a[i + 1].StartsWith("-"))
+            {
+                Debug.LogWarning("Arena: falta el valor de " + a[i]);
+                return null;
+            }
             return a[++i];
         }
 
@@ -104,11 +124,19 @@ namespace ArenaDecision.Live
             foreach (var e in entries)
                 if (e != "random" && e != "simple" && !(e.StartsWith("ollama:") && e.Length > 7))
                     throw new ArgumentException("Entrada de roster no válida: '" + e + "' (usa random, simple u ollama:<tag>)");
+            var byName = new Dictionary<string, string>();
+            foreach (var e in entries)
+            {
+                string name = e.StartsWith("ollama:") ? DisplayName(e.Substring(7)) : e.ToUpperInvariant();
+                if (byName.TryGetValue(name, out var other) && other != e)
+                    throw new ArgumentException("dos modelos distintos tendrían el mismo nombre: " + name);
+                byName[name] = e;
+            }
             if (entries.Count < 2 || entries.Count > 8) throw new ArgumentException("El roster necesita de 2 a 8 entradas.");
             return entries;
         }
 
-        /// <summary>One match, seats in roster order: RandomBot seed = seed*1000 + index; Ollama seats share the client.</summary>
+        /// <summary>One match, seats in roster order: RandomBot seed = seed*1000 + ROSTER index (same as CLI match 0); Ollama seats share the client.</summary>
         public static List<IBrain> Build(IReadOnlyList<string> seats, ulong seed, OllamaClient client)
         {
             var brains = new List<IBrain>();
@@ -122,7 +150,7 @@ namespace ArenaDecision.Live
             return brains;
         }
 
-        public static OllamaClient NewClient() =>
-            new OllamaClient(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, new Uri("http://localhost:11434"));
+        public static OllamaClient NewClient(string url) =>
+            new OllamaClient(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, new Uri(url));
     }
 }

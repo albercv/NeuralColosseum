@@ -14,7 +14,7 @@ namespace ArenaDecision.Live
 {
     public struct FighterSnap { public int Hp, Ap, Points; public bool Alive; }
 
-    public enum ItemKind { Init, TurnStarting, TurnStarted, Decision, Event, Result, Failed }
+    public enum ItemKind { Init, TurnStarting, TurnStarted, TurnFailed, Decision, Event, Result, Failed }
 
     /// <summary>One thing to show. Built on the runner thread; never references live MatchState objects.</summary>
     public sealed class LiveItem
@@ -77,6 +77,11 @@ namespace ArenaDecision.Live
 
         public void OnTurnStarted(int fighterId, TimeSpan load) =>
             _queue.Enqueue(new LiveItem { Kind = ItemKind.TurnStarted, FighterId = fighterId, Seconds = (float)load.TotalSeconds });
+
+        public void OnTurnFailed(int fighterId, string error) =>
+            _queue.Enqueue(new LiveItem { Kind = ItemKind.TurnFailed, FighterId = fighterId, Text = error });
+
+        public void QuitSoon() { if (_quitAtEnd) _quitAt = Time.time + 2f; }
 
         public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
         {
@@ -165,6 +170,9 @@ namespace ArenaDecision.Live
                     return 0;
                 case ItemKind.TurnStarted:
                     hud.ShowLoaded(it.Seconds);
+                    return 0;
+                case ItemKind.TurnFailed:
+                    hud.ShowTurnFailed(_names[it.FighterId], it.Text);
                     return 0;
                 case ItemKind.Decision:
                     _think += it.Seconds;
