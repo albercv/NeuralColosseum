@@ -61,22 +61,42 @@ namespace ArenaDecision.Tests.Core
         public void BurnKill_EndsLevel_WhenLastStanding_NoMoreTurns()
         {
             var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "c1"));
-            var b = s.Fighters[1];
-            b.Hp = 5; b.BurnTurnsLeft = 2; b.BurnSourceId = 0;
             var e = Engine(s);
-            var turns = new List<int>();
-            for (int i = 0; i < 4; i++)
-            {
-                int? id = e.BeginNextTurn();
-                if (id == null) break;
-                turns.Add(id.Value); e.EndTurn();
-            }
+            // The burned fighter goes first in round 1, so the rival is alive when the burn hits.
+            var b = s.Fighters[e.TurnOrder[0]]; var a = s.Fighters[e.TurnOrder[1]];
+            b.Hp = 5; b.BurnTurnsLeft = 2; b.BurnSourceId = a.Id;
+            Assert.Null(e.BeginNextTurn());
             Assert.False(b.Alive);
             Assert.True(e.LevelOver);
             Assert.Null(e.BeginNextTurn());
-            Assert.Equal(5 + 100 + 50, s.Fighters[0].Points);
+            Assert.Equal(5 + 100 + 50, a.Points);
             Assert.Single(s.Events, x => x.Kind == GameEventKind.LevelEnded);
+            int elim = s.Events.FindIndex(x => x.Kind == GameEventKind.Eliminated);
             Assert.Equal(1, s.Events.Count(x => x.Kind == GameEventKind.Eliminated));
+            Assert.DoesNotContain(s.Events.Skip(elim), x => x.Kind == GameEventKind.TurnStarted);
+            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.TurnStarted && x.ActorId == a.Id);
+        }
+
+        [Fact]
+        public void BurnKill_WithThreeFighters_LevelContinues_DeadSkippedLater()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "c1"), ("C", "e1"));
+            var e = Engine(s);
+            var o = e.TurnOrder;
+            var dead = s.Fighters[o[0]];
+            dead.Hp = 5; dead.BurnTurnsLeft = 2; dead.BurnSourceId = o[1];
+            Assert.Equal(o[1], e.BeginNextTurn());
+            Assert.False(dead.Alive);
+            Assert.False(e.LevelOver);
+            e.EndTurn();
+            Assert.Equal(o[2], e.BeginNextTurn()); e.EndTurn();
+            // Later rounds never hand the dead fighter a turn.
+            var later = new List<int>();
+            for (int i = 0; i < 6; i++) { later.Add(e.BeginNextTurn()!.Value); e.EndTurn(); }
+            Assert.DoesNotContain(dead.Id, later);
+            Assert.Equal(6, later.Count);
+            Assert.Equal(1, s.Events.Count(x => x.Kind == GameEventKind.Eliminated));
+            Assert.Equal(1, s.Events.Count(x => x.Kind == GameEventKind.TurnStarted && x.ActorId == dead.Id));
         }
 
         [Fact]
