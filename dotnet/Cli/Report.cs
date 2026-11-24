@@ -41,6 +41,8 @@ namespace ArenaDecision.Cli
             return new Verdict(pass, beats, n, (double)sm / n, (double)sr / n, (double)ss / n);
         }
 
+        public static bool IsBot(string name) => System.Text.RegularExpressions.Regex.IsMatch(name, "^(RANDOM|SIMPLE)(-[0-9]+)?$");
+
         public static string Render(IReadOnlyList<ResultRow> rows)
         {
             var sb = new StringBuilder();
@@ -60,8 +62,11 @@ namespace ArenaDecision.Cli
                 sb.AppendLine(name.PadRight(26) + perMatch.Count.ToString(Inv).PadRight(10) + F(pts).PadRight(12) + wins.ToString(Inv).PadRight(11)
                     + F(ms).PadRight(17) + (F(sec) + "%").PadRight(11) + fails.ToString(Inv));
             }
-            if (names.Contains("RANDOM") && names.Contains("SIMPLE"))
-                foreach (var name in names.Where(x => x != "RANDOM" && x != "SIMPLE"))
+            foreach (var name in names.Where(x => !IsBot(x)))
+            {
+                int failed = rows.Where(x => x.Name == name).Sum(x => x.Failures);
+                if (failed > 0) { sb.AppendLine(name + ": SIN VEREDICTO (" + failed + " turnos fallidos)"); continue; }
+                if (names.Contains("RANDOM") && names.Contains("SIMPLE"))
                 {
                     var v = GoNoGo(rows, name);
                     double pct = v.Matches == 0 ? 0 : 100.0 * v.BeatsRandom / v.Matches;
@@ -69,6 +74,7 @@ namespace ArenaDecision.Cli
                     sb.AppendLine(name + ": " + (v.Pass ? "PASA" : "NO PASA") + " · supera a RANDOM en " + v.BeatsRandom + "/" + v.Matches
                         + " (" + F(pct) + "%) · media " + F(v.ModelMean) + " vs RANDOM " + F(v.RandomMean) + " · " + F(ps) + "% de SIMPLE (" + F(v.SimpleMean) + ")");
                 }
+            }
             return sb.ToString();
         }
     }

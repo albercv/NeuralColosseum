@@ -206,7 +206,20 @@ namespace ArenaDecision.Tests.Core
             public void OnTurnStarting(int fighterId) => Calls.Add("starting " + fighterId);
             public void OnTurnStarted(int fighterId, TimeSpan load) { Turns++; Calls.Add("started " + fighterId); }
             public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think) => Decisions++;
+            public List<string> Failed = new List<string>();
+            public void OnTurnFailed(int fighterId, string error) => Failed.Add(fighterId + ": " + error);
             public void OnEvents(IReadOnlyList<GameEvent> e) => Events.AddRange(e);
+        }
+
+        [Fact] public async Task PreloadThrows_ObserverGetsOnTurnFailed_WithTheError()
+        {
+            var spy = new Spy();
+            var bad = new FakeBrain("BAD", EndTurn) { Prepare = _ => throw new InvalidOperationException("no model") };
+            var res = await new MatchRunner(C, new InMemoryMatchStore(), spy, TimeSpan.FromSeconds(60))
+                .RunAsync(1, 9, new IBrain[] { bad, new RandomBot(1) }, CancellationToken.None);
+            Assert.Equal(res.Seats[0].Failures, spy.Failed.Count);
+            Assert.True(spy.Failed.Count > 0);
+            Assert.All(spy.Failed, f => Assert.Equal("0: preload failed: no model", f));
         }
 
         [Fact] public async Task Observer_GetsEverything_AndHashMatchesStoredEvents()

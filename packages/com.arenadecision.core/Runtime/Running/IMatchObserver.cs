@@ -13,6 +13,8 @@ namespace ArenaDecision.Core.Running
         void OnTurnStarting(int fighterId);
         void OnTurnStarted(int fighterId, TimeSpan load);
         void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think);
+        /// <summary>Right after a turn is recorded as failed (preload or brain error).</summary>
+        void OnTurnFailed(int fighterId, string error);
         void OnEvents(IReadOnlyList<GameEvent> events);
     }
 }

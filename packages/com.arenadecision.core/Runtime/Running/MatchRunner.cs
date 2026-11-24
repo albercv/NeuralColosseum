@@ -135,6 +135,7 @@ namespace ArenaDecision.Core.Running
                 think.Stop();
                 if (turnError != null) failures[fid]++;
                 _store.FinishTurn(turnId, think.Elapsed, turnError != null, turnError);
+                if (turnError != null) _observer?.OnTurnFailed(fid, turnError);
                 if (!engine.LevelOver) engine.EndTurn();
                 Flush();
             }

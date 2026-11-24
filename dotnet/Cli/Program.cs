@@ -18,7 +18,7 @@ namespace ArenaDecision.Cli
             try
             {
                 if (args.Length == 0) throw new ArgumentException("Uso: arena run|report|probe [--opción valor]...");
-                var o = ParseOptions(args.Skip(1).ToArray());
+                var o = ParseOptions(args[0], args.Skip(1).ToArray());
                 switch (args[0])
                 {
                     case "run": return await RunAsync(o);
@@ -29,14 +29,24 @@ namespace ArenaDecision.Cli
             }
             catch (ArgumentException ex) { Console.Error.WriteLine(ex.Message); return 2; }
             catch (OperationCanceledException) { Console.Error.WriteLine("Cancelado."); return 130; }
+            catch (Exception ex) { Console.Error.WriteLine("Error: " + ex.Message); return 1; }
         }
 
-        static Dictionary<string, string> ParseOptions(string[] a)
+        static readonly Dictionary<string, string[]> Allowed = new Dictionary<string, string[]>
         {
+            ["run"] = new[] { "roster", "matches", "seed", "db", "label", "ollama", "turn-limit" },
+            ["report"] = new[] { "db", "batch" },
+            ["probe"] = new[] { "model", "ollama", "notes" },
+        };
+
+        public static Dictionary<string, string> ParseOptions(string command, string[] a)
+        {
+            if (!Allowed.TryGetValue(command, out var allowed)) throw new ArgumentException("Comando desconocido: " + command);
             var d = new Dictionary<string, string>();
             for (int i = 0; i < a.Length; i += 2)
             {
                 if (!a[i].StartsWith("--") || i + 1 >= a.Length) throw new ArgumentException("Opción mal formada: " + a[i]);
+                if (!allowed.Contains(a[i].Substring(2))) throw new ArgumentException("opción desconocida: " + a[i]);
                 d[a[i].Substring(2)] = a[i + 1];
             }
             return d;
@@ -51,7 +61,7 @@ namespace ArenaDecision.Cli
             int matches = Args.PosInt(Get(o, "matches", "20"), "matches");
             ulong seed = Args.Seed(Get(o, "seed", "1"));
             string db = Get(o, "db", "data/arena.db");
-            int turnLimit = Args.PosInt(Get(o, "turn-limit", "60"), "turn-limit");
+            int turnLimit = Args.PosInt(Get(o, "turn-limit", "300"), "turn-limit");
             var dir = Path.GetDirectoryName(Path.GetFullPath(db));
             if (dir != null) Directory.CreateDirectory(dir);
 
@@ -59,6 +69,7 @@ namespace ArenaDecision.Cli
             Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
             var client = roster.Any(e => e.StartsWith("ollama:")) ? Roster.NewClient(Get(o, "ollama", "http://localhost:11434")) : null;
+            if (client != null && !await Roster.PreloadAllAsync(roster, client, Console.Error, cts.Token)) return 1;
             using var store = new SqliteMatchStore(db);
             long batch = store.BeginBatch(Get(o, "label", "batch"));
             var runner = new MatchRunner(RulesConfig.Default, store, null, TimeSpan.FromSeconds(turnLimit));
@@ -71,8 +82,9 @@ namespace ArenaDecision.Cli
                 var t = System.Diagnostics.Stopwatch.StartNew();
                 var r = await runner.RunAsync(batch, ms, brains, cts.Token);
                 var w = r.Seats.OrderBy(x => x.Rank).First();
-                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "partida {0}/{1} · semilla {2} · gana {3} ({4}) · {5:F1} s",
-                    i + 1, matches, ms, w.Name, w.Points, t.Elapsed.TotalSeconds));
+                int fails = r.Seats.Sum(x => x.Failures);
+                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "partida {0}/{1} · semilla {2} · gana {3} ({4}) · {5:F1} s{6}",
+                    i + 1, matches, ms, w.Name, w.Points, t.Elapsed.TotalSeconds, fails > 0 ? " · " + fails + " turnos fallidos" : ""));
             }
             Console.WriteLine("lote " + batch);
             return 0;
@@ -90,7 +102,10 @@ namespace ArenaDecision.Cli
             string db = Get(o, "db");
             if (!File.Exists(db)) throw new ArgumentException("No existe la base de datos: " + db);
             using var store = new SqliteMatchStore(db);
-            Console.Write(Report.Render(store.Results(Args.PosInt(Get(o, "batch"), "batch"))));
+            int batch = Args.PosInt(Get(o, "batch"), "batch");
+            var rows = store.Results(batch);
+            if (rows.Count == 0) { Console.Error.WriteLine("lote " + batch + " no existe"); return 1; }
+            Console.Write(Report.Render(rows));
             return 0;
         }
     }
