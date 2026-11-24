@@ -83,14 +83,15 @@ namespace ArenaDecision.Tests.OllamaTests
                 new OllamaClient(new HttpClient(h), Base).SystemOneAsync("m", "s", new[] { Q8() }, cts.Token));
         }
 
-        [Fact] public async Task Preload_PostsKeepAlive_AndReturnsElapsed()
+        [Fact] public async Task Preload_PostsMinimalSystemOne_AndReturnsElapsed()
         {
-            var h = new FakeHandler();
+            var h = new FakeHandler { Response = "{\"answers\":{\"ready\":{\"choice\":\"A\"}}}" };
             var t = await new OllamaClient(new HttpClient(h), Base).PreloadAsync("m", CancellationToken.None);
-            Assert.Equal("/api/generate", h.Uri!.AbsolutePath);
+            Assert.Equal("/v1/systemone", h.Uri!.AbsolutePath);
             var j = JObject.Parse(h.Body);
             Assert.Equal("m", (string?)j["model"]);
-            Assert.Equal("30m", (string?)j["keep_alive"]);
+            Assert.Equal("preload", (string?)j["state"]);
+            Assert.NotNull(j["questions"]!["ready"]);
             Assert.True(t >= TimeSpan.Zero);
         }
 

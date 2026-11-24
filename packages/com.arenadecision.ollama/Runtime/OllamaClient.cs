@@ -61,7 +61,11 @@ namespace ArenaDecision.Ollama
         public async Task<TimeSpan> PreloadAsync(string model, CancellationToken ct)
         {
             var sw = Stopwatch.StartNew();
-            await PostAsync("/api/generate", new JObject { ["model"] = model, ["keep_alive"] = "30m" }, ct);
+            var ready = new DecisionQuestion("ready", "Answer A.", new[]
+            {
+                new DecisionOption('A', "yes", null, null), new DecisionOption('B', "no", null, null),
+            });
+            await SystemOneAsync(model, "preload", new[] { ready }, ct);
             return sw.Elapsed;
         }
 

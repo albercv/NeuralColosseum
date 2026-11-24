@@ -30,7 +30,8 @@ namespace ArenaDecision.Tests.OllamaTests
             var q = plan.First;
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
             var client = new OllamaClient(http, new Uri("http://localhost:11434"));
-            // No PreloadAsync here: Ollama 0.40.16 answers 400 "does not support generate" for decision models (see task report).
+            var brain = new OllamaBrain(client, "tev1:0.8b", "TEV1");
+            Assert.True((await brain.PrepareAsync(CancellationToken.None)) > TimeSpan.Zero);
             var r = (await client.SystemOneAsync("tev1:0.8b", ficha, new[] { q }, CancellationToken.None))[q.Name];
             Assert.Contains(q.Options, o => o.Letter == r.Letter);
             Assert.InRange(r.Probabilities.Values.Sum(), 0.99, 1.01);
