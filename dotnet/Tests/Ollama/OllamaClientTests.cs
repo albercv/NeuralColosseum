@@ -100,5 +100,57 @@ namespace ArenaDecision.Tests.OllamaTests
             var h = new FakeHandler { Status = HttpStatusCode.NotFound };
             await Assert.ThrowsAsync<DecisionFailedException>(() => new OllamaClient(new HttpClient(h), Base).PreloadAsync("m", CancellationToken.None));
         }
+
+        private sealed class RoutedHandler : HttpMessageHandler
+        {
+            public Func<HttpRequestMessage, string, HttpResponseMessage> Route = (_, __) => new HttpResponseMessage(HttpStatusCode.OK);
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
+            {
+                ct.ThrowIfCancellationRequested();
+                return Route(req, req.Content == null ? "" : await req.Content.ReadAsStringAsync());
+            }
+        }
+        private static HttpResponseMessage Json(string j) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(j, Encoding.UTF8, "application/json") };
+
+        [Fact] public async Task ListDecisionModels_KeepsOnlyDecisionCapable_Sorted()
+        {
+            var h = new RoutedHandler();
+            h.Route = (req, body) =>
+            {
+                var path = req.RequestUri!.AbsolutePath;
+                if (path == "/api/tags") { Assert.Equal(HttpMethod.Get, req.Method); return Json("{\"models\":[{\"name\":\"zeta:1b\"},{\"name\":\"llama:8b\"},{\"name\":\"alpha:4b\"}]}"); }
+                Assert.Equal("/api/show", path); Assert.Equal(HttpMethod.Post, req.Method);
+                var m = (string?)JObject.Parse(body)["model"];
+                return Json(m == "llama:8b" ? "{\"capabilities\":[\"completion\"]}" : "{\"capabilities\":[\"decision\",\"vision\"]}");
+            };
+            var r = await new OllamaClient(new HttpClient(h), Base).ListDecisionModelsAsync(CancellationToken.None);
+            Assert.Equal(new[] { "alpha:4b", "zeta:1b" }, r);
+        }
+
+        [Fact] public async Task ListDecisionModels_TagsError_Throws()
+        {
+            var h = new FakeHandler { Status = HttpStatusCode.InternalServerError };
+            await Assert.ThrowsAsync<DecisionFailedException>(() => new OllamaClient(new HttpClient(h), Base).ListDecisionModelsAsync(CancellationToken.None));
+        }
+
+        [Fact] public async Task ListDecisionModels_ShowError_Throws()
+        {
+            var h = new RoutedHandler();
+            h.Route = (req, _) => req.RequestUri!.AbsolutePath == "/api/tags" ? Json("{\"models\":[{\"name\":\"a\"}]}") : new HttpResponseMessage(HttpStatusCode.NotFound);
+            await Assert.ThrowsAsync<DecisionFailedException>(() => new OllamaClient(new HttpClient(h), Base).ListDecisionModelsAsync(CancellationToken.None));
+        }
+
+        [Fact] public async Task ListDecisionModels_BadJson_Throws()
+        {
+            var h = new FakeHandler { Response = "not json" };
+            await Assert.ThrowsAsync<DecisionFailedException>(() => new OllamaClient(new HttpClient(h), Base).ListDecisionModelsAsync(CancellationToken.None));
+        }
+
+        [Fact] public async Task ListDecisionModels_Cancellation_Propagates()
+        {
+            using var cts = new CancellationTokenSource(); cts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                new OllamaClient(new HttpClient(new FakeHandler()), Base).ListDecisionModelsAsync(cts.Token));
+        }
     }
 }

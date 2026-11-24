@@ -36,5 +36,13 @@ namespace ArenaDecision.Tests.OllamaTests
             Assert.Contains(q.Options, o => o.Letter == r.Letter);
             Assert.InRange(r.Probabilities.Values.Sum(), 0.99, 1.01);
         }
+
+        [LiveFact] public async Task ListDecisionModels_IncludesInstalledTev1()
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+            var r = await new OllamaClient(http, new Uri("http://localhost:11434")).ListDecisionModelsAsync(CancellationToken.None);
+            Assert.NotEmpty(r);
+            Assert.Contains("tev1:4b-nvfp4", r);
+        }
     }
 }

@@ -69,6 +69,32 @@ namespace ArenaDecision.Ollama
             return sw.Elapsed;
         }
 
+        /// <summary>Installed models whose /api/show capabilities include "decision", sorted ordinal.</summary>
+        public async Task<IReadOnlyList<string>> ListDecisionModelsAsync(CancellationToken ct)
+        {
+            var found = new List<string>();
+            foreach (var name in Names(Parse(await SendAsync(HttpMethod.Get, "/api/tags", null, ct), "tags")))
+            {
+                var show = Parse(await SendAsync(HttpMethod.Post, "/api/show", new JObject { ["model"] = name }, ct), "show");
+                if (show["capabilities"] is JArray caps)
+                    foreach (var c in caps) if ((string?)c == "decision") { found.Add(name); break; }
+            }
+            found.Sort(StringComparer.Ordinal);
+            return found;
+        }
+
+        private static IEnumerable<string> Names(JObject tags)
+        {
+            if (!(tags["models"] is JArray models)) throw new DecisionFailedException("Response has no 'models': " + Cut(tags.ToString(Formatting.None)));
+            foreach (var m in models) { var n = (string?)m["name"]; if (n != null) yield return n; }
+        }
+
+        private static JObject Parse(string text, string what)
+        {
+            try { return JObject.Parse(text); }
+            catch (JsonException e) { throw new DecisionFailedException("Invalid JSON from " + what + ": " + Cut(text), e); }
+        }
+
         private static bool Has(DecisionQuestion q, char letter)
         {
             foreach (var o in q.Options) if (o.Letter == letter) return true;
@@ -77,12 +103,15 @@ namespace ArenaDecision.Ollama
 
         private static string Cut(string s) => s.Length <= 200 ? s : s.Substring(0, 200);
 
-        private async Task<string> PostAsync(string path, JObject body, CancellationToken ct)
+        private Task<string> PostAsync(string path, JObject body, CancellationToken ct) => SendAsync(HttpMethod.Post, path, body, ct);
+
+        private async Task<string> SendAsync(HttpMethod method, string path, JObject? body, CancellationToken ct)
         {
             try
             {
-                using var content = new StringContent(body.ToString(Formatting.None), Encoding.UTF8, "application/json");
-                using var resp = await _http.PostAsync(new Uri(_baseUri, path), content, ct);
+                using var req = new HttpRequestMessage(method, new Uri(_baseUri, path));
+                if (body != null) req.Content = new StringContent(body.ToString(Formatting.None), Encoding.UTF8, "application/json");
+                using var resp = await _http.SendAsync(req, ct);
                 var text = await resp.Content.ReadAsStringAsync();
                 if (!resp.IsSuccessStatusCode) throw new DecisionFailedException("HTTP " + (int)resp.StatusCode + ": " + Cut(text));
                 return text;
