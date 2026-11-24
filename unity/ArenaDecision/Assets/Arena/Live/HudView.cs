@@ -151,12 +151,15 @@ namespace ArenaDecision.Live
         {
             _choice.Clear();
             AddLabel(_choice, "choice-title", "Tu turno — elige una acción");
+            var list = new ScrollView(ScrollViewMode.Vertical); // 26 options: two columns, scrolls past max-height
+            list.AddToClassList("choice-list");
+            _choice.Add(list);
             foreach (var o in options)
             {
                 char letter = o.Key;
                 var b = new Button(() => onPick(letter)) { text = letter + " · " + o.Value };
                 b.AddToClassList("choice-btn");
-                _choice.Add(b);
+                list.Add(b);
             }
             Show(_choice, true);
         }
