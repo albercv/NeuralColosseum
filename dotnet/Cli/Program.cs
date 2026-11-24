@@ -17,12 +17,13 @@ namespace ArenaDecision.Cli
         {
             try
             {
-                if (args.Length == 0) throw new ArgumentException("Uso: arena run|report [--opción valor]...");
+                if (args.Length == 0) throw new ArgumentException("Uso: arena run|report|probe [--opción valor]...");
                 var o = ParseOptions(args.Skip(1).ToArray());
                 switch (args[0])
                 {
                     case "run": return await RunAsync(o);
                     case "report": return Report_(o);
+                    case "probe": return await ProbeCmd(o);
                     default: throw new ArgumentException("Comando desconocido: " + args[0]);
                 }
             }
@@ -75,6 +76,13 @@ namespace ArenaDecision.Cli
             }
             Console.WriteLine("lote " + batch);
             return 0;
+        }
+
+        static async Task<int> ProbeCmd(Dictionary<string, string> o)
+        {
+            using var cts = new CancellationTokenSource();
+            Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+            return await Probe.CommandAsync(o, (k, d) => Get(o, k, d), cts.Token);
         }
 
         static int Report_(Dictionary<string, string> o)
