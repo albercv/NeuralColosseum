@@ -1,0 +1,139 @@
+using System.Linq;
+using ArenaDecision.Core.Grid;
+using ArenaDecision.Core.Rules;
+using Xunit;
+
+namespace ArenaDecision.Tests.Core
+{
+    public class LegalActionsTests
+    {
+        private static ArenaMap Open(int n) =>
+            ArenaMap.FromAscii(Enumerable.Repeat(new string('.', n), n).ToArray());
+
+        private static System.Collections.Generic.List<ActionKind> Kinds(MatchState s, int id = 0) =>
+            Rules.LegalActions(s, id, RulesConfig.Default).Select(a => a.Kind).ToList();
+
+        private static string[] Descs(MatchState s, int id = 0) =>
+            Rules.LegalActions(s, id, RulesConfig.Default).Select(a => a.Describe(s)).ToArray();
+
+        [Fact]
+        public void EndTurn_AlwaysLegal()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "c3"));
+            s.Fighters[0].Ap = 0;
+            Assert.Equal(new[] { ActionKind.EndTurn }, Kinds(s));
+        }
+
+        [Fact]
+        public void Rival_AtDistance2_AllowsArrowAndFireball_NotMelee()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "c3"));
+            var k = Kinds(s);
+            Assert.Contains(ActionKind.Arrow, k); Assert.Contains(ActionKind.Fireball, k);
+            Assert.DoesNotContain(ActionKind.Strike, k); Assert.DoesNotContain(ActionKind.Shove, k);
+        }
+
+        [Fact]
+        public void Arrow_BlockedByWall()
+        {
+            var m = ArenaMap.FromAscii(".....", ".....", ".....", ".#...", ".....");
+            // wall at b2; A at b1, B at b3 -> wall between
+            var s = MatchState.ForTest(m, ("A", "b1"), ("B", "b3"));
+            var k = Kinds(s);
+            Assert.DoesNotContain(ActionKind.Arrow, k);
+            Assert.Contains(ActionKind.Fireball, k);
+        }
+
+        [Fact]
+        public void LowAp_FiltersByCost()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "c2"));
+            s.Fighters[0].Ap = 2; s.Fighters[0].Hp = 50;
+            var k = Kinds(s);
+            Assert.Contains(ActionKind.Strike, k); Assert.Contains(ActionKind.Shove, k);
+            foreach (var x in new[] { ActionKind.HeavyStrike, ActionKind.Arrow, ActionKind.Fireball, ActionKind.Defend, ActionKind.Heal })
+                Assert.DoesNotContain(x, k);
+        }
+
+        [Fact]
+        public void Fireball_NotReadyUntilRoundPlus3()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "c3"));
+            s.Fighters[0].FireballReadyRound = 4;
+            s.Round = 2; Assert.DoesNotContain(ActionKind.Fireball, Kinds(s));
+            s.Round = 3; Assert.DoesNotContain(ActionKind.Fireball, Kinds(s));
+            s.Round = 4; Assert.Contains(ActionKind.Fireball, Kinds(s));
+        }
+
+        [Fact]
+        public void Heal_NeedsPotionAndMissingHp()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "e5"));
+            var a = s.Fighters[0];
+            a.Potions = 0; a.Hp = 60; Assert.DoesNotContain(ActionKind.Heal, Kinds(s));
+            a.Potions = 1; a.Hp = 100; Assert.DoesNotContain(ActionKind.Heal, Kinds(s));
+            a.Hp = 60; Assert.Contains(ActionKind.Heal, Kinds(s));
+        }
+
+        [Fact]
+        public void Move_NotIntoWallOccupiedOrOutside()
+        {
+            var m = ArenaMap.FromAscii("...", "...", ".#.");
+            var s = MatchState.ForTest(m, ("A", "a1"), ("B", "a2"));
+            Assert.DoesNotContain(ActionKind.Move, Kinds(s));
+        }
+
+        [Fact]
+        public void Defend_NotWhileDefending()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "e5"));
+            Assert.Contains(ActionKind.Defend, Kinds(s));
+            s.Fighters[0].Defending = true;
+            Assert.DoesNotContain(ActionKind.Defend, Kinds(s));
+        }
+
+        [Fact]
+        public void Order_IsDeterministic()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("B", "c4"));
+            s.Fighters[0].Hp = 50;
+            Assert.Equal(new[]
+            {
+                ActionKind.Move, ActionKind.Move, ActionKind.Move,
+                ActionKind.Strike, ActionKind.HeavyStrike, ActionKind.Shove,
+                ActionKind.Fireball, ActionKind.Defend, ActionKind.Heal, ActionKind.EndTurn
+            }, Kinds(s));
+            Assert.Equal(new[] { Direction.East, Direction.South, Direction.West },
+                Rules.LegalActions(s, 0, RulesConfig.Default).Where(a => a.Kind == ActionKind.Move).Select(a => a.Dir!.Value));
+        }
+
+        [Fact]
+        public void Describe_PinsStrings()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("KEV", "c2"), ("CLEF", "d2"));
+            var d = Descs(s);
+            Assert.Contains("Move east (to d1)", d);
+            Assert.Contains("Strike KEV (2 AP)", d);
+            Assert.Contains("Heavy strike KEV (4 AP, ignores defense)", d);
+            Assert.Contains("Shove KEV north (2 AP, lands on c4)", d);
+            Assert.Contains("Defend (3 AP, half damage until your next turn)", d);
+            Assert.Contains("End turn", d);
+            Assert.Contains("Fireball centered on KEV (5 AP, also hits: you, CLEF)", d);
+            s.Fighters[1].Defending = true;
+            Assert.Contains("Strike KEV (2 AP) - KEV is defending, half damage", Descs(s));
+            s.Fighters[0].Hp = 50;
+            Assert.Contains("Heal (3 AP, +25 hp, potions left 0)", Descs(s));
+        }
+
+        [Fact]
+        public void Describe_ShoveBlockedAndArrow()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "a1"), ("KEV", "b1"), ("PPLX", "e1"));
+            s.Fighters[2].Pos = Coord.Parse("c1"); // blocks the shove after one cell... lands on b1 (cannot move)
+            Assert.Contains("Shove KEV east (2 AP, lands on b1)", Descs(s));
+            s.Fighters[2].Pos = Coord.Parse("d1");
+            Assert.Contains("Shove KEV east (2 AP, lands on c1)", Descs(s));
+            Assert.Contains("Arrow at PPLX (3 AP, distance 3)", Descs(s));
+        }
+    }
+}

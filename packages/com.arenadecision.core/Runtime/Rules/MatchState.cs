@@ -1,0 +1,29 @@
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+using ArenaDecision.Core.Grid;
+
+namespace ArenaDecision.Core.Rules
+{
+    public sealed class MatchState
+    {
+        public ArenaMap Map { get; }
+        public IReadOnlyList<Fighter> Fighters { get; }
+        public int Round { get; set; } = 1;
+        public int Level { get; set; } = 1;
+
+        public MatchState(ArenaMap map, IReadOnlyList<Fighter> fighters) { Map = map; Fighters = fighters; }
+
+        public Fighter? At(Coord c) => Fighters.FirstOrDefault(f => f.Alive && f.Pos == c);
+        public IEnumerable<Fighter> Alive => Fighters.Where(f => f.Alive);
+
+        public static MatchState ForTest(ArenaMap map, params (string name, string cell)[] fighters)
+        {
+            var c = RulesConfig.Default;
+            var list = new List<Fighter>();
+            for (int i = 0; i < fighters.Length; i++)
+                list.Add(new Fighter(i, fighters[i].name, Coord.Parse(fighters[i].cell), c));
+            return new MatchState(map, list);
+        }
+    }
+}
