@@ -1,0 +1,127 @@
+using System.Collections.Generic;
+using System.Linq;
+using ArenaDecision.Core;
+using ArenaDecision.Core.Grid;
+using ArenaDecision.Core.Game;
+using Xunit;
+
+namespace ArenaDecision.Tests.Core
+{
+    public class MatchEngineTests
+    {
+        private static readonly RulesConfig C = RulesConfig.Default;
+
+        private static ArenaMap Open(int n) =>
+            ArenaMap.FromAscii(Enumerable.Repeat(new string('.', n), n).ToArray());
+
+        private static MatchEngine Engine(MatchState s) => new MatchEngine(s, C, new SeededRng(7));
+
+        [Fact]
+        public void Order_RotatesEachRound()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "c1"), ("C", "e1"));
+            var e = Engine(s);
+            var order = e.TurnOrder.ToList();
+            var r1 = new List<int>(); var r2 = new List<int>();
+            for (int i = 0; i < 3; i++) { r1.Add(e.BeginNextTurn()!.Value); e.EndTurn(); }
+            for (int i = 0; i < 3; i++) { r2.Add(e.BeginNextTurn()!.Value); e.EndTurn(); }
+            Assert.Equal(order, r1);
+            Assert.Equal(new List<int> { order[1], order[2], order[0] }, r2);
+        }
+
+        [Fact]
+        public void TurnStart_ResetsApAndDefending()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "c1"));
+            var e = Engine(s);
+            foreach (var f in s.Fighters) { f.Ap = 1; f.Defending = true; }
+            int id = e.BeginNextTurn()!.Value;
+            Assert.Equal(10, s.Fighters[id].Ap);
+            Assert.False(s.Fighters[id].Defending);
+            Assert.Equal(id, e.CurrentFighterId);
+            e.EndTurn();
+            Assert.Equal(0, s.Fighters[id].Ap);
+        }
+
+        [Fact]
+        public void Burn_TicksTwice_CreditsSource()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "c1"));
+            var b = s.Fighters[1];
+            b.BurnTurnsLeft = 2; b.BurnSourceId = 0;
+            var e = Engine(s);
+            for (int i = 0; i < 6; i++) { if (e.BeginNextTurn() == null) break; e.EndTurn(); }
+            Assert.Equal(90, b.Hp);
+            Assert.Equal(0, b.BurnTurnsLeft);
+            Assert.Equal(10, s.Fighters[0].Points);
+            Assert.Equal(2, s.Events.Count(x => x.Kind == GameEventKind.BurnTick));
+        }
+
+        [Fact]
+        public void BurnKill_EndsLevel_WhenLastStanding_NoMoreTurns()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "c1"));
+            var b = s.Fighters[1];
+            b.Hp = 5; b.BurnTurnsLeft = 2; b.BurnSourceId = 0;
+            var e = Engine(s);
+            var turns = new List<int>();
+            for (int i = 0; i < 4; i++)
+            {
+                int? id = e.BeginNextTurn();
+                if (id == null) break;
+                turns.Add(id.Value); e.EndTurn();
+            }
+            Assert.False(b.Alive);
+            Assert.True(e.LevelOver);
+            Assert.Null(e.BeginNextTurn());
+            Assert.Equal(5 + 100 + 50, s.Fighters[0].Points);
+            Assert.Single(s.Events, x => x.Kind == GameEventKind.LevelEnded);
+            Assert.Equal(1, s.Events.Count(x => x.Kind == GameEventKind.Eliminated));
+        }
+
+        [Fact]
+        public void LevelEnds_AfterRound15()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "c1"));
+            var e = Engine(s);
+            int turns = 0;
+            while (e.BeginNextTurn() != null) { e.EndTurn(); turns++; }
+            Assert.Equal(30, turns);
+            Assert.True(e.LevelOver);
+            Assert.All(s.Fighters, f => Assert.Equal(0, f.Points));
+            var end = Assert.Single(s.Events, x => x.Kind == GameEventKind.LevelEnded);
+            Assert.Equal(-1, end.ActorId);
+            Assert.Equal(15, s.Events.Count(x => x.Kind == GameEventKind.RoundStarted));
+        }
+
+        [Fact]
+        public void TryFinishLevel_IsIdempotent()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "c1"));
+            var e = Engine(s);
+            s.Fighters[1].Alive = false; s.Fighters[1].Hp = 0;
+            Assert.True(e.TryFinishLevel());
+            Assert.True(e.TryFinishLevel());
+            Assert.Equal(50, s.Fighters[0].Points);
+            Assert.Single(s.Events, x => x.Kind == GameEventKind.LevelEnded);
+        }
+
+        [Fact]
+        public void NewLevel1_SameSeed_SamePositionsAndOrder()
+        {
+            var names = new[] { "A", "B", "C", "D" };
+            (string, List<int>) Run()
+            {
+                var rng = new SeededRng(99);
+                var s = MatchEngine.NewLevel1(names, rng);
+                var e = new MatchEngine(s, C, rng);
+                return (string.Join(",", s.Fighters.Select(f => f.Pos.Name)), e.TurnOrder.ToList());
+            }
+            var (p1, o1) = Run(); var (p2, o2) = Run();
+            Assert.Equal(p1, p2); Assert.Equal(o1, o2);
+            var st = MatchEngine.NewLevel1(names, new SeededRng(99));
+            Assert.Equal(st.Map.Spawns[2], st.Fighters[2].Pos);
+            Assert.Equal("C", st.Fighters[2].Name);
+        }
+    }
+}

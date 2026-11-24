@@ -45,7 +45,7 @@ namespace ArenaDecision.Tests.Core
         [Fact]
         public void Shove_Pushes2_StopsAtWallEdgeOrFighter()
         {
-            // 4x4 map; A b2, B c2, pushed east. Wall e2 does not exist on 4 columns, so use 5 wide for it.
+            // 5x5 maps; A b2, B c2, pushed east.
             var open = ArenaMap.FromAscii(".....", ".....", ".....", ".....", ".....");
             var s = MatchState.ForTest(open, ("A", "b2"), ("B", "c2"));
             Do(s, 0, ActionKind.Shove, 1);
@@ -89,7 +89,7 @@ namespace ArenaDecision.Tests.Core
             var ev = Do(s, 0, ActionKind.Strike, 1);
             Assert.Equal(0, s.Fighters[1].Hp); Assert.False(s.Fighters[1].Alive);
             Assert.Equal(110, s.Fighters[0].Points);
-            Assert.Contains(ev, e => e.Kind == GameEventKind.Eliminated && e.TargetId == 1);
+            Assert.Contains(ev, e => e.Kind == GameEventKind.Eliminated && e.TargetId == 1 && e.Amount == 100);
         }
 
         [Fact]
@@ -101,6 +101,7 @@ namespace ArenaDecision.Tests.Core
             Assert.False(s.Fighters[0].Alive);
             Assert.Equal(14, s.Fighters[0].Points);
             Assert.Equal(86, s.Fighters[1].Hp);
+            Assert.Contains(s.Events, e => e.Kind == GameEventKind.Eliminated && e.TargetId == 0 && e.Amount == 0);
         }
 
         [Fact]

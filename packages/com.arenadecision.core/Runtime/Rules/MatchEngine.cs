@@ -1,0 +1,98 @@
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+using ArenaDecision.Core.Grid;
+
+namespace ArenaDecision.Core.Game
+{
+    /// <summary>Turn and round flow: order, rotation, turn start (AP, defend, burn) and level end.</summary>
+    public sealed class MatchEngine
+    {
+        private readonly MatchState _s;
+        private readonly RulesConfig _c;
+        private readonly List<int> _order;
+        private int _pos;               // next position inside the current round
+        private bool _roundAnnounced;
+        private bool _over;
+
+        public IReadOnlyList<int> TurnOrder => _order;
+        public int CurrentFighterId { get; private set; } = -1;
+        public bool LevelOver => _over;
+
+        public MatchEngine(MatchState s, RulesConfig c, SeededRng gameRng)
+        {
+            _s = s; _c = c;
+            _order = s.Fighters.Select(f => f.Id).ToList();
+            gameRng.Shuffle(_order);
+        }
+
+        public static MatchState NewLevel1(IReadOnlyList<string> names, SeededRng gameRng)
+        {
+            var map = MapGenerator.Generate(1, names.Count, gameRng);
+            var c = RulesConfig.Default;
+            var fighters = new List<Fighter>();
+            for (int i = 0; i < names.Count; i++) fighters.Add(new Fighter(i, names[i], map.Spawns[i], c));
+            return new MatchState(map, fighters) { Round = 1, Level = 1 };
+        }
+
+        public int? BeginNextTurn()
+        {
+            int n = _order.Count;
+            while (true)
+            {
+                if (_over || TryFinishLevel()) return null;
+                if (_pos >= n)
+                {
+                    _s.Round++; _pos = 0; _roundAnnounced = false;
+                    if (TryFinishLevel()) return null;
+                }
+                if (!_roundAnnounced)
+                {
+                    Emit(GameEventKind.RoundStarted, -1, amount: _s.Round);
+                    _roundAnnounced = true;
+                }
+                var f = _s.Fighters[_order[(_pos + _s.Round - 1) % n]];
+                _pos++;
+                if (!f.Alive) continue;
+
+                f.Ap = _c.ActionPoints; f.Defending = false;
+                CurrentFighterId = f.Id;
+                Emit(GameEventKind.TurnStarted, f.Id);
+                if (f.BurnTurnsLeft > 0)
+                {
+                    f.BurnTurnsLeft--;
+                    Emit(GameEventKind.BurnTick, f.BurnSourceId, f.Id, f.BurnTurnsLeft);
+                    Rules.DealDamage(_s, f.BurnSourceId, f, _c.BurnDamage, true, _c, "burn");
+                }
+                if (!f.Alive) { Emit(GameEventKind.TurnEnded, f.Id); continue; }
+                return f.Id;
+            }
+        }
+
+        public void EndTurn()
+        {
+            Emit(GameEventKind.TurnEnded, CurrentFighterId);
+            if (CurrentFighterId >= 0) _s.Fighters[CurrentFighterId].Ap = 0;
+            TryFinishLevel();
+        }
+
+        /// <summary>Idempotent: ends the level once when ≤1 is alive or the round limit has passed.</summary>
+        public bool TryFinishLevel()
+        {
+            if (_over) return true;
+            var alive = _s.Alive.ToList();
+            if (alive.Count > 1 && _s.Round <= _c.MaxRounds) return false;
+            _over = true;
+            int winner = -1, bonus = 0;
+            if (alive.Count == 1)
+            {
+                winner = alive[0].Id; bonus = _c.LastStandingPoints; alive[0].Points += bonus;
+            }
+            Emit(GameEventKind.LevelEnded, winner, amount: bonus);
+            return true;
+        }
+
+        private void Emit(GameEventKind k, int actor, int? target = null, int? amount = null) =>
+            _s.Events.Add(new GameEvent(k, _s.Round, actor, target, null, null, amount));
+    }
+}
