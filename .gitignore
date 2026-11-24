@@ -7,3 +7,4 @@ unity/**/obj/
 unity/**/UserSettings/
 *.db
 .superpowers/
+data/
