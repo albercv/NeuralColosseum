@@ -38,6 +38,13 @@ namespace ArenaDecision.Live
         private string[] _lastWhy, _lastStrategy;
         private int _active = -1;
         private float _loadingSince = -1, _overlayHideAt = float.MaxValue;
+        private TurnLoad _loading;
+        private PlaybackBar _playback;
+
+        internal void BindPlayback(EventPlayer player) => _playback.Player = player;
+        internal void PollPlaybackKeys() => _playback.PollKeys();
+        internal void SetPlayback(string position, int speed, bool paused, bool behind, bool canBackAction, bool canBackRound) =>
+            _playback.Set(position, speed, paused, behind, canBackAction, canBackRound);
 
         public void BindAudio(AudioView audio)
         {
@@ -63,9 +70,10 @@ namespace ArenaDecision.Live
 
             _top = Add(root, "top");
             var head0 = Add(_top, "top-head");
-            _round = AddLabel(head0, "round", "Ronda 1");
-            _abandon = AddButton(head0, "top-btn", "Abandonar", () => onAbandon?.Invoke());
             _seatBox = Add(_top, "seats");
+            _round = AddLabel(head0, "round", "Ronda 1");
+            _playback = new PlaybackBar(head0, _top);
+            _abandon = AddButton(head0, "top-btn", "Abandonar", () => onAbandon?.Invoke());
             root.RegisterCallback<NavigationMoveEvent>(SwallowWhilePad, TrickleDown.TrickleDown); // arrows/Enter/Space belong to the pad, never to UI focus
             root.RegisterCallback<NavigationSubmitEvent>(SwallowWhilePad, TrickleDown.TrickleDown);
 
@@ -196,9 +204,10 @@ namespace ArenaDecision.Live
             _strategy.style.visibility = _strategy.text.Length > 0 ? Visibility.Visible : Visibility.Hidden;
         }
 
-        public void ShowLoading(int id)
+        public void ShowLoading(TurnLoad load)
         {
-            _loadingSince = Time.time;
+            _loading = load;
+            _loadingSince = Time.unscaledTime;
             _overlayHideAt = float.MaxValue;
             Tick();
             Show(_overlay, true);
@@ -206,6 +215,7 @@ namespace ArenaDecision.Live
 
         public void ShowLoaded(float seconds)
         {
+            _loading = null;
             _loadingSince = -1;
             if (seconds < 0.05f) { Show(_overlay, false); return; } // bots: nothing to load
             _overlay.text = "Turno de " + _names[_active] + " · carga " + seconds.ToString("F1", Es) + " s";
@@ -214,6 +224,7 @@ namespace ArenaDecision.Live
 
         public void ShowTurnFailed(string name, string error)
         {
+            _loading = null;
             _loadingSince = -1;
             _overlay.text = "Turno fallido de " + name + ": " + error;
             Show(_overlay, true);
@@ -284,11 +295,23 @@ namespace ArenaDecision.Live
 
         public void HideChoice() { _padShown = false; Show(_choice, false); _choice.Clear(); _padTargets = null; }
 
-        public void ShowEnd(string text) { ClearNotices(); _end.text = text; Show(_end, true); Show(_overlay, false); ShowEndButtons(); }
+        internal void SetChoiceVisible(bool on)
+        {
+            if (_padShown == on) return;
+            _padShown = on;
+            Show(_choice, on);
+        }
 
-        public void ShowError(string text) { ClearNotices(); _error.text = text; Show(_error, true); Show(_overlay, false); ShowEndButtons(); }
+        public void ShowEnd(string text) { ClearNotices(); _end.text = text; Show(_end, true); HideOverlay(); ShowEndButtons(); }
 
-        private void ShowEndButtons() { Show(_rematch, canRematch?.Invoke() ?? true); Show(_endButtons, true); Show(_abandon, false); }
+        public void ShowError(string text) { ClearNotices(); _error.text = text; Show(_error, true); HideOverlay(); ShowEndButtons(); }
+
+        private void HideOverlay()
+        {
+            _loading = null; _loadingSince = -1; _overlayHideAt = float.MaxValue; Show(_overlay, false);
+        }
+
+        private void ShowEndButtons() { Show(_rematch, canRematch?.Invoke() ?? true); Show(_endButtons, true); Keep(_abandon, false); }
 
         // The menu shares this UIDocument root, so only the HUD's own parts are toggled.
         public void SetVisible(bool on) { Show(_top, on); Show(_middle, on); Show(_card, on); }
@@ -299,18 +322,56 @@ namespace ArenaDecision.Live
             foreach (var s in _seats) s.Box.RemoveFromHierarchy();
             _seats.Clear();
             _names = null; _labels = null; _snap = null; _lastTop = null; _lastWhy = _lastStrategy = null; _active = -1;
-            _loadingSince = -1; _overlayHideAt = float.MaxValue;
+            HideOverlay();
             _notes.Clear(); _noteList.Clear(); Show(_legend, false); ShowChest(null);
             _round.text = "Ronda 1";
             foreach (var e in new[] { _overlay, _end, _error }) { e.text = ""; Show(e, false); }
             HideChoice();
             _top.panel?.focusController?.focusedElement?.Blur(); // a focused «Revancha»/«Abandonar» must not react to Enter/Space once hidden
-            Show(_endButtons, false); Show(_abandon, true);
+            Show(_endButtons, false); Keep(_abandon, true);
+            ClearCard();
+        }
+
+        private void ClearCard()
+        {
             _cardName.text = _cardModel.text = _cardDot.text = _hp.text = _ap.text = _think.text = _fx.text = "";
             _cardDot.style.backgroundColor = StyleKeyword.Null;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", false);
             ShowOptions(null);
             ShowWhy(null, null);
+        }
+
+        internal void Snap(PlaybackState state)
+        {
+            ClearNotices();
+            HideOverlay();
+            Show(_end, false); Show(_error, false); Show(_endButtons, false); Keep(_abandon, true);
+            _round.text = "Ronda 1";
+            if (state.Round > 0) SetRound(state.Round);
+            _active = -1;
+            SetFighters(state.Fighters);
+            for (int i = 0; i < state.Cards.Length; i++)
+            {
+                var card = state.Cards[i];
+                ShowDecision(i, card.Top, card.Why, card.Strategy);
+            }
+            if (state.Active < 0) { ClearCard(); return; }
+            SetActive(state.Active);
+            SetThink(state.Think);
+            var overlay = state.Overlay;
+            if (overlay == null) return;
+            switch (overlay.Kind)
+            {
+                case ItemKind.TurnStarting: ShowLoading(overlay.Load); break;
+                case ItemKind.TurnStarted:
+                    Show(_overlay, true); ShowLoaded(overlay.Seconds);
+                    _overlayHideAt = Time.time + state.OverlayRemaining;
+                    break;
+                case ItemKind.TurnFailed:
+                    ShowTurnFailed(_names[overlay.FighterId], overlay.Text);
+                    _overlayHideAt = Time.time + state.OverlayRemaining;
+                    break;
+            }
         }
 
         public void ShowLegend(bool on) { if (_legend != null) Show(_legend, on); }
@@ -331,7 +392,7 @@ namespace ArenaDecision.Live
             for (int i = _noteList.Count - 1; i >= 0; i--)
                 if (Time.time >= _noteList[i].Key) { _noteList[i].Value.RemoveFromHierarchy(); _noteList.RemoveAt(i); }
             if (_loadingSince >= 0)
-                _overlay.text = "Turno de " + _names[_active] + " · cargando… " + (Time.time - _loadingSince).ToString("F0", Es) + " s";
+                _overlay.text = "Turno de " + _names[_active] + " · cargando… " + (_loading?.Seconds ?? (Time.unscaledTime - _loadingSince)).ToString("F0", Es) + " s";
             if (Time.time >= _overlayHideAt) { _overlayHideAt = float.MaxValue; Show(_overlay, false); }
         }
 
@@ -388,5 +449,6 @@ namespace ArenaDecision.Live
         }
 
         private static void Show(VisualElement e, bool on) => e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+        private static void Keep(VisualElement e, bool on) => e.style.visibility = on ? Visibility.Visible : Visibility.Hidden; // hidden but keeps its space: the top row never shifts
     }
 }

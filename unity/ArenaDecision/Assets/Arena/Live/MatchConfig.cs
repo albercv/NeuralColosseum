@@ -13,6 +13,7 @@ namespace ArenaDecision.Live
     {
         public SeatKind Kind;
         public string Model; // only meaningful for SeatKind.Model
+        public string Character; // CharacterRoster name
     }
 
     /// <summary>What the launch menu edits; ToRoster() feeds LiveRoster.Parse.</summary>
@@ -63,6 +64,7 @@ namespace ArenaDecision.Live
             c.Seats.Add(new SeatChoice { Kind = SeatKind.Human });
             c.Seats.Add(m != null ? new SeatChoice { Kind = SeatKind.Model, Model = m } : new SeatChoice { Kind = SeatKind.Simple });
             c.Seats.Add(new SeatChoice { Kind = SeatKind.Simple });
+            c.FillCharacters();
             return c;
         }
 
@@ -79,6 +81,7 @@ namespace ArenaDecision.Live
             Seats[seat].Kind = k;
             if (k == SeatKind.Model && models != null && models.Count > 0 && (Seats[seat].Model == null || !models.Contains(Seats[seat].Model)))
                 Seats[seat].Model = Pick(models); // missing or stale (uninstalled) model
+            FillCharacters();
         }
 
         /// <summary>Model seats whose model is missing or not installed (and the list did not fail) get the preferred (else first) one; with no models at all they become simple bots. What the dropdown shows is then what the roster uses.</summary>
@@ -98,6 +101,43 @@ namespace ArenaDecision.Live
             n = Math.Max(MinPlayers, Math.Min(MaxPlayers, n));
             while (Seats.Count > n) Seats.RemoveAt(Seats.Count - 1);
             while (Seats.Count < n) Seats.Add(new SeatChoice { Kind = SeatKind.Simple });
+            FillCharacters();
+        }
+
+        /// <summary>Give the previous character to the seat that already holds the new one.</summary>
+        public void SetCharacter(int seat, string name)
+        {
+            var choice = Seats[seat];
+            if (!CharacterRoster.Order.Any(c => c.Name == name)) throw new ArgumentException("Unknown character.", nameof(name));
+            FillCharacters();
+            var other = Seats.Find(s => s.Character == name);
+            if (other != null) other.Character = choice.Character;
+            choice.Character = name;
+        }
+
+        internal void FillCharacters()
+        {
+            var used = new HashSet<string>();
+            foreach (var seat in Seats)
+                if (!CharacterRoster.Order.Any(c => c.Name == seat.Character) || !used.Add(seat.Character))
+                    seat.Character = null;
+            if (used.Count == Seats.Count) return;
+
+            var defaults = CharacterRoster.Assign(Seats.Count, Seats.FindIndex(s => s.Kind == SeatKind.Human));
+            for (int i = 0; i < Seats.Count; i++)
+                if (Seats[i].Character == null && used.Add(defaults[i].Name))
+                    Seats[i].Character = defaults[i].Name;
+
+            var available = new Queue<CharacterSpec>(CharacterRoster.Order.Where(c => !used.Contains(c.Name)));
+            foreach (var seat in Seats)
+                if (seat.Character == null) seat.Character = available.Dequeue().Name;
+        }
+
+        /// <summary>Resolve the selections into a snapshot in the same seat order as ToRoster().</summary>
+        public CharacterSpec[] ToCharacters()
+        {
+            FillCharacters();
+            return Seats.Select(s => Array.Find(CharacterRoster.Order, c => c.Name == s.Character)).ToArray();
         }
 
         private static bool ParseSeed(string text, out ulong seed) =>

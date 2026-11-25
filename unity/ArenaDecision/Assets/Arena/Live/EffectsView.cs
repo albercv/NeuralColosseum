@@ -246,10 +246,21 @@ namespace ArenaDecision.Live
         /// <summary>The fighter's turn began: its guard glow ends.</summary>
         public void EndGuard(int id, float now) => EndLoop(id, Fx.Guard, now);
 
-        private void StartLoop(int id, Fx fx, float now)
+        public void SnapLoops(BoardFighter[] fighters, float now)
         {
-            foreach (var l in _loops) if (l.Id == id && l.Fx == fx) return;
-            _loops.Add(new Loop { Ps = _pool.Play(fx, P(id) + Vector3.up * Defs[fx].Y, now, float.PositiveInfinity), Id = id, Fx = fx });
+            for (int i = 0; i < fighters.Length; i++)
+            {
+                if (fighters[i].Guard) StartLoop(i, Fx.Guard, now).Emit(1);
+                if (fighters[i].Burning) StartLoop(i, Fx.Embers, now).Emit(3);
+            }
+        }
+
+        private ParticleSystem StartLoop(int id, Fx fx, float now)
+        {
+            foreach (var l in _loops) if (l.Id == id && l.Fx == fx) return l.Ps;
+            var ps = _pool.Play(fx, P(id) + Vector3.up * Defs[fx].Y, now, float.PositiveInfinity);
+            _loops.Add(new Loop { Ps = ps, Id = id, Fx = fx });
+            return ps;
         }
 
         private void EndLoop(int id, Fx fx, float now)

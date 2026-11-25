@@ -13,6 +13,14 @@ namespace ArenaDecision.Live
         private readonly AudioSource[] _voices = new AudioSource[VoiceCount];
         private readonly float[] _gains = new float[VoiceCount];
         private readonly AudioVoicePool _pool = new AudioVoicePool(VoiceCount);
+        private readonly Voice[] _timing = new Voice[VoiceCount];
+
+        private struct Voice
+        {
+            public bool Match;
+            public float Due, Duration; // scaled cue time, real clip duration
+            public double Start, End, PausedRemaining; // DSP time
+        }
 
         private AudioSource _menu, _match, _victory;
         private AudioClipId _music;
@@ -20,6 +28,7 @@ namespace ArenaDecision.Live
         private string _db;
         private bool _ready, _dirty;
         private float _saveAt;
+        private float _playbackScale = 1f;
 
         public AudioPreferences Preferences { get; private set; } = AudioPreferences.Defaults;
 
@@ -107,16 +116,64 @@ namespace ArenaDecision.Live
         {
             if (!_ready || Preferences.Muted || Preferences.Effects == 0 || cue.Clip == AudioClipId.None) return;
             var clip = _clips[(int)cue.Clip];
-            if (clip == null) return;
+            bool match = cue.Clip != AudioClipId.UiClick;
+            if (clip == null || (match && _playbackScale == 0f)) return;
             float pitch = UnityEngine.Random.Range(cue.MinPitch, cue.MaxPitch);
-            int i = _pool.Take(UnityEngine.AudioSettings.dspTime, delay + clip.length / pitch);
+            double now = AudioSettings.dspTime;
+            float realDelay = match ? delay / _playbackScale : delay;
+            int i = _pool.Take(now, realDelay + clip.length / pitch);
             var source = _voices[i];
             source.Stop();
             source.clip = clip;
             source.pitch = pitch;
             source.volume = (_gains[i] = cue.Volume) * Preferences.Effects / 100f;
-            if (delay > 0f) source.PlayDelayed(delay);
-            else source.Play();
+            _timing[i] = new Voice { Match = match, Due = Time.time + delay, Duration = clip.length / pitch };
+            Schedule(i, now, realDelay);
+        }
+
+        private void Schedule(int i, double now, float delay)
+        {
+            ref var voice = ref _timing[i];
+            voice.Start = now + delay;
+            voice.End = voice.Start + voice.Duration;
+            _pool.Reserve(i, voice.End);
+            if (delay > 0f) _voices[i].PlayDelayed(delay);
+            else _voices[i].Play();
+        }
+
+        public void SetPlaybackScale(float scale)
+        {
+            if (_playbackScale == scale) return;
+            _playbackScale = scale;
+            if (!_ready) return;
+            double now = AudioSettings.dspTime;
+            for (int i = 0; i < _voices.Length; i++)
+            {
+                ref var voice = ref _timing[i];
+                if (!voice.Match || voice.End <= now) continue;
+                var source = _voices[i];
+                if (voice.Start > now)
+                {
+                    // Re-time a pending PlayDelayed cue on a speed change, or hold it during pause.
+                    source.Stop();
+                    if (scale > 0f) Schedule(i, now, Mathf.Max(0f, voice.Due - Time.time) / scale);
+                    else { voice.Start = voice.End = double.PositiveInfinity; _pool.Reserve(i, voice.End); }
+                }
+                else if (scale == 0f)
+                {
+                    source.Pause();
+                    voice.PausedRemaining = voice.End - now;
+                    voice.End = double.PositiveInfinity;
+                    _pool.Reserve(i, voice.End);
+                }
+                else if (voice.PausedRemaining > 0)
+                {
+                    source.UnPause();
+                    voice.End = now + voice.PausedRemaining;
+                    voice.PausedRemaining = 0;
+                    _pool.Reserve(i, voice.End);
+                }
+            }
         }
 
         public void ClearMatchSounds()
@@ -124,9 +181,10 @@ namespace ArenaDecision.Live
             if (!_ready) return;
             for (int i = 0; i < _voices.Length; i++)
             {
-                if (_voices[i].clip == _clips[(int)AudioClipId.UiClick]) continue;
+                if (!_timing[i].Match) continue;
                 _voices[i].Stop();
                 _pool.Release(i);
+                _timing[i] = default;
             }
         }
 
@@ -180,5 +238,6 @@ namespace ArenaDecision.Live
         }
 
         public void Release(int index) => _ends[index] = 0;
+        public void Reserve(int index, double end) => _ends[index] = end;
     }
 }

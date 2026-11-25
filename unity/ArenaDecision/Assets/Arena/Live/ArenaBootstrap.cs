@@ -37,6 +37,7 @@ namespace ArenaDecision.Live
         private OllamaClient Client => _client ?? (_client = LiveRoster.NewClient(ollamaUrl)); // only built when a model or the menu needs it
         private MatchConfig _config;
         private List<string> _seats;
+        private CharacterSpec[] _characters;
         private ulong _seed;
         private string _db;
         private AudioView _audio;
@@ -97,13 +98,18 @@ namespace ArenaDecision.Live
                 player.Configure(shots, quitAtEnd);
                 var hud = player.hud;
                 hud.BindAudio(_audio);
+                hud.BindPlayback(player);
                 hud.onLayout = player.view.Refit;
                 hud.onAbandon = ToMenu; hud.onMenu = ToMenu; hud.onRematch = Rematch;
                 hud.canRematch = () => _seats != null;
                 if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; menu.dbPath = _db; menu.audioView = _audio; }
 
                 _savedPoints = UseSavedPoints(rosterGiven, a);
-                if (rosterGiven || menu == null) Launch(LiveRoster.Parse(roster), seed, _arenaRounds);
+                if (rosterGiven || menu == null)
+                {
+                    Launch(LiveRoster.Parse(roster), seed, _arenaRounds);
+                    player.ConfigurePlayback(a, rosterGiven);
+                }
                 else ToMenu();
             }
             catch (Exception e)
@@ -114,13 +120,13 @@ namespace ArenaDecision.Live
         }
 
         /// <summary>Main thread. Starts a match with these seats; whatever ran before is cancelled and wiped from the screen.</summary>
-        private void Launch(List<string> seats, ulong s, int rounds)
+        private void Launch(List<string> seats, ulong s, int rounds, CharacterSpec[] characters = null)
         {
             MatchFeed feed = null;
             var client = seats.Any(e => e.StartsWith("ollama:")) ? Client : null;
             var brains = LiveRoster.Build(seats, s, client, r => feed.OnHumanRequest(r)); // may throw: nothing has been touched yet
             EndMatchToken();
-            feed = player.NewMatch(Nicknames.For(seats), seats.Select(Nicknames.ModelLabel).ToArray());
+            feed = player.NewMatch(Nicknames.For(seats), seats.Select(Nicknames.ModelLabel).ToArray(), characters);
             feed.IsModel = seats.Select(e => e.StartsWith("ollama:")).ToArray();
             feed.HumanId = brains.FindIndex(x => x is HumanBrain);
             if (menu != null) menu.Hide();
@@ -128,7 +134,7 @@ namespace ArenaDecision.Live
             player.hud.SetVisible(true);
             player.human = brains.OfType<HumanBrain>().FirstOrDefault();
             player.humanId = brains.FindIndex(x => x is HumanBrain);
-            _seats = seats; _seed = s; _rounds = rounds;
+            _seats = seats; _characters = characters; _seed = s; _rounds = rounds;
             _matchCts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
             var token = _matchCts.Token; string db = _db; bool saved = _savedPoints;
             var limit = TimeSpan.FromSeconds(player.human != null ? 1800 : 300); // R15 turn limit; humans get 30 min
@@ -184,11 +190,11 @@ namespace ArenaDecision.Live
             if (_seats == null) return;
             _seed++; // same seats, next seed
             if (_config != null) _config.Seed = _seed;
-            try { Launch(_seats, _seed, _rounds); }
+            try { Launch(_seats, _seed, _rounds, _characters); }
             catch (Exception e) { Debug.LogException(e); player.NewMatch().Fail(e); }
         }
 
-        /// <summary>Menu «Empezar partida»: check every chosen model loads, then launch. Any failure goes back to the menu as text.</summary>
+        /// <summary>Menu «Empezar»: check every chosen model loads, then launch. Any failure goes back to the menu as text.</summary>
         private async void OnMenuStart(MatchConfig cfg)
         {
             if (_starting) return;
@@ -217,7 +223,7 @@ namespace ArenaDecision.Live
                 if (_appCts.IsCancellationRequested) return;
                 _savedPoints = true; // the menu path plays with the points saved in «Puntos…»
                 try { MatchConfig.SaveRounds(_db, cfg.Rounds); } catch (Exception e) { Debug.LogWarning("Arena: no se pudieron guardar las rondas: " + e.Message); }
-                Launch(seats, cfg.Seed, cfg.Rounds);
+                Launch(seats, cfg.Seed, cfg.Rounds, cfg.ToCharacters());
             }
             catch (Exception e)
             {

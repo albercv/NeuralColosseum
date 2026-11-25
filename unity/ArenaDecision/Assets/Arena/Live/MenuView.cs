@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 
 namespace ArenaDecision.Live
 {
-    /// <summary>Launch menu (UI Toolkit, built in code, styles in Hud.uss): players 2–8, one row per seat, Ollama model picker, seed, start.</summary>
+    /// <summary>Launch menu (UI Toolkit, styles in Hud.uss): seat cards, character selection and match settings.</summary>
     [RequireComponent(typeof(UIDocument)), DefaultExecutionOrder(-9)]
     public sealed class MenuView : MonoBehaviour
     {
@@ -20,16 +20,24 @@ namespace ArenaDecision.Live
 
         private static readonly string[] KindNames = { "Tú (humano)", "Modelo IA", "Bot aleatorio", "Bot cazador" };
 
+        private sealed class Portrait
+        {
+            public VisualElement Frame;
+            public Label Initial, Name;
+        }
+
+        private readonly Dictionary<string, Texture2D> _textures = new Dictionary<string, Texture2D>();
+        private readonly List<Portrait> _portraits = new List<Portrait>();
         private VisualElement _menu, _seatsBox, _controls;
         private Label _count, _status;
         private TextField _seedField, _roundsField;
         private SliderInt _music, _sfx;
         private Toggle _mute;
-        private Button _start, _retry;
+        private Button _start, _retry, _exit, _fewer, _more;
         private PointsModal _points;
         private bool _canRetry;
         private MatchConfig _cfg;
-        private bool _dirty; // the user edited the config: a late model list must not replace it
+        private bool _dirty; // the user edited the roster: a late model list must not change seat 2's kind
         private bool _busy;
         private IReadOnlyList<string> _models = new string[0];
         private string _modelsError;
@@ -40,50 +48,53 @@ namespace ArenaDecision.Live
         private void Start()
         {
             var root = GetComponent<UIDocument>().rootVisualElement;
-            _menu = new VisualElement();
-            _menu.AddToClassList("menu");
-            root.Add(_menu);
-            var panel = new VisualElement();
-            panel.AddToClassList("menu-panel");
-            _menu.Add(panel);
+            _menu = Add(root, "menu");
+            var panel = Add(_menu, "menu-panel");
+            var header = Add(panel, "menu-header");
+            header.Add(Lbl("menu-title", "Arena de Decisión"));
+            header.Add(Lbl("menu-subtitle", "Elige a tus combatientes y pon sus decisiones a prueba."));
 
-            panel.Add(Lbl("menu-title", "Arena de Decisión"));
-            _controls = new VisualElement(); // everything the user edits: disabled as a whole while models are being checked
-            panel.Add(_controls);
-            var players = Row(_controls);
+            _controls = Add(panel, "menu-controls"); // disabled as a whole while models preload or «Puntos…» is open
+            _seatsBox = Add(_controls, "menu-seats");
+            var settings = Add(_controls, "menu-settings");
+            settings.Add(Lbl("menu-settings-title", "Ajustes de partida"));
+            var options = Row(settings);
+            var players = Add(options, "menu-setting");
             players.Add(Lbl("menu-label", "Jugadores"));
-            players.Add(Btn("menu-small", "−", () => SetPlayers(_cfg.Seats.Count - 1)));
+            _fewer = Btn("menu-small", "−", () => SetPlayers(_cfg.Seats.Count - 1));
+            _fewer.tooltip = "Quitar jugador";
+            players.Add(_fewer);
             _count = Lbl("menu-count", "");
             players.Add(_count);
-            players.Add(Btn("menu-small", "+", () => SetPlayers(_cfg.Seats.Count + 1)));
+            _more = Btn("menu-small", "+", () => SetPlayers(_cfg.Seats.Count + 1));
+            _more.tooltip = "Añadir jugador";
+            players.Add(_more);
 
-            _seatsBox = new VisualElement();
-            _seatsBox.AddToClassList("menu-seats");
-            _controls.Add(_seatsBox);
+            var rounds = Add(options, "menu-setting");
+            rounds.Add(Lbl("menu-label", "Rondas"));
+            _roundsField = new TextField { value = MatchConfig.DefaultRounds.ToString(CultureInfo.InvariantCulture) };
+            _roundsField.AddToClassList("menu-seed");
+            _roundsField.AddToClassList("menu-rounds");
+            _roundsField.RegisterValueChangedCallback(e => { if (_cfg != null) { _cfg.TrySetRounds(e.newValue); MarkRounds(); } });
+            rounds.Add(_roundsField);
+            rounds.Add(Lbl("menu-hint", "de 5 a 50"));
 
-            var seed = Row(_controls);
+            var seed = Add(options, "menu-setting");
             seed.Add(Lbl("menu-label", "Semilla"));
             _seedField = new TextField { value = "1" };
             _seedField.AddToClassList("menu-seed");
             _seedField.RegisterValueChangedCallback(e => { if (_cfg != null) _cfg.TrySetSeed(e.newValue); }); // seed edits live in the config; they don't count as "dirty"
             seed.Add(_seedField);
-            seed.Add(Btn("menu-btn", "🎲 Al azar", () =>
+            seed.Add(Btn("menu-btn", "Al azar", () =>
             {
                 _cfg.Seed = (ulong)UnityEngine.Random.Range(1, int.MaxValue); // not the game RNG
                 _seedField.SetValueWithoutNotify(_cfg.Seed.ToString(CultureInfo.InvariantCulture));
             }));
 
-            seed.Add(Btn("menu-btn", "Puntos…", OnPointsClicked));
+            options.Add(Btn("menu-btn", "Puntos…", OnPointsClicked));
 
-            var rounds = Row(_controls);
-            rounds.Add(Lbl("menu-label", "Rondas"));
-            _roundsField = new TextField { value = MatchConfig.DefaultRounds.ToString(CultureInfo.InvariantCulture) };
-            _roundsField.AddToClassList("menu-seed");
-            _roundsField.RegisterValueChangedCallback(e => { if (_cfg != null) { _cfg.TrySetRounds(e.newValue); MarkRounds(); } });
-            rounds.Add(_roundsField);
-            rounds.Add(Lbl("menu-hint", "de 5 a 50"));
-
-            var sound = Row(_controls);
+            var sound = Row(settings);
+            sound.AddToClassList("menu-sound");
             sound.Add(Lbl("menu-label", "Sonido"));
             _music = VolumeSlider(sound, "Música");
             _sfx = VolumeSlider(sound, "Efectos");
@@ -92,15 +103,17 @@ namespace ArenaDecision.Live
             _mute.RegisterValueChangedCallback(_ => SaveSound());
             sound.Add(_mute);
 
-            var statusRow = new VisualElement();
-            statusRow.AddToClassList("menu-status-row");
-            panel.Add(statusRow);
+            var footer = Add(panel, "menu-footer");
+            var statusRow = Add(footer, "menu-status-row");
             _status = Lbl("menu-status", "");
             statusRow.Add(_status);
             _retry = Btn("menu-retry", "Reintentar", OnRetryClicked);
             statusRow.Add(_retry);
-            _start = Btn("menu-start", "Empezar partida", OnStartClicked);
-            panel.Add(_start);
+            _exit = Btn("menu-btn", "Salir", () => Application.Quit());
+            _exit.AddToClassList("menu-exit");
+            footer.Add(_exit);
+            _start = Btn("menu-start", "Empezar", OnStartClicked);
+            footer.Add(_start);
             _menu.style.display = DisplayStyle.None; // Open() comes from ArenaBootstrap.Start, after this one (execution order -9)
         }
 
@@ -110,6 +123,7 @@ namespace ArenaDecision.Live
             _cfg = config; _dirty = config != null; _busy = false;
             _listTask = models; _models = new string[0]; _modelsError = null; _listFailed = false; _badUrl = false;
             if (_cfg == null) { _cfg = MatchConfig.Default(_models); if (!string.IsNullOrEmpty(dbPath)) _cfg.Rounds = MatchConfig.LoadRounds(dbPath); } // first menu of the session: the saved limit
+            else _cfg.FillCharacters();
             var sound = audioView != null ? audioView.Preferences : AudioPreferences.Defaults;
             _music.SetValueWithoutNotify(sound.Music);
             _sfx.SetValueWithoutNotify(sound.Effects);
@@ -121,7 +135,7 @@ namespace ArenaDecision.Live
         public void Hide()
         {
             _points?.DoCancel();
-            _menu.panel?.focusController?.focusedElement?.Blur(); // a focused «Empezar partida» must not fire again on Enter/Space mid-match
+            _menu.panel?.focusController?.focusedElement?.Blur(); // a focused «Empezar» must not fire again on Enter/Space mid-match
             _menu.style.display = DisplayStyle.None;
         }
 
@@ -146,7 +160,7 @@ namespace ArenaDecision.Live
             else
             {
                 _models = t.Result; _listFailed = false; _badUrl = false;
-                if (!_dirty) { var seed = _cfg.Seed; var rounds = _cfg.Rounds; _cfg = MatchConfig.Default(_models); _cfg.Seed = seed; _cfg.Rounds = rounds; }
+                if (!_dirty && _models.Count > 0) _cfg.SetKind(1, SeatKind.Model, _models);
             }
             _cfg.Normalize(_models, _listFailed); // the dropdown must show what the roster will use
             Render();
@@ -164,7 +178,7 @@ namespace ArenaDecision.Live
 
         private void OnRetryClicked()
         {
-            if (_busy || _listTask != null || reload == null) return;
+            if (_busy || PointsOpen || _listTask != null || reload == null) return;
             _modelsError = null;
             _listTask = reload();
             Render();
@@ -195,9 +209,12 @@ namespace ArenaDecision.Live
         // The field turns red while its text is not 5-50.
         private void MarkRounds() => _roundsField.EnableInClassList("points-bad", !MatchConfig.ParseRounds(_roundsField.value, out _));
 
-        private void Render()
+        private void Render(int focusKind = -1)
         {
-            _count.text = _cfg.Seats.Count.ToString();
+            int count = _cfg.Seats.Count;
+            _count.text = count.ToString();
+            _fewer.SetEnabled(count > MatchConfig.MinPlayers);
+            _more.SetEnabled(count < MatchConfig.MaxPlayers);
             bool Focused(TextField field) => field.panel?.focusController?.focusedElement is VisualElement focus && (focus == field || field.Contains(focus));
             if (MatchConfig.ShouldSyncRoundsField(_roundsField.value, _cfg.Rounds, Focused(_roundsField)))
                 _roundsField.SetValueWithoutNotify(_cfg.Rounds.ToString(CultureInfo.InvariantCulture));
@@ -205,41 +222,9 @@ namespace ArenaDecision.Live
             if (MatchConfig.ShouldSyncSeedField(_seedField.value, _cfg.Seed, Focused(_seedField)))
                 _seedField.SetValueWithoutNotify(_cfg.Seed.ToString(CultureInfo.InvariantCulture));
             _seatsBox.Clear();
-            for (int i = 0; i < _cfg.Seats.Count; i++)
-            {
-                int seat = i; var choice = _cfg.Seats[i];
-                var block = new VisualElement();
-                _seatsBox.Add(block);
-                var row = Row(block);
-                var dot = Lbl("dot", (i + 1).ToString());
-                dot.style.backgroundColor = Palette.ForSeat(i);
-                row.Add(dot);
-                for (int k = 0; k < 4; k++)
-                {
-                    var kind = (SeatKind)k;
-                    var b = Btn("menu-kind", KindNames[k], () =>
-                    {
-                        if (_busy || PointsOpen) return;
-                        _dirty = true; _cfg.SetKind(seat, kind, _models); Render();
-                    });
-                    b.EnableInClassList("menu-kind--on", choice.Kind == kind);
-                    if (kind == SeatKind.Model && _models.Count == 0) b.SetEnabled(false);
-                    row.Add(b);
-                }
-                if (choice.Kind == SeatKind.Model && _models.Count > 0)
-                {
-                    var list = _models.ToList();
-                    var dd = new DropdownField(list, list.IndexOf(choice.Model)); // Normalize guarantees it is in the list
-                    dd.AddToClassList("menu-model");
-                    dd.RegisterValueChangedCallback(e => { if (!_busy) { _dirty = true; choice.Model = e.newValue; } });
-                    row.Add(dd);
-                }
-                else if (choice.Kind == SeatKind.Model && _listFailed && !string.IsNullOrEmpty(choice.Model))
-                    row.Add(Lbl("menu-modelname", choice.Model)); // listing failed: no dropdown, but show which model will play
-                // One hint line per seat, always present (empty for the other types): changing a seat's type never moves the rows below.
-                block.Add(Lbl("menu-hint", choice.Kind == SeatKind.Random ? "Elige una opción legal al azar."
-                    : choice.Kind == SeatKind.Simple ? "Si tiene un rival al lado le pega; si no, se acerca al de menos vida." : ""));
-            }
+            _portraits.Clear();
+            for (int i = 0; i < count; i++) BuildSeat(i, i == focusKind);
+            RefreshPortraits();
             if (!_busy) // keep a start-time error visible; everything else reflects the model list
             {
                 bool err = _modelsError != null;
@@ -250,19 +235,121 @@ namespace ArenaDecision.Live
             Refresh();
         }
 
+        private void BuildSeat(int seat, bool focusKind)
+        {
+            var choice = _cfg.Seats[seat];
+            var color = Palette.ForSeat(seat);
+            var card = Add(_seatsBox, "menu-seat");
+            card.style.borderLeftColor = color;
+            var fields = Add(card, "menu-seat-fields");
+            var head = Add(fields, "menu-seat-head");
+            var dot = Lbl("dot", (seat + 1).ToString());
+            dot.style.backgroundColor = color;
+            head.Add(dot);
+            head.Add(Lbl("menu-seat-title", "Jugador"));
+
+            var kinds = KindNames.ToList();
+            if (_models.Count == 0 && choice.Kind != SeatKind.Model) kinds.Remove(KindNames[(int)SeatKind.Model]);
+            var kind = new DropdownField(kinds, kinds.IndexOf(KindNames[(int)choice.Kind]));
+            kind.AddToClassList("menu-select");
+            kind.RegisterValueChangedCallback(e =>
+            {
+                if (_busy || PointsOpen) return;
+                _dirty = true;
+                _cfg.SetKind(seat, (SeatKind)Array.IndexOf(KindNames, e.newValue), _models);
+                Render(seat);
+            });
+            fields.Add(kind);
+            if (focusKind) kind.schedule.Execute(() => kind.Focus());
+
+            if (choice.Kind == SeatKind.Model && _models.Count > 0)
+            {
+                var list = _models.ToList();
+                var model = new DropdownField(list, list.IndexOf(choice.Model)); // Normalize guarantees it is in the list
+                model.AddToClassList("menu-select");
+                model.AddToClassList("menu-model");
+                model.RegisterValueChangedCallback(e => { if (!_busy && !PointsOpen) { _dirty = true; choice.Model = e.newValue; } });
+                fields.Add(model);
+            }
+            else if (choice.Kind == SeatKind.Model && !string.IsNullOrEmpty(choice.Model))
+                fields.Add(Lbl("menu-modelname", choice.Model)); // show the retained model while the list is unavailable
+            else if (choice.Kind == SeatKind.Random || choice.Kind == SeatKind.Simple)
+                fields.Add(Lbl("menu-hint", choice.Kind == SeatKind.Random ? "Elige una opción legal al azar."
+                    : "Si tiene un rival al lado le pega; si no, se acerca al de menos vida."));
+
+            var picker = Add(card, "menu-picker");
+            var arrows = Add(picker, "menu-picker-row");
+            var previous = Btn("menu-arrow", "◀", () => CycleCharacter(seat, -1));
+            previous.tooltip = "Personaje anterior · Jugador " + (seat + 1);
+            arrows.Add(previous);
+            var frame = Add(arrows, "menu-portrait");
+            var initial = Lbl("menu-portrait-initial", "");
+            initial.style.color = Color.Lerp(color, Color.white, 0.2f);
+            frame.Add(initial);
+            var next = Btn("menu-arrow", "▶", () => CycleCharacter(seat, 1));
+            next.tooltip = "Personaje siguiente · Jugador " + (seat + 1);
+            arrows.Add(next);
+            var name = Lbl("menu-character", "");
+            picker.Add(name);
+            _portraits.Add(new Portrait { Frame = frame, Initial = initial, Name = name });
+        }
+
+        private void CycleCharacter(int seat, int step)
+        {
+            if (_busy || PointsOpen) return;
+            var roster = CharacterRoster.Order;
+            int current = Array.FindIndex(roster, c => c.Name == _cfg.Seats[seat].Character);
+            _cfg.SetCharacter(seat, roster[(current + step + roster.Length) % roster.Length].Name);
+            RefreshPortraits(); // also refresh the other seat if the pick swapped two characters
+        }
+
+        private void RefreshPortraits()
+        {
+            for (int i = 0; i < _portraits.Count; i++)
+            {
+                var portrait = _portraits[i];
+                string name = _cfg.Seats[i].Character;
+                if (!_textures.TryGetValue(name, out var texture))
+                    _textures[name] = texture = Resources.Load<Texture2D>("Arena/Portraits/" + name);
+                portrait.Frame.style.backgroundImage = texture != null ? new StyleBackground(texture) : new StyleBackground(StyleKeyword.None);
+                portrait.Name.text = CharacterLabel(name);
+                portrait.Initial.text = portrait.Name.text.Substring(0, 1);
+                portrait.Initial.style.display = texture != null ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+        }
+
+        private static string CharacterLabel(string name)
+        {
+            switch (name)
+            {
+                case "Knight": return "Caballero";
+                case "Barbarian": return "Bárbaro";
+                case "Mage": return "Mago";
+                case "Rogue": return "Pícaro";
+                case "Rogue_Hooded": return "Pícaro encapuchado";
+                case "Skeleton_Warrior": return "Guerrero esqueleto";
+                case "Skeleton_Mage": return "Mago esqueleto";
+                case "Skeleton_Rogue": return "Pícaro esqueleto";
+                default: return name;
+            }
+        }
+
         private void Refresh()
         {
             bool on = !_busy && !PointsOpen;
             _start.SetEnabled(on);
             _controls.SetEnabled(on);
-            _retry.SetEnabled(!PointsOpen);
+            _exit.SetEnabled(!PointsOpen);
+            _retry.SetEnabled(on);
             _retry.style.display = _canRetry ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
-        private static VisualElement Row(VisualElement parent)
+        private static VisualElement Row(VisualElement parent) => Add(parent, "menu-row");
+
+        private static VisualElement Add(VisualElement parent, string cls)
         {
             var r = new VisualElement();
-            r.AddToClassList("menu-row");
+            r.AddToClassList(cls);
             parent.Add(r);
             return r;
         }

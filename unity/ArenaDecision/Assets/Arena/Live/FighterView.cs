@@ -11,7 +11,8 @@ namespace ArenaDecision.Live
         /// <summary>Height of the nameplate above the ground: the camera reserves headroom for it.</summary>
         public const float PlateHeight = NameY + 0.2f;
 
-        private const float FlashTime = 0.4f, DieTime = 0.6f, Fade = 0.08f, ModelScale = 0.65f, RingScale = 1.05f, BarY = 1.62f, NameY = 1.85f, WalkSpeed = 1f / (2f * AnimationMap.MovePerCell); // clip lengths in seconds → a walk cycle (two steps) per two cells
+        internal const float NameY = 1.85f;
+        private const float FlashTime = 0.4f, DieTime = 0.6f, Fade = 0.08f, ModelScale = 0.65f, RingScale = 1.05f, BarY = 1.62f, WalkSpeed = 1f / (2f * AnimationMap.MovePerCell); // clip lengths in seconds → a walk cycle (two steps) per two cells
         private const string Res = "Arena/";
         private static readonly Color Flash = new Color(1f, 0.45f, 0.45f), Dead = new Color(0.3f, 0.3f, 0.3f);
 
@@ -46,11 +47,11 @@ namespace ArenaDecision.Live
         private readonly HashSet<string> _missing = new HashSet<string>();
         private RuntimeAnimatorController _ctrl;
         private Sprite _ring;
-        private int _active = -1;
 
         public FighterView(ViewKit kit) { _k = kit; }
 
         public int Count => _bodies.Count;
+        public Transform RootOf(int id) => _bodies[id].Root;
         public Vector3 PositionOf(int id) => _bodies[id].Root.position;
         public bool HasEliminatedBody(Coord cell)
         {
@@ -61,12 +62,12 @@ namespace ArenaDecision.Live
 
         public void Clear()
         {
-            _bodies.Clear(); _numbers.Clear(); _active = -1;
+            _bodies.Clear(); _numbers.Clear();
             foreach (var s in _shots) if (s.Go != null) Object.Destroy(s.Go);
             _shots.Clear();
         }
 
-        public void Build(string[] names, Coord[] positions, int humanId = -1)
+        public void Build(string[] names, Coord[] positions, int humanId = -1, CharacterSpec[] characters = null)
         {
             if (_ctrl == null)
             {
@@ -74,7 +75,7 @@ namespace ArenaDecision.Live
                 if (_ctrl == null) Debug.LogWarning("Arena: falta el AnimatorController (Arena/ArtBuilder).");
                 else foreach (var c in _ctrl.animationClips) _len[c.name] = c.length;
             }
-            var specs = CharacterRoster.Assign(names.Length, humanId);
+            var specs = characters ?? CharacterRoster.Assign(names.Length, humanId);
             for (int i = 0; i < names.Length; i++) _bodies.Add(NewBody(i, names[i], positions[i], specs[i]));
         }
 
@@ -117,7 +118,7 @@ namespace ArenaDecision.Live
             b.RightSlot = Find(b.Model, "handslot.r"); b.LeftSlot = Find(b.Model, "handslot.l");
             SetProps(b, spec.Right, spec.Left);
 
-            // Seat-colour ring under the feet: brighter and pulsing on the active fighter.
+            // Seat-colour ring under the feet.
             if (_ring == null) _ring = MakeRing();
             var rg = new GameObject("ring").transform;
             rg.SetParent(b.Root, false);
@@ -295,10 +296,9 @@ namespace ArenaDecision.Live
             return 0.4f;
         }
 
-        /// <summary>It is `id`'s turn: its pulsing ring marks it and a guard from its last Defend ends.</summary>
+        /// <summary>It is `id`'s turn: a guard from its last Defend ends.</summary>
         public void SetActive(int id)
         {
-            _active = id;
             if (id < 0 || id >= _bodies.Count) return;
             var b = _bodies[id];
             if (b.Pose.Guard) { b.Pose.TurnStarted(); b.ReactEnd = 0; if (b.Seq == null) Rest(b); }
@@ -316,6 +316,33 @@ namespace ArenaDecision.Live
                 b.HpFillSprite.color = Palette.HpBar(snap[i].Hp, max);
                 b.Warn.gameObject.SetActive(snap[i].Alive && Palette.HpWarning(snap[i].Hp, max));
             }
+        }
+
+        public void Snap(BoardFighter[] board, int active)
+        {
+            foreach (var s in _shots) if (s.Go != null) { s.Go.SetActive(false); Object.Destroy(s.Go); }
+            foreach (var n in _numbers) if (n.Value != null) { n.Value.gameObject.SetActive(false); Object.Destroy(n.Value.gameObject); }
+            _shots.Clear(); _numbers.Clear(); // `active`: the halo (HaloView) marks it
+            for (int i = 0; i < board.Length; i++)
+            {
+                var b = _bodies[i]; var f = board[i];
+                b.Root.position = b.From = b.To = Pos(f.Pos); b.MoveDur = 0;
+                b.Model.rotation = Quaternion.Euler(0, b.Yaw = f.Yaw, 0);
+                b.Eliminated = f.Eliminated;
+                b.Pose = new Pose { Guard = f.Guard };
+                b.Seq = null; b.ReactEnd = 0; b.HitAt = -1; b.FlashT0 = -99;
+                b.DeathAt = b.DieT0 = f.Eliminated ? float.NegativeInfinity : float.PositiveInfinity;
+                b.Bar.gameObject.SetActive(!f.Eliminated); b.Plate.gameObject.SetActive(!f.Eliminated);
+                Rest(b);
+                Tint(b, f.Eliminated ? Dead : Color.white);
+                if (b.Anim == null || _ctrl == null) continue;
+                string clip = f.Eliminated ? AnimationMap.Death(b.Spec.Skeleton) : b.Pose.Rest(Time.time, b.Spec.Skeleton);
+                b.Cur = AnimationMap.Resolve(clip, c => b.Anim.HasState(0, Animator.StringToHash(c)), b.Spec.Skeleton);
+                b.Anim.speed = 1f;
+                b.Anim.Play(b.Cur, 0, f.Eliminated && b.Cur == clip ? 1f : 0f);
+                b.Anim.Update(0f);
+            }
+            Tick(); // refresh the seat rings even while the playback clock is stopped
         }
 
         /// <summary>A walk step: the walk loop keeps going while moves chain (see Pose.WalkGrace).</summary>
@@ -397,11 +424,8 @@ namespace ArenaDecision.Live
                 if (b.Eliminated) col = Color.Lerp(col, Dead, d);
                 Tint(b, col);
 
-                // Ring: dim for waiting fighters, bright and pulsing for the active one, dark for the eliminated.
-                float pulse = i == _active && !b.Eliminated ? 0.5f + 0.5f * Mathf.Sin(now * 6f) : 0f;
-                var rc = b.Color; rc.a = b.Eliminated ? 0.25f : i == _active ? 0.8f + 0.2f * pulse : 0.6f;
+                var rc = b.Color; rc.a = b.Eliminated ? 0.25f : 0.6f;
                 b.Ring.color = rc;
-                if (i == _active || b.Ring.transform.localScale.x != RingScale) b.Ring.transform.localScale = Vector3.one * (RingScale + 0.1f * pulse);
             }
             for (int i = _shots.Count - 1; i >= 0; i--)
             {
