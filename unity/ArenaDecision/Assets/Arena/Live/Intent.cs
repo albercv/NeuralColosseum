@@ -6,7 +6,7 @@ using ArenaDecision.Core.Grid;
 
 namespace ArenaDecision.Live
 {
-    /// <summary>What a chosen action is for. Cofre is reserved for the chest task.</summary>
+    /// <summary>What a chosen action is for. Cofre = heading for the key/chest or opening the chest.</summary>
     public enum Intent { Atacar, Premio, Huir, Curarse, Detectar, Defenderse, Esperar, Acercarse, Cofre }
 
     /// <summary>Facts computed once from the state before the action (runner thread): they decide the intent and feed the Spanish sentence.</summary>
@@ -16,6 +16,7 @@ namespace ArenaDecision.Live
         public ActionKind Kind;
         public string Dest;                            // move: destination cell
         public PrizeKind? Prize; public int PrizeBefore, PrizeAfter;
+        public bool ChestGoal, CarryingKey; public int ChestBefore, ChestAfter; public ChestContent? Opens; // key/chest steps (move); the chest's contents (OpenChest)
         public int RivalId = -1; public int RivalBefore, RivalAfter;
         public int DangerBefore, DangerAfter;
         public int TargetId = -1, Dmg, HpBefore, HpAfter, Points, Others, SelfDmg; // attack: first target; Others = rivals besides it a fireball hits; SelfDmg = what the caster takes from its own fireball
@@ -59,6 +60,7 @@ namespace ArenaDecision.Live
                 case ActionKind.Detect: f.Intent = Intent.Detectar; return f;
                 case ActionKind.Defend: f.Intent = Intent.Defenderse; return f;
                 case ActionKind.Move: return Move(s, a, me, c, f);
+                case ActionKind.OpenChest: f.Intent = Intent.Cofre; f.Opens = s.Chest?.Contents; return f;
                 default: f.Intent = Intent.Esperar; return f;
             }
         }
@@ -69,23 +71,15 @@ namespace ArenaDecision.Live
             f.Dest = dest.Name;
             f.DangerBefore = Outcome.Danger(s, me, me.Pos, c);
             f.DangerAfter = Outcome.Danger(s, me, dest, c);
-            // shortcut: copy of the nearest-prize rule in GameAction.MoveHints (core is another task's file); move into a core PrizeHint when the chest task has merged.
-            if (s.Map.InBounds(dest) && s.Prizes.Count > 0)
-            {
-                var from = MapGenerator.Distances(s.Map, me.Pos);
-                var p = s.Prizes.Where(x => from[x.Pos.X, x.Pos.Y] >= 0)
-                    .OrderBy(x => from[x.Pos.X, x.Pos.Y]).ThenBy(x => x.Pos.X).ThenBy(x => x.Pos.Y).FirstOrDefault();
-                if (p != null)
-                {
-                    int after = MapGenerator.Distances(s.Map, p.Pos)[dest.X, dest.Y];
-                    if (after >= 0) { f.Prize = p.Kind; f.PrizeBefore = from[p.Pos.X, p.Pos.Y]; f.PrizeAfter = after; }
-                }
-            }
+            if (PrizeHint.For(s, a) is PrizeHint ph) { f.Prize = ph.Prize.Kind; f.PrizeBefore = ph.Before; f.PrizeAfter = ph.After; }
+            if (ChestHint.For(s, a) is ChestHint ch) { f.ChestGoal = true; f.CarryingKey = ch.Carrying; f.ChestBefore = ch.Before; f.ChestAfter = ch.After; }
             var h = MoveHint.For(s, a);
             if (h != null) { f.RivalId = h.Rival.Id; f.RivalBefore = h.Before; f.RivalAfter = h.After; }
-            bool prizeCloser = f.Prize.HasValue && f.PrizeAfter < f.PrizeBefore, rivalCloser = h != null && h.After < h.Before;
-            // Closer to both: whichever target is nearer after the move wins, ties to Premio.
-            f.Intent = prizeCloser && (!rivalCloser || f.PrizeAfter <= h.After) ? Intent.Premio
+            bool prizeCloser = f.Prize.HasValue && f.PrizeAfter < f.PrizeBefore, rivalCloser = h != null && h.After < h.Before, chestCloser = f.ChestGoal && f.ChestAfter < f.ChestBefore;
+            // Closer to several targets: whichever is nearer after the move wins; ties go to Premio, then Cofre, then the rival.
+            int best = Math.Min(prizeCloser ? f.PrizeAfter : int.MaxValue, Math.Min(chestCloser ? f.ChestAfter : int.MaxValue, rivalCloser ? h.After : int.MaxValue));
+            f.Intent = prizeCloser && f.PrizeAfter == best ? Intent.Premio
+                : chestCloser && f.ChestAfter == best ? Intent.Cofre
                 : rivalCloser ? Intent.Acercarse
                 : (h != null && h.After > h.Before) || f.DangerAfter < f.DangerBefore ? Intent.Huir
                 : Intent.Esperar;

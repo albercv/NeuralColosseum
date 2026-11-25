@@ -79,7 +79,6 @@ namespace ArenaDecision.Live
         public static string PotionModel => PrizeModel(PrizeKind.Potion);
         public static string EnergyModel => PrizeModel(PrizeKind.Energy);
         public static string HintIcon(TrapKind k) => k == TrapKind.Spikes ? "crack" : k == TrapKind.Poison ? "puff" : "swirl";
-        public static string TrapIcon(TrapKind k) => k == TrapKind.Spikes ? "spikes" : HintIcon(k);
 
         private ArenaView _v;
         private PickupPrefabs _art;
@@ -106,7 +105,7 @@ namespace ArenaDecision.Live
             return m;
         }
 
-        private void OnDestroy() { foreach (var m in _mats.Values) Destroy(m); if (_flatYellow != null) Destroy(_flatYellow); if (_gem != null) Destroy(_gem); if (_texs != null) foreach (var t in _texs) Destroy(t); }
+        private void OnDestroy() { foreach (var m in _mats.Values) Destroy(m); if (_flatYellow != null) Destroy(_flatYellow); if (_gem != null) Destroy(_gem); if (_texs != null) foreach (var t in _texs) Destroy(t); if (_glow != null) Destroy(_glow); if (_beam != null) Destroy(_beam); if (_ring != null) Destroy(_ring); }
 
         /// <summary>New match: forgets every prize, trap and hint.</summary>
         public void Reset()
@@ -220,7 +219,7 @@ namespace ArenaDecision.Live
                 Glow(g, new Color(0.3f, 0.95f, 1f), 1.7f);
                 Prim(PrimitiveType.Cylinder, g, new Vector3(0, 0.07f, 0), new Vector3(0.46f, 0.07f, 0.46f), new Color(0.45f, 0.45f, 0.5f)); // stone pedestal
                 Prim(PrimitiveType.Cylinder, g, new Vector3(0, 0.15f, 0), new Vector3(0.34f, 0.02f, 0.34f), new Color(0.62f, 0.62f, 0.68f));
-                y = 0.62f;
+                y = 0.67f; // bob ±0.05 keeps the tip above the pedestal cap (0.17)
                 var gem = new GameObject("spin"); gem.transform.SetParent(bob, false); gem.transform.localScale = Vector3.one * 0.34f;
                 gem.AddComponent<MeshFilter>().sharedMesh = Gem();
                 var r = gem.AddComponent<MeshRenderer>(); r.sharedMaterial = Mat(new Color(0.2f, 0.9f, 1f)); r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -231,10 +230,10 @@ namespace ArenaDecision.Live
                 bool potion = kind == PrizeKind.Potion;
                 Glow(g, potion ? new Color(0.35f, 1f, 0.4f) : new Color(1f, 0.9f, 0.2f), 1.5f);
                 Prim(PrimitiveType.Cylinder, g, new Vector3(0, 0.03f, 0), new Vector3(0.5f, 0.03f, 0.5f), potion ? new Color(0.2f, 0.7f, 0.3f) : new Color(0.85f, 0.7f, 0.1f)); // glowing base
-                y = 0.06f;
+                y = 0.11f; // bob ±0.05 keeps the foot above the base disk (0.06)
                 if (_art != null && _art.potion != null && _art.energy != null)
                 {
-                    if (potion) Model(_art.potion, bob, Vector3.zero, 1f);
+                    if (potion) Model(_art.potion, bob, Vector3.zero, 1.15f);
                     else
                     {
                         if (_flatYellow == null) _flatYellow = new Material(_art.material) { mainTexture = null, color = new Color(1f, 0.85f, 0.1f) };
@@ -298,7 +297,7 @@ namespace ArenaDecision.Live
             var p = new GameObject("puddle").transform; p.SetParent(g, false); p.localPosition = new Vector3(0, 0.065f, 0);
             Prim(PrimitiveType.Sphere, p, Vector3.zero, new Vector3(0.7f, 0.02f, 0.62f), new Color(0.25f, 0.8f, 0.2f));
             Prim(PrimitiveType.Sphere, p, new Vector3(0.22f, 0.005f, 0.18f), new Vector3(0.28f, 0.02f, 0.26f), new Color(0.35f, 0.9f, 0.25f));
-            Prim(PrimitiveType.Sphere, p, new Vector3(-0.2f, 0.005f, -0.2f), new Vector3(0.22f, 0.02f, 0.24f), new Color(0.35f, 0.9f, 0.25f));
+            Prim(PrimitiveType.Sphere, p, new Vector3(-0.2f, 0.005f, 0.2f), new Vector3(0.22f, 0.02f, 0.24f), new Color(0.35f, 0.9f, 0.25f));
             Pulse(p, 1f);
         }
 

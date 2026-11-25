@@ -101,28 +101,9 @@ namespace ArenaDecision.Core.Game
             var parts = new System.Collections.Generic.List<string>();
             if (MoveHint.For(s, this) is MoveHint h) parts.Add(HintText(h.Rival.Name, h.Before, h.After));
             var dest = actor.Pos.Step(Dir!.Value);
-            if (s.Map.InBounds(dest) && s.Prizes.Count > 0)
-            {
-                var from = MapGenerator.Distances(s.Map, actor.Pos, s.Chest?.Pos);
-                var p = s.Prizes.Where(x => from[x.Pos.X, x.Pos.Y] >= 0)
-                    .OrderBy(x => from[x.Pos.X, x.Pos.Y]).ThenBy(x => x.Pos.X).ThenBy(x => x.Pos.Y).FirstOrDefault();
-                if (p != null)
-                {
-                    int after = MapGenerator.Distances(s.Map, p.Pos, s.Chest?.Pos)[dest.X, dest.Y];
-                    if (after >= 0) parts.Add(HintText(p.Kind.ToString().ToLowerInvariant() + " at " + p.Pos.Name, from[p.Pos.X, p.Pos.Y], after));
-                }
-            }
+            if (PrizeHint.For(s, this) is PrizeHint ph) parts.Add(HintText(ph.Prize.Kind.ToString().ToLowerInvariant() + " at " + ph.Prize.Pos.Name, ph.Before, ph.After));
             // Key on the floor: head for it; carrying it: head for the chest.
-            Coord? goal = s.KeyCarrierId == actor.Id ? s.Chest?.Pos : s.KeyPos;
-            if (goal is Coord g && s.Map.InBounds(dest))
-            {
-                var d = MapGenerator.Distances(s.Map, g, s.Chest?.Pos); // symmetric: steps from the goal
-                int toChest = s.KeyCarrierId == actor.Id ? 1 : 0; // the chest cell is blocked: count steps to a cell next to it
-                int before = d[actor.Pos.X, actor.Pos.Y], after = d[dest.X, dest.Y];
-                if (before >= 0) before = System.Math.Max(0, before - toChest);
-                if (after >= 0) after = System.Math.Max(0, after - toChest);
-                if (before >= 0 && after >= 0) parts.Add(HintText((s.KeyCarrierId == actor.Id ? "the chest at " : "the key at ") + g.Name, before, after));
-            }
+            if (ChestHint.For(s, this) is ChestHint ch) parts.Add(HintText((ch.Carrying ? "the chest at " : "the key at ") + ch.Goal.Name, ch.Before, ch.After));
             int danger = Outcome.Danger(s, actor, dest, c);
             parts.Add(danger == 0 ? "no rival can reach you there" : danger + (danger == 1 ? " rival" : " rivals") + " can attack you there");
             return " - " + string.Join("; ", parts);
@@ -159,6 +140,54 @@ namespace ArenaDecision.Core.Game
             if (!s.Map.InBounds(dest)) return null;
             int after = MapGenerator.Distances(s.Map, best.Pos, s.Chest?.Pos)[dest.X, dest.Y]; // steps from the rival: symmetric
             return after < 0 ? null : new MoveHint(best, bestSteps, after);
+        }
+    }
+
+    /// <summary>Path-step change a Move makes towards the nearest prize (by steps from the actor's cell, ties by column then row).</summary>
+    public sealed class PrizeHint
+    {
+        public Prize Prize { get; }
+        public int Before { get; }
+        public int After { get; }
+        private PrizeHint(Prize p, int before, int after) { Prize = p; Before = before; After = after; }
+
+        public static PrizeHint? For(MatchState s, GameAction move)
+        {
+            if (move.Kind != ActionKind.Move || !move.Dir.HasValue || s.Prizes.Count == 0) return null;
+            var actor = s.Fighters[move.ActorId];
+            var dest = actor.Pos.Step(move.Dir.Value);
+            if (!s.Map.InBounds(dest)) return null;
+            var from = MapGenerator.Distances(s.Map, actor.Pos, s.Chest?.Pos);
+            var p = s.Prizes.Where(x => from[x.Pos.X, x.Pos.Y] >= 0)
+                .OrderBy(x => from[x.Pos.X, x.Pos.Y]).ThenBy(x => x.Pos.X).ThenBy(x => x.Pos.Y).FirstOrDefault();
+            if (p == null) return null;
+            int after = MapGenerator.Distances(s.Map, p.Pos, s.Chest?.Pos)[dest.X, dest.Y];
+            return after < 0 ? null : new PrizeHint(p, from[p.Pos.X, p.Pos.Y], after);
+        }
+    }
+
+    /// <summary>Path-step change a Move makes towards the key on the floor, or the chest when the actor carries the key (the chest cell is blocked: steps to a cell next to it).</summary>
+    public sealed class ChestHint
+    {
+        public Coord Goal { get; }
+        public bool Carrying { get; }
+        public int Before { get; }
+        public int After { get; }
+        private ChestHint(Coord g, bool carrying, int before, int after) { Goal = g; Carrying = carrying; Before = before; After = after; }
+
+        public static ChestHint? For(MatchState s, GameAction move)
+        {
+            if (move.Kind != ActionKind.Move || !move.Dir.HasValue) return null;
+            var actor = s.Fighters[move.ActorId];
+            var dest = actor.Pos.Step(move.Dir.Value);
+            bool carrying = s.KeyCarrierId == actor.Id;
+            Coord? goal = carrying ? s.Chest?.Pos : s.KeyPos;
+            if (!(goal is Coord g) || !s.Map.InBounds(dest)) return null;
+            var d = MapGenerator.Distances(s.Map, g, s.Chest?.Pos); // symmetric: steps from the goal
+            int off = carrying ? 1 : 0;
+            int before = d[actor.Pos.X, actor.Pos.Y], after = d[dest.X, dest.Y];
+            if (before < 0 || after < 0) return null;
+            return new ChestHint(g, carrying, System.Math.Max(0, before - off), System.Math.Max(0, after - off));
         }
     }
 }

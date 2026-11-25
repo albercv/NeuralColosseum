@@ -69,8 +69,8 @@ namespace ArenaDecision.Live
                     var land = Rules.ShoveLanding(s, t, a.Dir.Value, c);
                     var prize = land != t.Pos ? s.Prizes.FirstOrDefault(x => x.Pos == land) : null;
                     string takes = prize == null ? "" : " · " + N(t) + (prize.Kind == PrizeKind.Crystal ? " coge el cristal" : prize.Kind == PrizeKind.Potion ? " coge el frasco" : " coge energía");
-                    bool dies = Outcome.HitOn(t, c.ShoveDamage, false).Kills; // a target killed by the shove itself is not pushed
-                    return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + (dies ? "" : " · cae en " + land.Name + takes + (land != t.Pos ? KnownTrap(s, actor, land) : "")) + HitText(a, s, c, N) + ")";
+                    bool dies = Outcome.HitOn(t, Rules.Weapon(actor, c.ShoveDamage), false).Kills; // a target killed by the shove itself is not pushed
+                    return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + (dies ? "" : " · cae en " + land.Name + takes + (land != t.Pos && s.KeyPos == land ? " · " + N(t) + " coge la llave" : "") + (land != t.Pos ? KnownTrap(s, actor, land) : "")) + HitText(a, s, c, N) + ")";
                 }
                 case ActionKind.Arrow: return "Flecha a " + N(t) + " (" + pa + " · distancia " + actor.Pos.Manhattan(t.Pos) + HitText(a, s, c, N) + ")";
                 case ActionKind.Fireball:
@@ -149,6 +149,7 @@ namespace ArenaDecision.Live
                 {
                     bool fewer = f.Intent == Intent.Huir && f.RivalAfter <= f.RivalBefore; // flight by danger only
                     string why = f.Intent == Intent.Premio ? V("se acerca ", "te acercas ") + PrizeTo(f.Prize.Value) + " (" + f.PrizeBefore + " → " + f.PrizeAfter + ")"
+                        : f.Intent == Intent.Cofre ? V("va a por ", "vas a por ") + (f.CarryingKey ? "el cofre" : "la llave") + " (" + f.ChestBefore + " → " + f.ChestAfter + ")"
                         : f.Intent == Intent.Acercarse ? V("se acerca a ", "te acercas a ") + N(f.RivalId) + " (" + f.RivalBefore + " → " + f.RivalAfter + ")"
                         : f.Intent == Intent.Huir && !fewer ? V("se aleja de ", "te alejas de ") + N(f.RivalId) + " (" + f.RivalBefore + " → " + f.RivalAfter + ")"
                         : fewer ? "le pueden atacar menos rivales (" + f.DangerBefore + " → " + f.DangerAfter + ")"
@@ -167,6 +168,7 @@ namespace ArenaDecision.Live
                         : f.CuresPoison ? V("Se cura el veneno", "Te curas el veneno") : V("Se cura sin ganar vida", "Te curas sin ganar vida");
                     break;
                 }
+                case ActionKind.OpenChest: s = V("Abre", "Abres") + " el cofre" + (f.Opens.HasValue ? ": " + ChestName(f.Opens.Value) : ""); break;
                 case ActionKind.Defend: s = V("Se defiende: recibe", "Te defiendes: recibes") + " la mitad de daño hasta " + V("su", "tu") + " próximo turno"; break;
                 case ActionKind.Detect: s = V("Detecta", "Detectas") + " trampas cerca"; break;
                 case ActionKind.EndTurn: s = V("Termina", "Terminas") + " el turno" + (f.Ap > 0 ? " con " + f.Ap + " PA sin usar" : ""); break;

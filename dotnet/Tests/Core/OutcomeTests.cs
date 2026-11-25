@@ -149,6 +149,13 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal("Shove KEV north (2 AP, lands on c5 - KEV takes the crystal: 4 dmg, KEV hp 100 -> 96, +4 points)", Desc(s, ActionKind.Shove));
         }
 
+        [Fact] public void Shove_OntoTheKey_SaysTheTargetTakesIt()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("KEV", "c4"));
+            s.KeyPos = Coord.Parse("c5");
+            Assert.Equal("Shove KEV north (2 AP, lands on c5 - KEV takes the key: 4 dmg, KEV hp 100 -> 96, +4 points)", Desc(s, ActionKind.Shove));
+        }
+
         [Fact] public void Fireball_DefendingTarget_AndSelfKill_AndAllKillNoBurn()
         {
             var s = MatchState.ForTest(Open(5), ("A", "a1"), ("KEV", "c2"));

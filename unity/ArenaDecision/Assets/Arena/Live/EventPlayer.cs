@@ -81,6 +81,7 @@ namespace ArenaDecision.Live
 
         public void OnTurnStarting(int fighterId)
         {
+            if (_stepProb != null && fighterId >= 0 && fighterId < _stepProb.Length) _stepProb[fighterId] = 1; // a failed step 2 must not leak its step-1 probability into the next decision
             Q(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = fighterId, Snap = Snap() });
         }
 

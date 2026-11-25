@@ -47,6 +47,16 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual(Intent.Acercarse, F(s, Act(ActionKind.Move, Direction.East)).Intent);
         }
 
+        [Test] public void Move_TowardTheKey_IsCofre_AndOpenChestIsCofre()
+        {
+            var s = State("m1", "z1"); s.Chest = new Chest(Coord.Parse("a3"), ChestContent.LegendaryWeapon); s.KeyPos = Coord.Parse("e1");
+            Assert.AreEqual(Intent.Cofre, F(s, Act(ActionKind.Move, Direction.West)).Intent);
+            Assert.AreEqual("Se mueve a l1: va a por la llave (8 → 7) y ningún rival le alcanza allí", Why(s, Act(ActionKind.Move, Direction.West)));
+            StringAssert.Contains("Abre el cofre: arma legendaria", Why(s, Act(ActionKind.OpenChest)));
+            StringAssert.Contains("Abres el cofre: arma legendaria", Why(s, Act(ActionKind.OpenChest), null, true));
+            Assert.AreEqual(Intent.Cofre, F(s, Act(ActionKind.OpenChest)).Intent);
+        }
+
         [Test] public void Move_WithNoRivalAndNothingToWin_IsEsperar()
         {
             var s = State("a1", "z1"); s.Fighters[1].Alive = false;

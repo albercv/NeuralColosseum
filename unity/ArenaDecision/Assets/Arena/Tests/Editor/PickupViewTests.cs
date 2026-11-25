@@ -177,7 +177,6 @@ namespace ArenaDecision.EditorTests
             CollectionAssert.AreEquivalent(new[] { "gem", "bottle_A_green", "bottle_B_green" }, prizes);
             var kinds = System.Enum.GetValues(typeof(TrapKind)).Cast<TrapKind>().ToArray();
             CollectionAssert.AreEquivalent(new[] { "crack", "puff", "swirl" }, kinds.Select(PickupView.HintIcon).ToArray());
-            CollectionAssert.AreEquivalent(new[] { "spikes", "puff", "swirl" }, kinds.Select(PickupView.TrapIcon).ToArray());
         }
 
         [Test]

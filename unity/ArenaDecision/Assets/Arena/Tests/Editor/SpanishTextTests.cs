@@ -18,6 +18,18 @@ namespace ArenaDecision.EditorTests
             SpanishText.Long(new DecisionOption('A', "x", new GameAction(k, 0, dir, target, cost), k), s, RulesConfig.Default);
 
         [Test]
+        public void Long_Shove_LegendaryKills_AndKeyCellIsTaken()
+        {
+            var s = State();
+            s.Fighters[1].Hp = 6; s.Fighters[0].HasLegendaryWeapon = true; // 4 × 2 = 8 ≥ 6: the target dies in place
+            var kill = Long(s, ActionKind.Shove, Direction.North, 1, 2);
+            StringAssert.Contains("ELIMINA a KEV", kill);
+            StringAssert.DoesNotContain("cae en", kill);
+            s.Fighters[1].Hp = 100; s.Fighters[0].HasLegendaryWeapon = false; s.KeyPos = Coord.Parse("c4");
+            StringAssert.Contains("cae en c4 · KEV coge la llave", Long(s, ActionKind.Shove, Direction.North, 1, 2));
+        }
+
+        [Test]
         public void Long_Fireball_MentionsSelfWhenInBlast() =>
             Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también te alcanza a ti · KEV −14 (100 → 86), tú −14 (100 → 86), +14 puntos, quema 2 rondas)", Long(State(), ActionKind.Fireball, null, 1, 5));
 
