@@ -22,7 +22,7 @@ namespace ArenaDecision.Live
         private bool _rotKnown;
         private Pose _over, _from;
         private int _follow = -1; // fighter the camera follows (player view), -1 = overview
-        private float _t0 = -99;
+        private float _t0 = -99, _shakeT0 = -99, _shakeDur = 0.25f, _shakeAmp;
 
         public CameraRig(ViewKit kit, FighterView fighters) { _k = kit; _fighters = fighters; }
 
@@ -35,7 +35,10 @@ namespace ArenaDecision.Live
             Cam.transform.rotation = _overviewRot;
         }
 
-        public void Clear() { _follow = -1; _map = null; }
+        public void Clear() { _follow = -1; _map = null; _shakeT0 = -99; }
+
+        /// <summary>A short camera jolt (heavy strike): an offset applied on top of the fitted pose each frame, so the fit itself never moves.</summary>
+        public void Shake(float amp, float dur, float now) { _shakeAmp = amp; _shakeDur = dur; _shakeT0 = now; }
 
         public void Setup(ArenaMap map, string[] names, bool dockRight)
         {
@@ -116,9 +119,14 @@ namespace ArenaDecision.Live
             var goal = _follow >= 0 && _follow < _fighters.Count ? PlayerPose() : _over;
             float m = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.time - _t0) / CamTime));
             var t = Cam.transform;
-            if (m >= 1f) { t.SetPositionAndRotation(goal.Pos, goal.Rot); Cam.orthographicSize = goal.Size; return; }
-            t.SetPositionAndRotation(Vector3.Lerp(_from.Pos, goal.Pos, m), Quaternion.Slerp(_from.Rot, goal.Rot, m));
-            Cam.orthographicSize = Mathf.Lerp(_from.Size, goal.Size, m);
+            if (m >= 1f) { t.SetPositionAndRotation(goal.Pos, goal.Rot); Cam.orthographicSize = goal.Size; }
+            else
+            {
+                t.SetPositionAndRotation(Vector3.Lerp(_from.Pos, goal.Pos, m), Quaternion.Slerp(_from.Rot, goal.Rot, m));
+                Cam.orthographicSize = Mathf.Lerp(_from.Size, goal.Size, m);
+            }
+            float k = 1f - (Time.time - _shakeT0) / _shakeDur;
+            if (k > 0f) t.position += (t.right * Mathf.Sin(Time.time * 90f) + t.up * Mathf.Cos(Time.time * 70f)) * (_shakeAmp * k);
         }
     }
 }

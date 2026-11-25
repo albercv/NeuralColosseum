@@ -349,7 +349,7 @@ namespace ArenaDecision.Live
                     if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return 0.3f;
                 case ItemKind.Event:
-                    { ApplyTraps(it); float w = PlayEvent(it.Event); return it.More ? 0 : w; }
+                    { ApplyTraps(it); float w = PlayEvent(it.Event, it.More); return it.More ? 0 : w; }
                 case ItemKind.HumanChoice:
                     if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
                     _choosing = true; _shown = it.Request; _targets = null;
@@ -397,8 +397,9 @@ namespace ArenaDecision.Live
             return SpanishText.RoundAliveNotice(e.Amount ?? 0);
         }
 
-        private float PlayEvent(GameEvent e)
+        private float PlayEvent(GameEvent e, bool more)
         {
+            view.Effect(e, more);
             if (_names != null) hud.Notice(NoticeFor(e, _names, _rules, ref _aliveShown));
             switch (e.Kind)
             {
