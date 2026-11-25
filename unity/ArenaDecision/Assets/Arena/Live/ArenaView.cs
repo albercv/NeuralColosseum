@@ -70,9 +70,11 @@ namespace ArenaDecision.Live
         /// <summary>An attack hit: the attacker plays its clip, the victim reacts. Returns the playback wait.</summary>
         public float Strike(int actor, int target, int amount, string detail) { Init(); return _fighters.Strike(actor, target, amount, detail); }
         public float Act(GameEventKind kind, int actor) { Init(); return _fighters.Act(kind, actor); }
-        public void SetActive(int id) { Init(); _fighters.SetActive(id); _effects.EndGuard(id); }
+        public void SetActive(int id) { Init(); _fighters.SetActive(id); _effects.EndGuard(id, Time.time); }
         /// <summary>Particles for an event (fire-and-forget, no wait). `more`: a fireball hit with later hits in its batch.</summary>
-        public void Effect(GameEvent e, bool more) { Init(); _effects.OnEvent(e, more, Time.time); }
+        public void Effect(GameEvent e, bool more, int aim = -1) { Init(); _effects.OnEvent(e, more, aim, Time.time); }
+        /// <summary>One-shot particle effect at a world point, optionally tinted (pickup and trap art reuse the pool).</summary>
+        public void PlayEffect(Fx fx, Vector3 at, Color? tint = null) { Init(); _effects.Play(fx, at, tint, Time.time); }
         public float PlayPickup(int id) { Init(); return _fighters.PlayPickup(id); }
         public float Flinch(int id) { Init(); return _fighters.Flinch(id); }
         public void Eliminate(int id) => _fighters.Eliminate(id);

@@ -404,8 +404,8 @@ namespace ArenaDecision.Live
                 if (t < 0) continue;
                 if (t >= 1) { Object.Destroy(s.Go); _shots.RemoveAt(i); continue; }
                 s.Go.SetActive(true);
-                s.Go.transform.position = Vector3.Lerp(s.From, s.To, t);
-                s.Go.transform.rotation = Quaternion.LookRotation(s.To - s.From) * Quaternion.Euler(0, 0, 0);
+                s.Go.transform.position = ArcPath.Pos(s.From, s.To, t);
+                s.Go.transform.rotation = Quaternion.LookRotation(ArcPath.Tangent(s.From, s.To, t)); // nose along the velocity
             }
             for (int i = _numbers.Count - 1; i >= 0; i--)
             {

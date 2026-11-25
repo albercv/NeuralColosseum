@@ -6,7 +6,7 @@ using UnityEngine;
 namespace ArenaDecisionEditor
 {
     /// <summary>
-    /// Copies the Kenney particle sprites EffectsView uses into Resources/Arena/Fx (small, no mipmaps) so the player ships them.
+    /// Bakes the Kenney particle sprites EffectsView uses into Resources/Arena/Fx as white + alpha (tinted at runtime; small, no mipmaps) so the player ships them.
     /// Run after changing EffectsMap.Textures: -executeMethod ArenaDecisionEditor.EffectsArt.Build -quit.
     /// </summary>
     public static class EffectsArt
@@ -20,8 +20,15 @@ namespace ArenaDecisionEditor
             AssetDatabase.Refresh();
             foreach (var n in EffectsMap.Textures)
             {
-                if (!File.Exists(Out + n + ".png") && !AssetDatabase.CopyAsset(Src + n + ".png", Out + n + ".png"))
-                    throw new System.InvalidOperationException("EffectsArt: could not copy " + n);
+                // White RGB, alpha kept: the Kenney sprites carry grey RGB made for additive blending, which dims every tint under alpha blending.
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                tex.LoadImage(File.ReadAllBytes(Src + n + ".png"));
+                var px = tex.GetPixels32();
+                for (int i = 0; i < px.Length; i++) { px[i].r = 255; px[i].g = 255; px[i].b = 255; }
+                tex.SetPixels32(px);
+                File.WriteAllBytes(Out + n + ".png", tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(Out + n + ".png", ImportAssetOptions.ForceUpdate);
                 var imp = (TextureImporter)AssetImporter.GetAtPath(Out + n + ".png");
                 imp.maxTextureSize = 128; imp.mipmapEnabled = false; imp.alphaIsTransparency = true;
                 imp.SaveAndReimport();
