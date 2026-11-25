@@ -5,7 +5,8 @@ namespace ArenaDecision.Core.Game
 {
     public enum GameEventKind
     {
-        RoundStarted, TurnStarted, Moved, Damaged, Pushed, Defended, Healed, Burned, BurnTick, Eliminated, TurnEnded, LevelEnded
+        RoundStarted, TurnStarted, Moved, Damaged, Pushed, Defended, Healed, Burned, BurnTick, Eliminated, TurnEnded, LevelEnded,
+        PrizeSpawned, PrizeTaken, TrapTriggered, TrapsDetected, PoisonTick, RoundAlive
     }
 
     public sealed class GameEvent

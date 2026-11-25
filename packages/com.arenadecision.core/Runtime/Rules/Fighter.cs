@@ -16,10 +16,18 @@ namespace ArenaDecision.Core.Game
         public int BurnTurnsLeft { get; set; }
         public int BurnSourceId { get; set; } = -1;
         public int FireballReadyRound { get; set; } = 1;
+        public HashSet<int> KnownTraps { get; } = new HashSet<int>();
+        public int PoisonRoundsLeft { get; set; }
+        public int PoisonSourceId { get; set; } = -1;
+        public int ExhaustedTurnsLeft { get; set; }
+        public int BonusApNextTurn { get; set; }
         public bool Alive { get; set; } = true;
         public int Points { get; set; }
         public Dictionary<int, int> DamageTakenFrom { get; } = new Dictionary<int, int>();
         public Dictionary<int, int> DamageDealtTo { get; } = new Dictionary<int, int>();
+
+        /// <summary>Triggered traps are seen by everyone; hidden ones only by whoever detected them.</summary>
+        public bool Knows(Trap t) => t.Triggered || KnownTraps.Contains(t.Id);
 
         public Fighter(int id, string name, Coord pos, RulesConfig c)
         {
