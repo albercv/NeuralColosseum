@@ -78,6 +78,8 @@ namespace ArenaDecision.Live
             }
         }
 
+        public const string HintLegend = "Indicios: grieta = pinchos · humo verde = veneno · remolino = agotamiento";
+
         public static string Hint(TrapKind k) => k == TrapKind.Spikes ? "suelo agrietado" : k == TrapKind.Poison ? "olor a azufre" : "aire pesado";
 
         private static string TrapName(TrapKind k) => k == TrapKind.Spikes ? "pinchos" : k == TrapKind.Poison ? "veneno" : "agotamiento";

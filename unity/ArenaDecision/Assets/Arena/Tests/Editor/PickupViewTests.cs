@@ -158,6 +158,22 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
+        public void ArtMap_CoversEveryPrizeAndTrapKind_WithDistinctArt()
+        {
+            var prizes = System.Enum.GetValues(typeof(PrizeKind)).Cast<PrizeKind>().Select(PickupView.PrizeModel).ToArray();
+            CollectionAssert.AreEquivalent(new[] { "gem", "bottle_A_green", "bottle_B_green" }, prizes);
+            var kinds = System.Enum.GetValues(typeof(TrapKind)).Cast<TrapKind>().ToArray();
+            CollectionAssert.AreEquivalent(new[] { "crack", "puff", "swirl" }, kinds.Select(PickupView.HintIcon).ToArray());
+            CollectionAssert.AreEquivalent(new[] { "spikes", "puff", "swirl" }, kinds.Select(PickupView.TrapIcon).ToArray());
+        }
+
+        [Test]
+        public void HintLegend_NamesEveryHintIcon()
+        {
+            foreach (var w in new[] { "grieta", "humo verde", "remolino", "pinchos", "veneno", "agotamiento" }) StringAssert.Contains(w, SpanishText.HintLegend);
+        }
+
+        [Test]
         public void Human_UnreachableHint_IsNotShown()
         {
             var walled = ArenaMap.FromAscii("..#..", "..#..", "..#..", "..#..", "..#..");

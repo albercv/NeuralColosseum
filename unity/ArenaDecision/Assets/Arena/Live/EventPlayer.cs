@@ -384,7 +384,7 @@ namespace ArenaDecision.Live
             if (_pickups == null || _map == null || it.Traps == null) return;
             _trapsShown = PickupView.Reveal(it.Traps, _trapsShown, it.Kind == ItemKind.Event ? it.Event : null);
             var v = PickupView.Viewer(human != null, humanId, it.Snap);
-            _pickups.SetTraps(_trapsShown, v.Key, v.Value, _map, _rules.HintRange);
+            hud.ShowLegend(_pickups.SetTraps(_trapsShown, v.Key, v.Value, _map, _rules.HintRange) > 0);
         }
 
         /// <summary>The HUD line for an event: RoundAlive is one line per round (`aliveShown` is reset by RoundStarted), the rest come from SpanishText.Notice.</summary>
