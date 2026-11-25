@@ -41,9 +41,17 @@ namespace ArenaDecision.Live
         private string _db;
         private bool _starting;
 
+        private static readonly string[] SizeArgs = { "-screen-width", "-screen-height", "-screen-fullscreen", "-window-mode" };
+
+        /// <summary>Plain double-click launch: ignore window prefs that automation runs may have saved (a tiny 1280x720 window on Retina).</summary>
+        public static bool ShouldForceFullScreen(bool batchMode, string[] args) =>
+            !batchMode && !args.Any(a => Array.IndexOf(SizeArgs, a) >= 0);
+
         private void Start()
         {
             Application.runInBackground = true; // the player keeps playing when launched unfocused from a shell
+            if (ShouldForceFullScreen(Application.isBatchMode, Environment.GetCommandLineArgs()))
+                Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
             string shots = null; bool quitAtEnd = false, rosterGiven = false;
             try
             {
