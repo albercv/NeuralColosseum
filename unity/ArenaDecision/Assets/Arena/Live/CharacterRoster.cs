@@ -10,6 +10,7 @@ namespace ArenaDecision.Live
         public CharacterSpec(string name, string right, string left = null, bool skeleton = false) { Name = name; Right = right; Left = left; Skeleton = skeleton; }
     }
 
+    // Skeletons wear Skeleton_* weapons in place of the adventurer ones (ruled acceptable; see AnimationMap.Skin for the per-action stand-ins).
     /// <summary>Seat → character (fixed order); a seated human always wears the Knight and the others shift down the list, no duplicates.</summary>
     public static class CharacterRoster
     {

@@ -8,24 +8,28 @@ namespace ArenaDecision.Live
     /// <summary>Fighters: KayKit models with animations and hand props, seat rings, nameplates, HP bars, slides, damage numbers, death and billboarding.</summary>
     internal sealed class FighterView
     {
-        private const float FlashTime = 0.4f, DieTime = 0.6f, Fade = 0.08f, ModelScale = 0.5f;
+        /// <summary>Height of the nameplate above the ground: the camera reserves headroom for it.</summary>
+        public const float PlateHeight = NameY + 0.2f;
+
+        private const float FlashTime = 0.4f, DieTime = 0.6f, Fade = 0.08f, ModelScale = 0.65f, RingScale = 1.05f, BarY = 1.62f, NameY = 1.85f, WalkSpeed = 1f / (2f * AnimationMap.MovePerCell); // clip lengths in seconds → a walk cycle (two steps) per two cells
         private const string Res = "Arena/";
         private static readonly Color Flash = new Color(1f, 0.45f, 0.45f), Dead = new Color(0.3f, 0.3f, 0.3f);
 
         private sealed class Body
         {
-            public Transform Root, Model, HpFill, RightSlot, LeftSlot;
+            public Transform Root, Model, HpFill, RightSlot, LeftSlot, Bar;
+            public Pose Pose = new Pose();
             public Animator Anim;
             public Renderer[] Rends = new Renderer[0];
             public SpriteRenderer HpFillSprite, Ring;
-            public TextMesh Warn;
+            public TextMesh Warn, Plate;
             public CharacterSpec Spec;
             public Color Color;
             public GameObject RightGo, LeftGo;
             public string RightName, LeftName, Cur;
             public Vector3 From, To;
-            public float MoveT0, MoveDur, FlashT0 = -99, ReactEnd, StepEnd, Yaw;
-            public Step[] Seq; public int StepIdx; public bool Hold;
+            public float MoveT0, MoveDur, FlashT0 = -99, ReactEnd, StepEnd, Yaw, PlanT0 = -1;
+            public Step[] Seq; public int StepIdx;
             public float HitAt = -1, DeathAt = float.PositiveInfinity, DieT0 = float.PositiveInfinity;
             public int HitAmount; public string HitClip;
             public bool Eliminated; public Color Tinted = Color.clear;
@@ -51,7 +55,7 @@ namespace ArenaDecision.Live
 
         public void Clear()
         {
-            _bodies.Clear(); _numbers.Clear(); _k.Faces.Clear(); _active = -1;
+            _bodies.Clear(); _numbers.Clear(); _active = -1;
             foreach (var s in _shots) if (s.Go != null) Object.Destroy(s.Go);
             _shots.Clear();
         }
@@ -112,16 +116,18 @@ namespace ArenaDecision.Live
             var rg = new GameObject("ring").transform;
             rg.SetParent(b.Root, false);
             rg.localPosition = new Vector3(0, 0.02f, 0);
+            rg.localScale = Vector3.one * RingScale;
             rg.localRotation = Quaternion.Euler(90, 0, 0);
             b.Ring = rg.gameObject.AddComponent<SpriteRenderer>();
             b.Ring.sprite = _ring; b.Ring.sharedMaterial = _k.Host.sprite; b.Ring.color = b.Color; b.Ring.sortingOrder = -1;
 
             // Nameplate: emblem (initial) + name, always visible.
-            _k.AddText(b.Root, "[" + name.Substring(0, 1) + "] " + name, new Vector3(0, 1.8f, 0), 0.077f, Color.white);
+            b.Plate = _k.AddText(b.Root, name, new Vector3(0, NameY, 0), 0.077f, Color.white); // nickname only: short enough for the overview
 
             var bar = new GameObject("hp").transform;
             bar.SetParent(b.Root, false);
-            bar.localPosition = new Vector3(0, 1.5f, 0);
+            bar.localPosition = new Vector3(0, BarY, 0);
+            bar.localScale = Vector3.one * 1.1f; b.Bar = bar;
             bar.rotation = _k.Cam.transform.rotation; _k.Faces.Add(bar);
             _k.AddBar(bar, new Vector3(0, 0, 0.01f), new Vector3(1f, 0.14f, 1f), new Color(0.1f, 0.1f, 0.12f), 0);
             b.HpFillSprite = _k.AddBar(bar, Vector3.zero, new Vector3(1f, 0.14f, 1f), Color.white, 1);
@@ -151,10 +157,11 @@ namespace ArenaDecision.Live
         // ---- props ----
         private void SetProps(Body b, string right, string left)
         {
-            if (b.RightName != right) { Swap(ref b.RightGo, b.RightSlot, right); b.RightName = right; }
-            if (b.LeftName != left) { Swap(ref b.LeftGo, b.LeftSlot, left); b.LeftName = left; }
-            b.Rends = b.Model.GetComponentsInChildren<Renderer>();
-            Tint(b, b.Eliminated ? Dead : Color.white, true);
+            bool changed = false;
+            if (b.RightName != right) { Swap(ref b.RightGo, b.RightSlot, right); b.RightName = right; changed = true; }
+            if (b.LeftName != left) { Swap(ref b.LeftGo, b.LeftSlot, left); b.LeftName = left; changed = true; }
+            if (b.Rends.Length == 0 || changed) b.Rends = b.Model.GetComponentsInChildren<Renderer>();
+            if (changed) Tint(b, b.Eliminated ? Dead : Color.white, true);
         }
 
         private void Swap(ref GameObject cur, Transform slot, string name)
@@ -176,15 +183,14 @@ namespace ArenaDecision.Live
         }
 
         // ---- animation ----
-        private void Clip(Body b, string clip, float seconds, bool loop)
+        /// <summary>`seconds` > 0 stretches a one-shot to that long; 0 plays it natively. `speed` overrides for loops (the walk).</summary>
+        private void Clip(Body b, string clip, float seconds, bool loop, float speed = 1f)
         {
             if (b.Anim == null || _ctrl == null) return;
-            if (!b.Anim.HasState(0, Animator.StringToHash(clip)))
-            {
-                if (_missing.Add(clip)) Debug.LogWarning("Arena: falta el clip '" + clip + "', se usa reposo.");
-                clip = AnimationMap.Idle(b.Spec.Skeleton); loop = true;
-            }
-            b.Anim.speed = loop || !_len.TryGetValue(clip, out var l) || seconds <= 0 ? 1f : l / seconds;
+            string asked = clip;
+            clip = AnimationMap.Resolve(clip, c => b.Anim.HasState(0, Animator.StringToHash(c)), b.Spec.Skeleton);
+            if (clip != asked) { if (_missing.Add(asked)) Debug.LogWarning("Arena: falta el clip '" + asked + "', se usa reposo."); loop = true; speed = 1f; }
+            b.Anim.speed = loop ? speed : !_len.TryGetValue(clip, out var l) || seconds <= 0 ? 1f : l / seconds;
             b.Anim.CrossFadeInFixedTime(clip, Fade);
             b.Cur = clip;
         }
@@ -205,8 +211,9 @@ namespace ArenaDecision.Live
         private void StartPlan(Body b, Plan p, int targetId)
         {
             if (b.Eliminated) return;
-            b.Hold = p.Hold; b.Seq = p.Steps; b.StepIdx = -1;
-            SetProps(b, p.Right ?? b.Spec.Right, p.Left ?? b.Spec.Left);
+            if (p.Hold) b.Pose.Guard = true;
+            b.Seq = p.Steps; b.StepIdx = -1;
+            SetProps(b, p.Right ?? b.Spec.Right, p.Left ?? b.Pose.LeftAtRest(b.Spec.Left, b.Spec.Skeleton));
             if (targetId >= 0 && targetId < _bodies.Count) Face(b, _bodies[targetId].Root.position);
             if (p.Projectile && targetId >= 0 && targetId < _bodies.Count) Fire(b, targetId, p);
             NextStep(b);
@@ -217,22 +224,24 @@ namespace ArenaDecision.Live
             if (b.Seq == null) return;
             if (++b.StepIdx >= b.Seq.Length)
             {
-                b.Seq = null;
-                if (!b.Hold) SetProps(b, b.Spec.Right, b.Spec.Left);
+                b.Seq = null; Rest(b);
                 return;
             }
             var s = b.Seq[b.StepIdx];
-            bool last = b.StepIdx == b.Seq.Length - 1;
-            bool loop = b.Hold && last;
-            Clip(b, s.Clip, s.Seconds, loop);
-            b.StepEnd = loop ? float.PositiveInfinity : Time.time + s.Seconds;
+            bool loop = s.Clip == AnimationMap.BlockingLoop; // the guard pose: the plan is over, the pose stays until the next turn
+            Clip(b, s.Clip, s.Native ? 0 : s.Seconds, loop);
+            if (loop) b.Seq = null; else b.StepEnd = Time.time + s.Seconds;
         }
+
+        /// <summary>Class weapon in the right hand, and the shield in the left while guarding.</summary>
+        private void Rest(Body b) => SetProps(b, b.Spec.Right, b.Pose.LeftAtRest(b.Spec.Left, b.Spec.Skeleton));
 
         private void Fire(Body b, int targetId, Plan p)
         {
             var prefab = Prop(AnimationMap.ProjectileProp(b.Spec.Skeleton));
             if (prefab == null) return;
             var go = Object.Instantiate(prefab, _k.Root);
+            go.transform.localScale = Vector3.one * ModelScale; // the bow in the hand sits under the scaled model
             go.SetActive(false);
             var up = Vector3.up * 0.6f;
             float draw = p.Steps[0].Seconds;
@@ -251,9 +260,9 @@ namespace ArenaDecision.Live
             var plan = AnimationMap.ForDetail(detail, _bodies[actor].Spec.Skeleton);
             var a = _bodies[actor];
             // A fireball hits several fighters in one batch: the caster starts once, every victim reacts at the same moment.
-            if (plan != null && actor != target && Time.time >= a.ReactEnd && a.Seq == null) { StartPlan(a, plan, target); a.ReactEnd = Time.time + plan.Total; }
+            if (plan != null && actor != target && !a.Eliminated && a.Pose.Starts(Time.time)) StartPlan(a, plan, target);
             ScheduleHit(_bodies[target], amount, plan != null ? plan.HitAt : 0f, AnimationMap.Hit);
-            return plan != null ? plan.Total : AnimationMap.HitTime;
+            return plan != null ? plan.Wait : AnimationMap.HitTime;
         }
 
         /// <summary>Defended / Healed. Returns the wait.</summary>
@@ -262,17 +271,15 @@ namespace ArenaDecision.Live
             var b = _bodies[actor];
             var plan = AnimationMap.ForEvent(kind, b.Spec.Skeleton);
             if (plan == null) return 0;
-            StartPlan(b, plan, -1);
-            b.ReactEnd = Time.time + plan.Steps[0].Seconds;
-            return plan.Hold ? plan.Steps[0].Seconds : plan.Total;
+            if (b.Pose.Starts(Time.time)) StartPlan(b, plan, -1);
+            return plan.Wait;
         }
 
-        public void PlayPickup(int id)
+        /// <summary>Prize picked up. Returns the wait.</summary>
+        public float PlayPickup(int id)
         {
-            var b = _bodies[id];
-            if (b.Eliminated || b.Hold) return;
-            b.Seq = null; b.ReactEnd = Time.time + 0.8f;
-            Clip(b, AnimationMap.Pickup, 0.8f, false);
+            React(_bodies[id], AnimationMap.Pickup, 0.8f);
+            return 0.8f;
         }
 
         /// <summary>It is `id`'s turn: its pulsing ring marks it and a guard from its last Defend ends.</summary>
@@ -281,7 +288,7 @@ namespace ArenaDecision.Live
             _active = id;
             if (id < 0 || id >= _bodies.Count) return;
             var b = _bodies[id];
-            if (b.Hold) { b.Hold = false; b.Seq = null; b.ReactEnd = 0; SetProps(b, b.Spec.Right, b.Spec.Left); }
+            if (b.Pose.Guard) { b.Pose.TurnStarted(); b.ReactEnd = 0; if (b.Seq == null) Rest(b); }
         }
 
         public void SetHp(FighterSnap[] snap)
@@ -298,17 +305,24 @@ namespace ArenaDecision.Live
             }
         }
 
+        /// <summary>A walk step: the walk loop keeps going while moves chain (see Pose.WalkGrace).</summary>
         public void Slide(int id, Coord to, float dur)
         {
             var b = _bodies[id];
-            b.From = b.Root.position; b.To = Pos(to); b.MoveT0 = Time.time; b.MoveDur = dur;
+            Glide(b, to, dur);
             Face(b, b.To);
+            b.Pose.Moved(Time.time, dur);
         }
 
+        private static void Glide(Body b, Coord to, float dur) { b.From = b.Root.position; b.To = Pos(to); b.MoveT0 = Time.time; b.MoveDur = dur; }
+
+        /// <summary>Shoved: slides without turning round, stumbles.</summary>
         public void Push(int id, Coord to, float dur)
         {
-            Slide(id, to, dur);
-            React(_bodies[id], AnimationMap.Pushed, 0.4f);
+            var b = _bodies[id];
+            Glide(b, to, dur);
+            b.Pose.Stopped();
+            React(b, AnimationMap.Pushed, 0.4f);
         }
 
         public void Eliminate(int id)
@@ -321,21 +335,10 @@ namespace ArenaDecision.Live
 
         private void React(Body b, string clip, float seconds)
         {
-            if (b.Eliminated || b.Hold) return;
-            if (b.Seq != null) { b.Seq = null; SetProps(b, b.Spec.Right, b.Spec.Left); }
+            if (b.Eliminated) return;
+            if (b.Seq != null) { b.Seq = null; Rest(b); } // a guard stays: the fallback returns to it after the clip
             Clip(b, clip, seconds, false);
             b.ReactEnd = Time.time + seconds;
-        }
-
-        /// <summary>Texts and bars face the camera, whatever its yaw. Runs after the camera moved.</summary>
-        public void Billboard()
-        {
-            var faces = _k.Faces;
-            for (int i = faces.Count - 1; i >= 0; i--)
-            {
-                if (faces[i] == null) faces.RemoveAt(i); // a floating damage number that expired
-                else faces[i].rotation = _k.Cam.transform.rotation;
-            }
         }
 
         public void Tick()
@@ -344,7 +347,6 @@ namespace ArenaDecision.Live
             for (int i = 0; i < _bodies.Count; i++)
             {
                 var b = _bodies[i];
-                bool moving = b.MoveDur > 0 && now - b.MoveT0 < b.MoveDur;
                 float m = b.MoveDur > 0 ? Mathf.Clamp01((now - b.MoveT0) / b.MoveDur) : 1f;
                 b.Root.position = Vector3.Lerp(b.From, b.To, Mathf.SmoothStep(0, 1, m));
                 b.Model.rotation = Quaternion.RotateTowards(b.Model.rotation, Quaternion.Euler(0, b.Yaw, 0), 900f * Time.deltaTime);
@@ -352,26 +354,26 @@ namespace ArenaDecision.Live
                 if (b.HitAt >= 0 && now >= b.HitAt)
                 {
                     b.HitAt = -1; b.FlashT0 = now;
-                    var n = _k.AddText(_k.Root, "-" + b.HitAmount, b.Root.position + new Vector3(0, 1.2f, 0), 0.112f, Palette.Danger);
+                    var n = _k.AddText(_k.Root, "-" + b.HitAmount, b.Root.position + new Vector3(0, 1.5f, 0), 0.112f, Palette.Danger);
                     _numbers.Add(new KeyValuePair<float, TextMesh>(now, n));
                     if (!b.Eliminated) React(b, b.HitClip, AnimationMap.HitTime);
                 }
                 if (b.Eliminated && now >= b.DeathAt && float.IsPositiveInfinity(b.DieT0))
                 {
-                    b.DieT0 = now; b.Seq = null; b.Hold = false;
-                    SetProps(b, b.Spec.Right, b.Spec.Left);
-                    Clip(b, AnimationMap.Death(b.Spec.Skeleton), 0.8f, false);
+                    b.DieT0 = now; b.Seq = null; b.Pose.Guard = false;
+                    Rest(b);
+                    Clip(b, AnimationMap.Death(b.Spec.Skeleton), 0, false); // native speed: nothing follows it
+                    b.Bar.gameObject.SetActive(false); b.Plate.gameObject.SetActive(false);
                 }
 
                 if (!b.Eliminated)
                 {
                     if (b.Seq != null && now >= b.StepEnd) NextStep(b);
                     // Nothing scripted: walk while sliding, else idle. Never leaves a fighter frozen in a finished clip.
-                    if (b.Seq == null && !b.Hold && now >= b.ReactEnd)
+                    if (b.Seq == null && now >= b.ReactEnd)
                     {
-                        string want = AnimationMap.Idle(b.Spec.Skeleton);
-                        if (moving) want = AnimationMap.Walk(b.Spec.Skeleton);
-                        if (b.Cur != want) Clip(b, want, 0, true);
+                        string want = b.Pose.Rest(now, b.Spec.Skeleton);
+                        if (b.Cur != want) Clip(b, want, 0, true, want == AnimationMap.Walk(b.Spec.Skeleton) && _len.TryGetValue(want, out var wl) ? wl * WalkSpeed : 1f);
                     }
                 }
 
@@ -385,7 +387,7 @@ namespace ArenaDecision.Live
                 float pulse = i == _active && !b.Eliminated ? 0.5f + 0.5f * Mathf.Sin(now * 6f) : 0f;
                 var rc = b.Color; rc.a = b.Eliminated ? 0.25f : i == _active ? 0.8f + 0.2f * pulse : 0.6f;
                 b.Ring.color = rc;
-                b.Ring.transform.localScale = Vector3.one * (0.95f + 0.1f * pulse);
+                if (i == _active || b.Ring.transform.localScale.x != RingScale) b.Ring.transform.localScale = Vector3.one * (RingScale + 0.1f * pulse);
             }
             for (int i = _shots.Count - 1; i >= 0; i--)
             {

@@ -32,7 +32,7 @@ namespace ArenaDecisionEditor
             var sm = ctrl.layers[0].stateMachine;
             foreach (var n in AnimationMap.Clips)
             {
-                if (!clips.TryGetValue(n, out var clip)) { Debug.LogError("ArtBuilder: clip not found: " + n); continue; }
+                if (!clips.TryGetValue(n, out var clip)) throw new System.InvalidOperationException("ArtBuilder: clip not found: " + n);
                 var st = sm.AddState(n);
                 st.motion = clip;
                 if (n == "Idle_A") sm.defaultState = st;
@@ -53,7 +53,7 @@ namespace ArenaDecisionEditor
             foreach (var n in CharacterRoster.AllProps())
             {
                 var src = AssetDatabase.LoadAssetAtPath<GameObject>(Kay + "Characters/Weapons/" + n + ".fbx");
-                if (src == null) { Debug.LogError("ArtBuilder: prop not found: " + n); continue; }
+                if (src == null) throw new System.InvalidOperationException("ArtBuilder: prop not found: " + n);
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(src);
                 PrefabUtility.SaveAsPrefabAsset(go, Out + "Props/" + n + ".prefab");
                 Object.DestroyImmediate(go);

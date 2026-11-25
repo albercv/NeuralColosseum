@@ -356,6 +356,9 @@ namespace ArenaDecision.Live
                     return 0.15f;
                 case GameEventKind.Damaged:
                     return view.Strike(e.ActorId, e.TargetId.Value, e.Amount ?? 0, e.Detail);
+                case GameEventKind.TurnStarted:
+                    view.SetActive(e.ActorId); // a guard ends before a burn tick of this turn shows
+                    return 0;
                 case GameEventKind.Defended:
                 case GameEventKind.Healed:
                     return view.Act(e.Kind, e.ActorId);

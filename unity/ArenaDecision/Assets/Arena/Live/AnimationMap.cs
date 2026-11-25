@@ -8,23 +8,51 @@ namespace ArenaDecision.Live
     public sealed class Step
     {
         public readonly string Clip; public readonly float Seconds;
-        public Step(string clip, float seconds) { Clip = clip; Seconds = seconds; }
+        public readonly bool Native; // plays at its own speed (its tail may run past the playback wait); Seconds is how long the step lasts
+        public Step(string clip, float seconds, bool native = false) { Clip = clip; Seconds = seconds; Native = native; }
     }
 
     /// <summary>What a fighter plays for one action: clips in order, hand props (null = class default, "" = empty hand), when the target reacts.</summary>
     public sealed class Plan
     {
         public Step[] Steps; public string Right, Left;
-        public bool Hold;      // the last clip loops until the fighter's next turn (Defend)
+        public bool Hold;      // sets the guard (Defend): the last clip loops, and the fighter returns to the guard pose until its next turn
+        public float Wait;     // how long playback waits for this action (the clips may run longer)
         public float HitAt;    // seconds after the start when the target(s) react
         public bool Projectile;
-        public float Total { get { float t = 0; foreach (var s in Steps) t += s.Seconds; return t; } }
+        
+    }
+
+    /// <summary>
+    /// Pure per-fighter animation state. A guard (Defend) is a flag of its own: any plan, hit or move may play over it and the
+    /// fighter returns to the guard pose, until its next turn starts.
+    /// </summary>
+    public sealed class Pose
+    {
+        public const float WalkGrace = 0.35f; // a bit over the 0.3 s decision pause between two moves of one turn
+        public bool Guard;
+        private float _planT0 = -1, _walkUntil = -1;
+
+        /// <summary>A new plan may start unless one already started this very frame (a fireball's later hits).</summary>
+        public bool Starts(float now) { if (_planT0 >= now) return false; _planT0 = now; return true; }
+
+        public void Moved(float now, float dur) => _walkUntil = now + dur + WalkGrace;
+        public void Stopped() => _walkUntil = -1;
+        public void TurnStarted() { Guard = false; }
+
+        /// <summary>The loop to show when nothing is scripted: walking while moves chain, else guard or idle.</summary>
+        public string Rest(float now, bool sk) => now < _walkUntil ? AnimationMap.Walk(sk) : Guard ? AnimationMap.BlockingLoop : AnimationMap.Idle(sk);
+
+        /// <summary>Left-hand prop at rest: the shield while guarding.</summary>
+        public string LeftAtRest(string classLeft, bool sk) => Guard ? AnimationMap.Shield(sk) : classLeft;
     }
 
     /// <summary>Pure: game event / action detail → clips, props and timing (spec §4, §9). No UnityEngine.</summary>
     public static class AnimationMap
     {
         public const float AttackBudget = 0.9f, MovePerCell = 0.25f, HitTime = 0.4f;
+        // Skeletons carry Skeleton_* stand-ins for the per-action props (crossbow, staff, axe, small shield): ruled acceptable.
+        // They attach to the same handslot bones; the adventurer props would work on them too.
         public static readonly string[] Props = { "bow_withString", "arrow_bow", "staff", "sword_2handed", "shield_round", "mug_full", "Skeleton_Crossbow", "Skeleton_Arrow", "Skeleton_Staff", "Skeleton_Axe", "Skeleton_Shield_Small_A" };
 
         public static string Idle(bool sk) => sk ? "Skeletons_Idle" : "Idle_A";
@@ -47,11 +75,11 @@ namespace ArenaDecision.Live
         {
             switch (detail)
             {
-                case "strike": return new Plan { Steps = new[] { S("Melee_1H_Attack_Chop", 0.6f) }, HitAt = 0.3f };
-                case "heavy": return new Plan { Steps = new[] { S("Melee_2H_Attack_Chop", 0.9f) }, Right = Skin("sword_2handed", sk), Left = "", HitAt = 0.5f };
-                case "shove": return new Plan { Steps = new[] { S("Melee_Unarmed_Attack_Kick", 0.5f) }, Left = Skin("shield_round", sk), HitAt = 0.25f };
-                case "arrow": return new Plan { Steps = new[] { S("Ranged_Bow_Draw", 0.4f), S("Ranged_Bow_Release", 0.5f) }, Right = Skin("bow_withString", sk), Left = "", HitAt = 0.55f, Projectile = true };
-                case "fireball": return new Plan { Steps = new[] { S("Ranged_Magic_Spellcasting", 0.5f) }, Right = Skin("staff", sk), Left = "", HitAt = 0.3f };
+                case "strike": return new Plan { Steps = new[] { S("Melee_1H_Attack_Chop", 0.6f) }, Wait = 0.6f, HitAt = 0.3f };
+                case "heavy": return new Plan { Steps = new[] { S("Melee_2H_Attack_Chop", 0.9f) }, Wait = 0.9f, Right = Skin("sword_2handed", sk), Left = "", HitAt = 0.5f };
+                case "shove": return new Plan { Steps = new[] { S("Melee_Unarmed_Attack_Kick", 0.5f) }, Wait = 0.5f, Left = Skin("shield_round", sk), HitAt = 0.25f };
+                case "arrow": return new Plan { Steps = new[] { S("Ranged_Bow_Draw", 0.4f), new Step("Ranged_Bow_Release", 1.33f, true) }, Wait = 0.9f, Right = Skin("bow_withString", sk), Left = "", HitAt = 0.55f, Projectile = true };
+                case "fireball": return new Plan { Steps = new[] { S("Ranged_Magic_Spellcasting", 0.5f) }, Wait = 0.5f, Right = Skin("staff", sk), Left = "", HitAt = 0.3f };
                 default: return null;
             }
         }
@@ -61,8 +89,8 @@ namespace ArenaDecision.Live
         {
             switch (k)
             {
-                case GameEventKind.Defended: return new Plan { Steps = new[] { S("Melee_Block", 0.3f), S(BlockingLoop, 0.1f) }, Left = Skin("shield_round", sk), Hold = true };
-                case GameEventKind.Healed: return new Plan { Steps = new[] { S("Use_Item", 0.8f) }, Right = "mug_full" };
+                case GameEventKind.Defended: return new Plan { Steps = new[] { new Step("Melee_Block", 1.07f, true), S(BlockingLoop, 0.1f) }, Wait = 0.3f, Left = Skin("shield_round", sk), Hold = true };
+                case GameEventKind.Healed: return new Plan { Steps = new[] { new Step("Use_Item", 1.6f, true) }, Wait = 0.8f, Right = "mug_full" };
                 default: return null;
             }
         }
@@ -80,6 +108,8 @@ namespace ArenaDecision.Live
             }
         }
 
+        public static string Shield(bool sk) => Skin("shield_round", sk);
+
         public static string ProjectileProp(bool sk) => sk ? "Skeleton_Arrow" : "arrow_bow";
 
         /// <summary>A clip the controller does not have falls back to idle.</summary>
@@ -93,8 +123,10 @@ namespace ArenaDecision.Live
         {
             var r = new bool[batch.Count];
             int last = -1;
-            for (int i = 0; i < batch.Count; i++) if (batch[i].Kind == GameEventKind.Damaged && batch[i].Detail == "fireball") last = i;
-            for (int i = 0; i < last; i++) r[i] = true;
+            int first = -1;
+            for (int i = 0; i < batch.Count; i++)
+                if (batch[i].Kind == GameEventKind.Damaged && batch[i].Detail == "fireball") { if (first < 0) first = i; last = i; }
+            for (int i = first < 0 ? 0 : first; i < last; i++) r[i] = true;
             return r;
         }
     }

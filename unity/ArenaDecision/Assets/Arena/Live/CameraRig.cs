@@ -42,7 +42,7 @@ namespace ArenaDecision.Live
             _t0 = -99;
             _map = map; _twoRows = names.Length > 4; _dock = dockRight;
             _maxName = 0;
-            foreach (var n in names) _maxName = Mathf.Max(_maxName, n.Length + 4); // "[P] " prefix
+            foreach (var n in names) _maxName = Mathf.Max(_maxName, n.Length); // nickname only
             FitCamera();
         }
 
@@ -89,7 +89,7 @@ namespace ArenaDecision.Live
             var map = _map;
             HudFractions(out float top, out float bottom, out float panel);
             float side = Mathf.Max(map.Size, map.Height) + 2f;    // + coordinate labels and the north marker
-            const float above = 2.2f;                              // nameplates stand above the ground: extra height on top only
+            const float above = FighterView.PlateHeight + 0.2f;     // nameplates stand above the ground: extra height on top only
             float needV = 0.7071f * side + above;
             float orthoV = needV / (2f * (1f - top - bottom));
             float halfPlate = 0.135f * _maxName;                   // half the widest nameplate: ~0.27 world units per character
@@ -103,7 +103,7 @@ namespace ArenaDecision.Live
         {
             HudFractions(out float top, out float bottom, out float panel);
             float sin = Mathf.Sin(PlayerPitch * Mathf.Deg2Rad);
-            const float plate = 2.05f; // the northern row's nameplates stand this high: room in the size, the ground stays centred
+            const float plate = FighterView.PlateHeight; // the northern row's nameplates stand this high: room in the size, the ground stays centred
             float size = Mathf.Max((PlayerCells * sin * 1.03f + plate * Mathf.Cos(PlayerPitch * Mathf.Deg2Rad)) / (1f - top - bottom), PlayerCells / (Cam.aspect * (1f - panel)) * 1.03f); // ≥ 7 cells each way in the free area
             var at = _fighters.PositionOf(_follow);
             return Frame(new Vector3(at.x, 0f, at.z), Quaternion.Euler(PlayerPitch, 0f, 0f), size, 0f, top, bottom, panel);
