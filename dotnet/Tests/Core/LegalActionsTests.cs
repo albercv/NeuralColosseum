@@ -224,5 +224,28 @@ namespace ArenaDecision.Tests.Core
             s.Fighters[0].KnownTraps.Add(0);
             Assert.Contains("Shove KEV north (2 AP, lands on c5 - KNOWN TRAP: poison)", Descs(s));
         }
+
+        [Fact]
+        public void Describe_Shove_NoWarningWhenPushIsBlocked()
+        {
+            var m = ArenaMap.FromAscii("..#..", ".....", ".....", ".....", ".....");
+            var s = MatchState.ForTest(m, ("A", "c3"), ("KEV", "c4")); // wall at c5 blocks the push; KEV stands on the trap
+            s.Traps.Add(new Trap(0, Coord.Parse("c4"), TrapKind.Spikes, Coord.Parse("b4")) { Triggered = true });
+            var d = Descs(s).Single(x => x.StartsWith("Shove KEV north"));
+            Assert.DoesNotContain("KNOWN TRAP", d);
+        }
+
+        [Fact]
+        public void Describe_MoveHint_PrizeWithNoRival_AndUnreachablePrizeSkipped()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("B", "c5"));
+            s.Fighters[1].Alive = false;
+            s.Prizes.Add(new Prize(Coord.Parse("e3"), PrizeKind.Energy));
+            Assert.Equal("Move east (to d3) - closer to energy at e3: 2 -> 1 steps", Move(s, Direction.East));
+            var walled = ArenaMap.FromAscii("...#.", "....#", ".....", ".....", ".....");
+            var s2 = MatchState.ForTest(walled, ("A", "c3"), ("B", "c1"));
+            s2.Prizes.Add(new Prize(Coord.Parse("e5"), PrizeKind.Crystal)); // enclosed
+            Assert.DoesNotContain("crystal", Move(s2, Direction.North));
+        }
     }
 }

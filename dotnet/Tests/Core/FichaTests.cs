@@ -24,7 +24,7 @@ namespace ArenaDecision.Tests.Core
         {
             var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
             Assert.StartsWith("RULES", p);
-            Assert.True(p.Length <= 1500, p.Length.ToString());
+            Assert.True(p.Length <= 1550, p.Length.ToString());
             Assert.Equal(p, FichaBuilder.RulesPrefix(RulesConfig.Default));
             Assert.StartsWith(p, FichaBuilder.Build(S(), 0, RulesConfig.Default));
         }
@@ -125,7 +125,7 @@ namespace ArenaDecision.Tests.Core
             s.Fighters[0].KnownTraps.Add(0);
             s.Traps[1].Triggered = true; // triggered traps are known to all
             f = FichaBuilder.Build(s, 0, RulesConfig.Default);
-            Assert.Contains("KNOWN TRAPS: spikes c2 (1 steps), poison e5 (6 steps)\n", f);
+            Assert.Contains("KNOWN TRAPS: spikes c2 (1 step), poison e5 (6 steps)\n", f);
             Assert.DoesNotContain("HINTS", f);
             var fb = FichaBuilder.Build(s, 1, RulesConfig.Default); // B knows only the triggered trap
             Assert.Contains("KNOWN TRAPS: poison e5 (4 steps)\n", fb);
@@ -136,19 +136,62 @@ namespace ArenaDecision.Tests.Core
         {
             var s = S();
             s.Fighters[0].PoisonRoundsLeft = 2; s.Fighters[0].ExhaustedTurnsLeft = 1; s.Fighters[0].BonusApNextTurn = 3;
-            Assert.Contains("STATUS: fireball ready, poisoned (2 rounds), exhausted (1 turn), +3 AP next turn\n", FichaBuilder.Build(s, 0, RulesConfig.Default));
+            Assert.Contains("STATUS: fireball ready, poisoned (2 rounds), exhausted (1 more turn), +3 AP next turn\n", FichaBuilder.Build(s, 0, RulesConfig.Default));
         }
 
-        [Fact] public void Ficha_FitsBudget_8Players20x20_AllPrizesAndKnownTraps()
+        [Fact] public void Ficha_RulesLine_ExplainsPrizesTrapsDetect()
+        {
+            Assert.Contains("Prizes are taken by stepping on them: crystal +50 points, potion +1 potion (max 2), energy +3 AP next turn. "
+                + "Hidden traps trigger every time you step on them: spikes -15 hp, poison -5 hp per round for 3 rounds (Heal cures it), "
+                + "exhaustion 5 AP per turn for 2 turns. A hint marks a hidden trap on a cell next to it (up, down, left or right). "
+                + "Detect traps 3 AP: reveals traps within 2 cells, only to you.\n", FichaBuilder.RulesPrefix(RulesConfig.Default));
+        }
+
+        [Fact] public void Ficha_HintRange_Boundary3Vs4Steps()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "e1"));
+            s.Traps.Add(new Trap(0, Coord.Parse("a4"), TrapKind.Spikes, Coord.Parse("c4")));  // 3 steps from c1
+            s.Traps.Add(new Trap(1, Coord.Parse("a5"), TrapKind.Poison, Coord.Parse("c5")));  // 4 steps
+            var f = FichaBuilder.Build(s, 0, RulesConfig.Default);
+            Assert.Contains("HINTS: cracked floor at c4\n", f);
+            Assert.DoesNotContain("sulphur", f);
+        }
+
+        [Fact] public void Ficha_Last_OwnDetectAndPrize_NoTrapPositions_NoOthers()
+        {
+            var s = S();
+            s.Traps.Add(new Trap(0, Coord.Parse("c2"), TrapKind.Spikes, Coord.Parse("d2")));
+            s.Events.Add(new GameEvent(GameEventKind.TrapsDetected, 5, 0, amount: 2));
+            s.Events.Add(new GameEvent(GameEventKind.TrapsDetected, 5, 0, amount: 0));
+            s.Events.Add(new GameEvent(GameEventKind.TrapsDetected, 5, 1, amount: 3));
+            s.Events.Add(new GameEvent(GameEventKind.PrizeTaken, 5, 0, null, null, Coord.Parse("e5"), 50, "Crystal"));
+            s.Events.Add(new GameEvent(GameEventKind.PrizeTaken, 5, 1, null, null, Coord.Parse("e4"), 0, "Potion"));
+            var last = LastLines(FichaBuilder.Build(s, 0, RulesConfig.Default));
+            Assert.Equal(new[] { "R5 you detected 2 traps", "R5 you detected no traps", "R5 you picked up a crystal (+50)" }, last);
+            Assert.DoesNotContain("c2", string.Join("|", last));
+        }
+
+        [Fact] public void Ficha_Budget_20x20_8Players_CapsAndLastHold()
         {
             var names = Enumerable.Range(0, 8).Select(i => "P" + i).ToList();
             var s = MatchEngine.NewLevel1(names, new SeededRng(7));
-            foreach (var t in s.Traps) s.Fighters[0].KnownTraps.Add(t.Id);
+            Assert.Equal(20, s.Map.Size);
+            Assert.Equal(16, s.Traps.Count);
+            for (int i = 0; i < 5; i++) s.Fighters[0].KnownTraps.Add(s.Traps[i].Id);
+            s.Fighters[0].Pos = s.Traps[5].HintPos; // next to several hidden-trap hints
             for (int i = 0; i < 40; i++) s.Events.Add(new GameEvent(GameEventKind.Moved, 1, 0, null, Coord.Parse("a1"), Coord.Parse("a2")));
             var f = FichaBuilder.Build(s, 0, RulesConfig.Default);
+            Line(f, "PRIZES: ", 5); Line(f, "KNOWN TRAPS: ", 5);
+            Assert.Contains("HINTS: ", f);
+            Assert.Equal(FichaBuilder.MaxLast, LastLines(f).Length);
             Assert.True(f.Length <= FichaBuilder.MaxChars, f.Length.ToString());
-            Assert.Contains("KNOWN TRAPS:", f);
             Assert.Equal(s.Fighters.Count + 2, s.Prizes.Count);
+        }
+
+        private static void Line(string f, string key, int count)
+        {
+            var line = f.Split('\n').Single(l => l.StartsWith(key));
+            Assert.Equal(count, line.Substring(key.Length).Split("), ").Length);
         }
     }
 }

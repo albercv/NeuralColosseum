@@ -40,7 +40,7 @@ namespace ArenaDecision.Core.Game
                 case ActionKind.Shove:
                 {
                     var land = Rules.ShoveLanding(s, t!, Dir!.Value, c);
-                    return "Shove " + t!.Name + " " + d + " (" + Cost + " AP, lands on " + land.Name + TrapWarning(s, actor, land) + ")";
+                    return "Shove " + t!.Name + " " + d + " (" + Cost + " AP, lands on " + land.Name + (land != t.Pos ? TrapWarning(s, actor, land) : "") + ")";
                 }
                 case ActionKind.Arrow:
                     return "Arrow at " + t!.Name + " (" + Cost + " AP, distance " + actor.Pos.Manhattan(t.Pos) + ")";
