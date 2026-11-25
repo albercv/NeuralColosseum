@@ -71,6 +71,7 @@ namespace ArenaDecision.Live
                 _db = Path.GetFullPath(dbPath);
                 player.Configure(shots, quitAtEnd);
                 var hud = player.hud;
+                hud.onLayout = player.view.Refit;
                 hud.onAbandon = ToMenu; hud.onMenu = ToMenu; hud.onRematch = Rematch;
                 hud.canRematch = () => _seats != null;
                 if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; }
@@ -269,7 +270,12 @@ namespace ArenaDecision.Live
             return brains;
         }
 
-        public static OllamaClient NewClient(string url) =>
-            new OllamaClient(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, new Uri(url));
+        /// <summary>Throws UriFormatException for anything but an http(s) address (`localhost:11434` parses as scheme "localhost").</summary>
+        public static OllamaClient NewClient(string url)
+        {
+            var uri = new Uri(url);
+            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) throw new UriFormatException("La dirección debe empezar por http:// o https://");
+            return new OllamaClient(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, uri);
+        }
     }
 }

@@ -67,27 +67,48 @@ namespace ArenaDecision.Live
             for (int i = 0; i < names.Length; i++) _bodies.Add(NewBody(i, names[i], positions[i]));
             AddBoardLabels(map);
 
-            FitCamera(map, names.Length > 4, dockRight);
+            _map = map; _twoRows = names.Length > 4; _dock = dockRight;
+            _maxName = 0;
+            foreach (var n in names) _maxName = Mathf.Max(_maxName, n.Length + 4); // "[P] " prefix
+            FitCamera();
         }
 
-        // HUD sizes in UI reference px (Hud.uss, 1920x1080 reference, match 0.5); the camera leaves them free of the board.
-        private const float TopRef = 96f, TopRef2Rows = 160f, CardRef = 225f, PanelRef = 608f; // PanelRef: choice panel 600 + 8 margin
+        // HUD sizes in UI reference px (1920x1080 reference): estimates until HudView reports the measured layout through Refit.
+        private const float TopRef = 110f, TopRef2Rows = 170f, CardRef = 225f, PanelRef = 608f; // PanelRef: choice panel 600 + 8 margin
+        private ArenaMap _map;
+        private bool _twoRows, _dock;
+        private int _maxName; // longest nameplate in characters
+        private float _topF = -1, _bottomF = -1, _panelF = -1; // measured HUD fractions of the screen; -1 = not measured yet
+
+        /// <summary>HudView layout changed: fractions of the screen taken by the scoreboard (top), the model card (bottom) and the choice panel (right, only used while a human is seated).</summary>
+        public void Refit(float top, float bottom, float panel)
+        {
+            if (top > 0) _topF = top;
+            if (bottom > 0) _bottomF = bottom;
+            if (panel > 0) _panelF = panel;
+            if (_map != null) FitCamera();
+        }
 
         /// <summary>Orthographic camera (rotation set by the scene, 30°/45°) framing the board in the screen area the HUD leaves free: below the scoreboard, above the card and left of the choice panel.</summary>
-        private void FitCamera(ArenaMap map, bool twoRows, bool dockRight)
+        private void FitCamera()
         {
+            var map = _map;
             float w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
             float scale = Mathf.Sqrt(w * h / (1920f * 1080f)); // UI scale of PanelSettings: reference 1920x1080, match 0.5
-            float top = (twoRows ? TopRef2Rows : TopRef) * scale / h, bottom = CardRef * scale / h;
-            float panel = dockRight ? PanelRef * scale / w : 0f; // fraction of the screen width under the choice panel
+            float top = _topF >= 0 ? _topF : (_twoRows ? TopRef2Rows : TopRef) * scale / h;
+            float bottom = _bottomF >= 0 ? _bottomF : CardRef * scale / h;
+            float panel = !_dock ? 0f : _panelF >= 0 ? _panelF : PanelRef * scale / w; // fraction of the screen width under the choice panel
             float side = Mathf.Max(map.Size, map.Height) + 2f;    // + coordinate labels and the north marker
-            float needV = 0.7071f * side + 2.2f;                  // ground depth at 30° plus nameplates, world units
+            const float above = 2.2f;                              // nameplates stand above the ground: extra height on top only
+            float needV = 0.7071f * side + above;
             float orthoV = needV / (2f * (1f - top - bottom));
-            float orthoH = 0.7071f * side / (cam.aspect * (1f - panel));
+            float halfPlate = 0.135f * _maxName;                   // half the widest nameplate: ~0.27 world units per character
+            float orthoH = (0.7071f * side + halfPlate) / (cam.aspect * (1f - panel));
             cam.orthographicSize = Mathf.Max(orthoV, orthoH) * 1.03f;
             var centre = new Vector3((map.Size - 1) / 2f, 0.5f, (map.Height - 1) / 2f);
             float lift = 0.5f - (top + 1f - bottom) / 2f; // the free band's centre is above (+) or below the screen centre
-            cam.transform.position = centre - cam.transform.forward * 40f + cam.transform.up * (-lift) * 2f * cam.orthographicSize
+            // The ground sits `above / 2` lower than the centre of (ground + nameplates), so the camera goes up by that much.
+            cam.transform.position = centre - cam.transform.forward * 40f + cam.transform.up * (above / 2f - lift * 2f * cam.orthographicSize)
                 + cam.transform.right * (panel * cam.orthographicSize * cam.aspect);
         }
 

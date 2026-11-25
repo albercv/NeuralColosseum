@@ -67,6 +67,7 @@
 .menu-kind:disabled { opacity: 0.35; }
 .menu-model { width: 380px; margin: 0 0 0 10px; }
 .menu-model .unity-base-popup-field__input { font-size: 25px; color: rgb(255, 255, 255); background-color: rgb(52, 70, 100); border-width: 0; border-radius: 6px; padding: 6px 12px; margin: 0; }
+.menu-modelname { color: rgb(255, 255, 255); font-size: 25px; margin: 0 0 0 10px; }
 .menu-seed { width: 220px; font-size: 29px; margin-right: 10px; }
 .menu-btn { font-size: 26px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); border-width: 0; border-radius: 6px; padding: 6px 14px; }
 .menu-status-row { flex-direction: row; align-items: center; margin-top: 14px; min-height: 36px; }

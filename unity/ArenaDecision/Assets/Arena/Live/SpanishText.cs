@@ -95,28 +95,28 @@ namespace ArenaDecision.Live
                 if (x is HttpRequestException || x.Message.StartsWith("HTTP request failed", StringComparison.Ordinal)) connect = true;
                 if (x is OperationCanceledException || x is TimeoutException || x.Message.Contains("timed out")) timeout = true;
             }
-            string text = connect ? "no se puede conectar con Ollama en " + url
-                : model != null && e.Message.StartsWith("HTTP 404", StringComparison.Ordinal) ? "el modelo " + model + " no está instalado en Ollama"
-                : timeout ? "Ollama tardó demasiado en responder"
-                : "error inesperado";
+            bool notFound = e.Message.StartsWith("HTTP 404", StringComparison.Ordinal);
+            string text = Reason(connect, timeout, notFound && model != null, url, model, "error inesperado");
             return text + " (" + e.Message + ")";
         }
 
-        /// <summary>Known MatchRunner turn errors in Spanish (Ollama/HTTP ones share the mapping of Error); unknown ones keep their text.</summary>
+        /// <summary>The one Spanish wording for Ollama failures, used by Error (exceptions) and Failure (runner strings). `model` null = unknown (404 is then not reported as a missing model); "" = known to be a model problem but not which.</summary>
+        private static string Reason(bool connect, bool timeout, bool notFound, string url, string model, string other) =>
+            connect ? "no se puede conectar con Ollama" + (url != null ? " en " + url : "")
+            : notFound ? (string.IsNullOrEmpty(model) ? "el modelo no está instalado en Ollama" : "el modelo " + model + " no está instalado en Ollama")
+            : timeout ? "Ollama tardó demasiado en responder"
+            : other;
+
+        /// <summary>Known MatchRunner turn errors in Spanish (Ollama/HTTP ones share the wording of Error, also when wrapped in "preload failed: "); unknown ones keep their text.</summary>
         public static string Failure(string error)
         {
             if (error == "turn time limit") return "tiempo agotado";
             if (error == "preload time limit") return "el modelo tardó demasiado en cargar";
             const string pf = "preload failed: ";
-            if (error != null && error.StartsWith(pf, StringComparison.Ordinal)) return "no se pudo cargar el modelo: " + error.Substring(pf.Length);
+            if (error != null && error.StartsWith(pf, StringComparison.Ordinal)) return "no se pudo cargar el modelo: " + Failure(error.Substring(pf.Length));
             if (error != null && error.StartsWith("HTTP ", StringComparison.Ordinal))
-            {
-                string text = error.StartsWith("HTTP request failed", StringComparison.Ordinal) ? "no se puede conectar con Ollama"
-                    : error.StartsWith("HTTP 404", StringComparison.Ordinal) ? "el modelo no está instalado en Ollama"
-                    : error.Contains("timed out") ? "Ollama tardó demasiado en responder"
-                    : "Ollama devolvió un error";
-                return text + " (" + error + ")";
-            }
+                return Reason(error.StartsWith("HTTP request failed", StringComparison.Ordinal), error.Contains("timed out"),
+                    error.StartsWith("HTTP 404", StringComparison.Ordinal), null, "", "Ollama devolvió un error") + " (" + error + ")";
             return error;
         }
     }

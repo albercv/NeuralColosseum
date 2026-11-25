@@ -34,8 +34,19 @@ namespace ArenaDecision.EditorTests
         private static ArenaMap Open(int n) => ArenaMap.FromAscii(Enumerable.Repeat(new string('.', n), n).ToArray());
 
         /// <summary>The "UI" answers from another task after a short delay, like the real one (a click arrives on the main thread, not inside the runner's callback).</summary>
-        private static void AnswerLater(HumanBrain human, HumanRequest r, char letter, List<bool> accepted) =>
-            Task.Run(async () => { await Task.Delay(30); bool ok = human.Submit(letter, r); lock (accepted) accepted.Add(ok); });
+        private static void AnswerLater(HumanBrain human, HumanRequest r, char letter, List<Task<bool>> accepted)
+        {
+            var t = Task.Run(async () => { await Task.Delay(30); return human.Submit(letter, r); });
+            lock (accepted) accepted.Add(t);
+        }
+
+        /// <summary>The runner can finish before the last answer task returns from Submit: wait for them before asserting.</summary>
+        private static bool AllAccepted(List<Task<bool>> accepted, int expected)
+        {
+            Task<bool>[] all; lock (accepted) all = accepted.ToArray();
+            Task.WaitAll(all, 10000);
+            return all.Length == expected && all.All(t => t.IsCompleted && t.Result);
+        }
 
         private static char EndTurnLetter(DecisionQuestion q) => q.Options.First(o => o.Action != null && o.Action.Kind == ActionKind.EndTurn).Letter;
 
@@ -44,7 +55,7 @@ namespace ArenaDecision.EditorTests
         {
             var store = new MemStore();
             var asked = new List<(HumanRequest Req, char Letter)>();
-            var accepted = new List<bool>();
+            var accepted = new List<Task<bool>>();
             HumanBrain human = null;
             human = new HumanBrain(r =>
             {
@@ -60,7 +71,7 @@ namespace ArenaDecision.EditorTests
             Assert.IsNotNull(result);
             Assert.IsTrue(store.Ended);
             Assert.GreaterOrEqual(asked.Count, 1);
-            lock (accepted) Assert.IsTrue(accepted.Count == asked.Count && accepted.All(x => x));
+            Assert.IsTrue(AllAccepted(accepted, asked.Count));
             // Fighter 0 is the human: its recorded decisions are exactly the answers given (the bot's decisions belong to fighter 1).
             Assert.AreEqual(asked.Count, store.Decisions.Count(d => d.Fighter == 0 && d.Error == null && d.Step == 1 && asked.Any(a => a.Letter == d.Letter)));
             Assert.AreEqual(asked.Count, store.Decisions.Count(d => d.Fighter == 0));
@@ -86,7 +97,7 @@ namespace ArenaDecision.EditorTests
             var store = new MemStore();
             var reqs = new List<HumanRequest>();
             var letters = new List<char>();
-            var accepted = new List<bool>();
+            var accepted = new List<Task<bool>>();
             using (var cts = new CancellationTokenSource())
             {
                 HumanBrain human = null;
@@ -113,7 +124,7 @@ namespace ArenaDecision.EditorTests
                 var runner = new MatchRunner(RulesConfig.Default, store, null, TimeSpan.FromMinutes(1)) { StateFactory = (names, rng) => crowded() };
                 Assert.Catch<OperationCanceledException>(() => runner.RunAsync(1, seed, brains, cts.Token).GetAwaiter().GetResult());
             }
-            lock (accepted) Assert.IsTrue(accepted.Count == 2 && accepted.All(x => x));
+            Assert.IsTrue(AllAccepted(accepted, 2));
             Assert.AreEqual(3, reqs.Count);
             Assert.AreEqual(2, letters.Count);
             Assert.IsTrue(reqs[0].Question.Options.Any(o => o.Action == null), "first request is the kind question");

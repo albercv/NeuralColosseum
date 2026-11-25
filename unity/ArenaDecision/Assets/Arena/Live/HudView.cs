@@ -20,6 +20,7 @@ namespace ArenaDecision.Live
         private sealed class Seat { public VisualElement Box, Fill; public Label Warn, Pts; }
 
         public Action onAbandon, onRematch, onMenu; // set by ArenaBootstrap
+        public Action<float, float, float> onLayout; // (scoreboard, card, choice panel) as fractions of the screen; for the camera fit
         public Func<bool> canRematch; // false when there is nothing to replay (the match never started)
 
         private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _abandon, _endButtons, _rematch;
@@ -78,6 +79,19 @@ namespace ArenaDecision.Live
                 _optLabel.Add(AddLabel(row, "opt-label", ""));
             }
             ShowOptions(null);
+            foreach (var e in new[] { root, _top, card }) e.RegisterCallback<GeometryChangedEvent>(_ => ReportLayout());
+        }
+
+        private const float ChoiceRefWidth = 608f; // .choice width 600 + right margin 8 (Hud.uss)
+
+        private void ReportLayout()
+        {
+            var tree = _top.panel?.visualTree;
+            if (tree == null || onLayout == null) return;
+            float w = tree.layout.width, h = tree.layout.height;
+            if (!(w > 0) || !(h > 0)) return;
+            float top = _top.layout.height / h, bottom = _card.layout.height / h;
+            onLayout(float.IsNaN(top) ? 0 : top, float.IsNaN(bottom) ? 0 : bottom, ChoiceRefWidth / w);
         }
 
         public void Init(string[] names)

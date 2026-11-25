@@ -14,7 +14,7 @@ Cambia un no-objetivo del spec principal (`2026-11-24-arena-decision-design.md` 
    - Por defecto **[decisión mía]**: asiento 1 «Tú», asiento 2 el primer modelo de decisión encontrado (si hay `tev1:4b-nvfp4`, ese), asiento 3 «Bot sencillo».
 2. **Durante la partida**: botón «Abandonar» (vuelve al menú). Al acabar: «Revancha» (mismos asientos, semilla + 1) y «Menú».
 3. **Jugador humano**: cuando le toca, el HUD muestra «Tu turno — elige una acción» y un botón por opción legal, con su letra y el texto en español (el mismo traductor que usan las barras de probabilidad). También vale pulsar la letra en el teclado. Las preguntas en dos pasos funcionan igual (llegan dos peticiones). La decisión se guarda en SQLite como la de cualquier cerebro (probabilidad 1 para la elegida).
-4. **Marcador para hasta 8 jugadores**: con más de 4, celdas compactas en dos filas; la cámara encuadra el mapa de 12×12.
+4. **Marcador para hasta 8 jugadores**: con más de 4, celdas compactas en dos filas; la cámara encuadra el mapa hasta 16×16 (con 8 jugadores).
 5. **Sin menú cuando hay argumentos**: si se pasa `-arenaRoster`, la app arranca la partida directamente como ahora (automatización y capturas). El roster acepta la entrada nueva `human`.
 
 ## Decisiones

@@ -11,6 +11,14 @@ namespace ArenaDecision.EditorTests
             Assert.Throws<ArgumentException>(() => LiveRoster.Parse("ollama:tev1:4b-nvfp4,ollama:tev1:4b-q4_K_M"));
 
         [Test]
+        public void NewClient_RejectsNonHttpAddresses()
+        {
+            Assert.Throws<UriFormatException>(() => LiveRoster.NewClient("localhost:11434")); // missing http://
+            Assert.Throws<UriFormatException>(() => LiveRoster.NewClient("foo bar"));
+            Assert.DoesNotThrow(() => LiveRoster.NewClient("http://localhost:11434"));
+        }
+
+        [Test]
         public void Parse_AllowsIdenticalEntries() => Assert.AreEqual(2, LiveRoster.Parse("random,random").Count);
 
         [Test]

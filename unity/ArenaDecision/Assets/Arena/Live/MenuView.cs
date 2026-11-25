@@ -28,6 +28,7 @@ namespace ArenaDecision.Live
         private bool _busy;
         private IReadOnlyList<string> _models = new string[0];
         private string _modelsError;
+        private bool _badUrl;
         private bool _listFailed; // the last model listing failed: installed models are unknown
         private Task<IReadOnlyList<string>> _listTask;
 
@@ -83,7 +84,7 @@ namespace ArenaDecision.Live
         public void Open(MatchConfig config, Task<IReadOnlyList<string>> models)
         {
             _cfg = config; _dirty = config != null; _busy = false;
-            _listTask = models; _models = new string[0]; _modelsError = null;
+            _listTask = models; _models = new string[0]; _modelsError = null; _listFailed = false; _badUrl = false;
             if (_cfg == null) _cfg = MatchConfig.Default(_models);
             _menu.style.display = DisplayStyle.Flex;
             Render();
@@ -108,13 +109,14 @@ namespace ArenaDecision.Live
             {
                 // Any failure (not only DecisionFailedException): the menu keeps working with bots and the human.
                 var e = t.Exception?.GetBaseException() ?? new OperationCanceledException();
-                _modelsError = "Ollama no responde: " + SpanishText.Error(e, ollamaUrl);
+                _badUrl = e is UriFormatException; // not an Ollama outage: nothing to retry, the address came from the command line
+                _modelsError = _badUrl ? SpanishText.Error(e, ollamaUrl) : "Ollama no responde: " + SpanishText.Error(e, ollamaUrl);
                 _models = new string[0];
                 _listFailed = true;
             }
             else
             {
-                _models = t.Result; _listFailed = false;
+                _models = t.Result; _listFailed = false; _badUrl = false;
                 if (!_dirty) { var seed = _cfg.Seed; _cfg = MatchConfig.Default(_models); _cfg.Seed = seed; }
             }
             _cfg.Normalize(_models, _listFailed); // the dropdown must show what the roster will use
@@ -173,6 +175,8 @@ namespace ArenaDecision.Live
                     dd.RegisterValueChangedCallback(e => { if (!_busy) { _dirty = true; choice.Model = e.newValue; } });
                     row.Add(dd);
                 }
+                else if (choice.Kind == SeatKind.Model && _listFailed && !string.IsNullOrEmpty(choice.Model))
+                    row.Add(Lbl("menu-modelname", choice.Model)); // listing failed: no dropdown, but show which model will play
                 // One hint line per seat, always present (empty for the other types): changing a seat's type never moves the rows below.
                 block.Add(Lbl("menu-hint", choice.Kind == SeatKind.Random ? "Elige una opción legal al azar."
                     : choice.Kind == SeatKind.Simple ? "Si tiene un rival al lado le pega; si no, se acerca al de menos vida." : ""));
@@ -180,9 +184,9 @@ namespace ArenaDecision.Live
             if (!_busy) // keep a start-time error visible; everything else reflects the model list
             {
                 bool err = _modelsError != null;
-                _status.text = _listTask != null ? "Buscando modelos en Ollama…" : err ? _modelsError + " — no se puede cambiar de modelo hasta reintentar." : _models.Count == 0 ? "No hay modelos de decisión instalados en Ollama." : "";
+                _status.text = _listTask != null ? "Buscando modelos en Ollama…" : err ? _modelsError + (_badUrl ? "" : " — no se puede cambiar de modelo hasta reintentar.") : _models.Count == 0 ? "No hay modelos de decisión instalados en Ollama." : "";
                 _status.EnableInClassList("menu-status--error", err);
-                _canRetry = err && _listTask == null;
+                _canRetry = err && !_badUrl && _listTask == null;
             }
             Refresh();
         }

@@ -54,7 +54,8 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Golpe pesado a KEV (4 PA · atraviesa la defensa)", Long(s, ActionKind.HeavyStrike, null, 1, 4));
             Assert.AreEqual("Defenderse (3 PA)", Long(s, ActionKind.Defend, null, null, 3));
             Assert.AreEqual("Curarse (3 PA · +25 vida)", Long(s, ActionKind.Heal, null, null, 3));
-            Assert.AreEqual("Mover al norte (a c3) · te acercas a KEV: 1 → 0 pasos", Long(s, ActionKind.Move, Direction.North, null, 1));
+            var far = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c1"), ("KEV", "c3"));
+            Assert.AreEqual("Mover al norte (a c2) · te acercas a KEV: 2 → 1 pasos", Long(far, ActionKind.Move, Direction.North, null, 1)); // a legal move
             Assert.AreEqual("Terminar turno (te quedan 10 PA sin usar)", Long(s, ActionKind.EndTurn, null, null, 0));
             s.Fighters[0].Ap = 0;
             Assert.AreEqual("Terminar turno", Long(s, ActionKind.EndTurn, null, null, 0));
@@ -92,6 +93,11 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("el modelo no está instalado en Ollama (HTTP 404: model 'm:1b' not found)", SpanishText.Failure("HTTP 404: model 'm:1b' not found"));
             Assert.AreEqual("Ollama tardó demasiado en responder (HTTP request timed out: x)", SpanishText.Failure("HTTP request timed out: x"));
             Assert.AreEqual("Ollama devolvió un error (HTTP 500: boom)", SpanishText.Failure("HTTP 500: boom"));
+            // Every model turn starts with a preload, so a dead Ollama mid-match arrives wrapped.
+            Assert.AreEqual("no se pudo cargar el modelo: no se puede conectar con Ollama (HTTP request failed: Connection refused)",
+                SpanishText.Failure("preload failed: HTTP request failed: Connection refused"));
+            Assert.AreEqual("no se pudo cargar el modelo: el modelo no está instalado en Ollama (HTTP 404: model 'm:1b' not found)",
+                SpanishText.Failure("preload failed: HTTP 404: model 'm:1b' not found"));
         }
 
         [Test]
