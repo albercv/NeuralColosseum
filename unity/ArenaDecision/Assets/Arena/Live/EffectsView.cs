@@ -220,7 +220,7 @@ namespace ArenaDecision.Live
                     case Fx.Fireball:
                         {
                             int to = aim >= 0 ? aim : target;
-                            if (!_ballFlying && actor != to) { _ballFlying = true; _ballHitAt = now + hit; _jobs.Add(new Job { At = now + 0.1f, Fx = fx, Actor = actor, Target = to, Dur = Mathf.Max(0.05f, hit - 0.1f) }); }
+                            if (!_ballFlying && actor != to) { _ballFlying = true; _ballHitAt = now + hit; _jobs.Add(new Job { At = now + AnimationMap.FireballLaunchAt, Fx = fx, Actor = actor, Target = to, Dur = Mathf.Max(0.05f, hit - AnimationMap.FireballLaunchAt) }); }
                             break;
                         }
                     case Fx.ArrowTrail: { float draw = plan.Steps[0].Seconds; _jobs.Add(new Job { At = now + draw, Fx = fx, Actor = actor, Target = target, Dur = Mathf.Max(0.05f, hit - draw) }); break; }

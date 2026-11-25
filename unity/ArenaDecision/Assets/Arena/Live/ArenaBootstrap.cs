@@ -39,6 +39,7 @@ namespace ArenaDecision.Live
         private List<string> _seats;
         private ulong _seed;
         private string _db;
+        private AudioView _audio;
         private bool _starting;
         private bool _savedPoints = true; // false for -arenaRoster automation: RulesConfig defaults, like the CLI (unless -arenaUseSavedPoints)
         private int _rounds = MatchConfig.DefaultRounds; // the running (or last) match's round limit
@@ -90,12 +91,16 @@ namespace ArenaDecision.Live
                 }
                 if (string.IsNullOrEmpty(dbPath)) dbPath = Path.Combine(Application.persistentDataPath, "arena.db");
                 _db = Path.GetFullPath(dbPath);
+                _audio = gameObject.AddComponent<AudioView>();
+                _audio.Configure(_db, player.view.cam, Application.isBatchMode || Array.IndexOf(a, "-arenaMute") >= 0);
+                player.audioView = _audio;
                 player.Configure(shots, quitAtEnd);
                 var hud = player.hud;
+                hud.BindAudio(_audio);
                 hud.onLayout = player.view.Refit;
                 hud.onAbandon = ToMenu; hud.onMenu = ToMenu; hud.onRematch = Rematch;
                 hud.canRematch = () => _seats != null;
-                if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; menu.dbPath = _db; }
+                if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; menu.dbPath = _db; menu.audioView = _audio; }
 
                 _savedPoints = UseSavedPoints(rosterGiven, a);
                 if (rosterGiven || menu == null) Launch(LiveRoster.Parse(roster), seed, _arenaRounds);
@@ -119,6 +124,7 @@ namespace ArenaDecision.Live
             feed.IsModel = seats.Select(e => e.StartsWith("ollama:")).ToArray();
             feed.HumanId = brains.FindIndex(x => x is HumanBrain);
             if (menu != null) menu.Hide();
+            _audio.Music(AudioClipId.MatchMusic);
             player.hud.SetVisible(true);
             player.human = brains.OfType<HumanBrain>().FirstOrDefault();
             player.humanId = brains.FindIndex(x => x is HumanBrain);
@@ -143,6 +149,12 @@ namespace ArenaDecision.Live
             player.hud.SetVisible(false);
             if (menu == null) return;
             menu.Open(_config, LoadModels());
+            _audio.Music(AudioClipId.MenuMusic);
+        }
+
+        private void Update()
+        {
+            if (_matchCts != null && Input.GetKeyDown(KeyCode.M)) _audio.ToggleMute();
         }
 
         /// <summary>Main thread: starts the model-list request on a worker thread (20 s limit); the menu polls the task.</summary>
