@@ -36,11 +36,11 @@ namespace ArenaDecision.Core.Prompt
         {
             if (legal.Count < 2) throw new ArgumentException("Need at least 2 legal actions", nameof(legal));
             if (legal.Count <= MaxOptions)
-                return new ActionQuestionPlan(s, c, legal, Make("action", "Pick the action that gets you closest to winning soon.", legal,
+                return new ActionQuestionPlan(s, c, legal, Make("action", "Pick the action that earns you the most points over the whole match.", legal,
                     a => new DecisionOption(' ', a.Describe(s, c), a, a.Kind), shuffleRng), false);
 
             var kinds = legal.Select(a => a.Kind).Distinct().ToList();
-            var first = Make("action", "Pick the action that gets you closest to winning soon.", kinds, k =>
+            var first = Make("action", "Pick the action that earns you the most points over the whole match.", kinds, k =>
             {
                 var of = legal.Where(a => a.Kind == k).ToList();
                 if (of.Count == 1) return new DecisionOption(' ', of[0].Describe(s, c), of[0], k);
@@ -72,6 +72,7 @@ namespace ArenaDecision.Core.Prompt
                 case ActionKind.Shove: return "Shove an adjacent rival";
                 case ActionKind.Arrow: return "Shoot an arrow";
                 case ActionKind.Fireball: return "Cast a fireball";
+                case ActionKind.Detect: return "Detect traps";
                 default: return k.ToString();
             }
         }

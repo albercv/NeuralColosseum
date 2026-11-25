@@ -31,18 +31,17 @@ namespace ArenaDecision.Core.Game
             switch (Kind)
             {
                 case ActionKind.Move:
-                    return "Move " + d + " (to " + actor.Pos.Step(Dir!.Value).Name + ")" + (MoveHint.For(s, this) is MoveHint h
-                        ? h.After < h.Before ? " - closer to " + h.Rival.Name + ": " + h.Before + " -> " + h.After + " steps"
-                        : h.After > h.Before ? " - away from " + h.Rival.Name + ": " + h.Before + " -> " + h.After + " steps"
-                        : " - same distance to " + h.Rival.Name + ": " + h.Before + " steps" : "");
+                    return "Move " + d + " (to " + actor.Pos.Step(Dir!.Value).Name + ")" + MoveHints(s, actor) + TrapWarning(s, actor, actor.Pos.Step(Dir!.Value));
                 case ActionKind.Strike:
                     return "Strike " + t!.Name + " (" + Cost + " AP)"
                         + (t.Defending ? " - " + t.Name + " is defending, half damage" : "");
                 case ActionKind.HeavyStrike:
                     return "Heavy strike " + t!.Name + " (" + Cost + " AP, ignores defense)";
                 case ActionKind.Shove:
-                    return "Shove " + t!.Name + " " + d + " (" + Cost + " AP, lands on "
-                        + Rules.ShoveLanding(s, t, Dir!.Value, c).Name + ")";
+                {
+                    var land = Rules.ShoveLanding(s, t!, Dir!.Value, c);
+                    return "Shove " + t!.Name + " " + d + " (" + Cost + " AP, lands on " + land.Name + TrapWarning(s, actor, land) + ")";
+                }
                 case ActionKind.Arrow:
                     return "Arrow at " + t!.Name + " (" + Cost + " AP, distance " + actor.Pos.Manhattan(t.Pos) + ")";
                 case ActionKind.Fireball:
@@ -63,6 +62,37 @@ namespace ArenaDecision.Core.Game
                     return actor.Ap > 0 ? "End turn (" + actor.Ap + " AP left unused)" : "End turn";
             }
         }
+
+        // " - KNOWN TRAP: spikes" when the cell holds a trap the actor knows; hidden traps are never named.
+        private static string TrapWarning(MatchState s, Fighter actor, Coord cell)
+        {
+            var tr = s.Traps.FirstOrDefault(x => x.Pos == cell && actor.Knows(x));
+            return tr == null ? "" : " - KNOWN TRAP: " + tr.Kind.ToString().ToLowerInvariant();
+        }
+
+        private string MoveHints(MatchState s, Fighter actor)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            if (MoveHint.For(s, this) is MoveHint h) parts.Add(HintText(h.Rival.Name, h.Before, h.After));
+            var dest = actor.Pos.Step(Dir!.Value);
+            if (s.Map.InBounds(dest) && s.Prizes.Count > 0)
+            {
+                var from = MapGenerator.Distances(s.Map, actor.Pos);
+                var p = s.Prizes.Where(x => from[x.Pos.X, x.Pos.Y] >= 0)
+                    .OrderBy(x => from[x.Pos.X, x.Pos.Y]).ThenBy(x => x.Pos.X).ThenBy(x => x.Pos.Y).FirstOrDefault();
+                if (p != null)
+                {
+                    int after = MapGenerator.Distances(s.Map, p.Pos)[dest.X, dest.Y];
+                    if (after >= 0) parts.Add(HintText(p.Kind.ToString().ToLowerInvariant() + " at " + p.Pos.Name, from[p.Pos.X, p.Pos.Y], after));
+                }
+            }
+            return parts.Count == 0 ? "" : " - " + string.Join("; ", parts);
+        }
+
+        private static string HintText(string what, int before, int after) =>
+            after < before ? "closer to " + what + ": " + before + " -> " + after + " steps"
+            : after > before ? "away from " + what + ": " + before + " -> " + after + " steps"
+            : "same distance to " + what + ": " + before + " steps";
     }
 
     /// <summary>Path-step change a Move makes towards the nearest alive rival (by steps from the actor's current cell, ties to the lower id).</summary>
