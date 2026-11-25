@@ -27,8 +27,21 @@
 ## 4. Estrategia visible (pedido: «saber qué estrategia sigue cada jugador, un mensaje que explique por qué hace los movimientos»)
 Estos modelos de decisión **no escriben texto**: eligen una opción y dan probabilidades. Por eso **[decisión mía]** la explicación se construye de dos fuentes honestas:
 1. **Por qué de cada acción (sin coste extra):** con la opción elegida y lo que el juego calculó para ella (se acerca a…, daño, puntos, peligro) se escribe una frase en la tarjeta: «Se mueve a e5: se acerca al cristal (4 → 3) y ningún rival le alcanza allí · seguridad 71 %».
-2. **Estrategia del turno, declarada por el propio modelo:** al empezar cada turno se le hace una pregunta más (en la misma petición): «¿Cuál es tu plan este turno?» con opciones fijas: ir a por premios · atacar al rival más débil · huir y sobrevivir · curarse · buscar trampas · ir a por la llave/el cofre · defenderse. En pantalla: «Plan: ir a por premios (64 %)», y en el marcador un icono por jugador con su plan. El plan anterior entra en su ficha como memoria («YOUR PLAN last turn: collect prizes»). Los bots declaran el plan que siguen sus reglas.
+2. **Estrategia global, declarada por el propio modelo** (pedido: «estrategia global… pasar desapercibido y moverme por mi zona buscando tesoros, o matarlos a todos, o conseguir las mejores armas, o aliarme con todos los que pueda»): al empezar la partida, y otra vez cada 5 rondas **[decisión mía]**, se le hace una pregunta más en la misma petición: «¿Cuál es tu estrategia para esta partida?» con opciones fijas:
+   - **Sigilo:** pasar desapercibido, quedarme en mi zona y buscar tesoros.
+   - **Exterminio:** eliminar a todos.
+   - **Armamento:** conseguir las mejores armas y el cofre.
+   - **Diplomacia:** aliarme con todos los que pueda (cuando existan las alianzas, §7).
+   - **Supervivencia:** evitar peleas y llegar vivo al final.
+   - **Oportunista:** atacar al más débil cuando convenga.
+   En pantalla: la estrategia de cada jugador en el marcador (icono + palabra) y en su tarjeta («Estrategia: Sigilo (64 %)»), con un aviso cuando la cambia («Flash cambia a Exterminio»). Su estrategia vigente entra en su ficha como memoria («YOUR STRATEGY: stealth — stay in your area, look for treasures»). Los bots declaran una fija (Azar: Oportunista al azar; Cazador: Exterminio).
 - Resumen de partida **[decisión mía]**: en la tarjeta, reparto de sus acciones por intención («premios 55 % · ataque 30 % · huida 15 %»).
+
+## 7. Alianzas (anotado para después, pedido del propietario)
+- Se puede **pagar con puntos** para proponer una alianza.
+- Una alianza se puede **aceptar o rechazar**.
+- Una alianza se puede **respetar o romper** (traición).
+Se diseñará junto con la diplomacia del spec principal (§5.7).
 
 ## 5. Fuera de esto
 Más de un cofre por partida, cofres trampa, robar la llave sin matar. Elegir clase de luchador.
