@@ -138,7 +138,10 @@ Cada asiento es una tarjeta con su color, el tipo, el modelo de IA (si lo es) y 
   - «Por qué», una frase sobre lo que ha hecho;
   - «Juego», cómo reparte sus decisiones (ataque, acercamiento, premios, espera…).
 - **Arriba a la izquierda**: avisos de lo que pasa («Flash coge un cristal»…).
-- **Al acabar**: «Revancha» (mismos jugadores) o «Menú».
+- **Al acabar** sale la pantalla de estadísticas:
+  - una tabla por jugador, ordenada por puesto: puntos con su desglose (daño, eliminaciones, cristales, cofre, supervivencia), daño hecho y recibido, eliminaciones, premios, trampas pisadas, cofre, estado (vivo o en qué ronda y por quién fue eliminado), decisiones, fallos, tiempo medio por decisión y seguridad media;
+  - un gráfico de puntos por ronda;
+  - los botones «Revancha» (mismos jugadores), «Menú» y «Ver tablero».
 
 ### Si juegas tú
 En tu turno sale un panel con botones; cada uno dice su coste y su resultado (daño, vida que queda, riesgo, trampa conocida…). Las teclas son:
