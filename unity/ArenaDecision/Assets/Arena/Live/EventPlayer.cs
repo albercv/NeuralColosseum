@@ -29,6 +29,7 @@ namespace ArenaDecision.Live
         public string[] Names, Labels; // Names: display names (nicknames) when the match has them
         public Coord[] Positions;
         public string Text;
+        public string Why, Strategy; // Decision: sentence for the chosen option and the fighter's intent split so far (built on the runner thread; null when unknown)
         public HumanRequest Request;
         public List<KeyValuePair<char, string>> Choices;
         public Dictionary<PadSlot, string> Details; // cross buttons: destination cell + distance hint
@@ -48,7 +49,8 @@ namespace ArenaDecision.Live
         /// <summary>Set by ArenaBootstrap before the runner starts (the match's rules).</summary>
         public RulesConfig MatchRules = RulesConfig.Default;
         private bool[] _exhaustedNow; // runner thread: the fighter's current turn started exhausted
-        private int[] _exhLeft;       // runner thread: ExhaustedTurnsLeft as of the last snapshot (before the turn-start decrement)
+        private int[][] _intents;    // runner thread: per fighter, how many chosen actions of each Intent so far
+        private int[] _exhLeft;      // runner thread: ExhaustedTurnsLeft as of the last snapshot (before the turn-start decrement)
         private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
         private readonly string[] _display, _labels;
 
@@ -60,6 +62,7 @@ namespace ArenaDecision.Live
         {
             _state = s;
             _exhaustedNow = new bool[s.Fighters.Count]; _exhLeft = new int[s.Fighters.Count];
+            _intents = s.Fighters.Select(_ => new int[Enum.GetValues(typeof(Intent)).Length]).ToArray();
             _names = _display != null && _display.Length == s.Fighters.Count ? _display : s.Fighters.Select(f => f.Name).ToArray();
             Q(new LiveItem
             {
@@ -125,7 +128,19 @@ namespace ArenaDecision.Live
                 .Where(x => x.Opt != null).Take(3)
                 .Select(x => new KeyValuePair<string, double>(SpanishText.Short(x.Opt, _names), x.P))
                 .ToList();
-            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap() });
+            string why = null, strategy = null;
+            try // the chosen option explained from the state as it is now (runner paused here); any oddity just drops the sentence
+            {
+                var f = IntentMap.Analyze(_state, q.Options.FirstOrDefault(o => o.Letter == c.Letter)?.Action, MatchRules);
+                if (f != null)
+                {
+                    _intents[fighterId][(int)f.Intent]++;
+                    why = SpanishText.Why(f, _names, c.ChosenProbability);
+                }
+                strategy = SpanishText.Strategy(_intents[fighterId]);
+            }
+            catch (Exception) { why = null; }
+            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap(), Why = why, Strategy = strategy });
         }
 
         public void OnEvents(IReadOnlyList<GameEvent> events)
@@ -345,7 +360,7 @@ namespace ArenaDecision.Live
                 case ItemKind.Decision:
                     _think += it.Seconds;
                     hud.SetThink(_think);
-                    hud.ShowDecision(it.FighterId, it.Top);
+                    hud.ShowDecision(it.FighterId, it.Top, it.Why, it.Strategy);
                     if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return 0.3f;
                 case ItemKind.Event:

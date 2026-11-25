@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using ArenaDecision.Core.Game;
+using ArenaDecision.Core.Grid;
+
+namespace ArenaDecision.Live
+{
+    /// <summary>What a chosen action is for. Cofre is reserved for the chest task.</summary>
+    public enum Intent { Atacar, Premio, Huir, Curarse, Detectar, Defenderse, Esperar, Acercarse, Cofre }
+
+    /// <summary>Facts computed once from the state before the action (runner thread): they decide the intent and feed the Spanish sentence.</summary>
+    public sealed class WhyFacts
+    {
+        public Intent Intent;
+        public ActionKind Kind;
+        public string Dest;                            // move: destination cell
+        public PrizeKind? Prize; public int PrizeBefore, PrizeAfter;
+        public int RivalId = -1; public int RivalBefore, RivalAfter;
+        public int DangerBefore, DangerAfter;
+        public int TargetId = -1, Dmg, HpBefore, HpAfter, Points, Extra; // attack: first target; Extra = other fighters the fireball hits
+        public bool Kills;
+        public int Heal, Hp, Ap;
+    }
+
+    public static class IntentMap
+    {
+        /// <summary>Facts for a concrete action (null for kind-level options with no action: the target question that follows is the one counted). Never throws.</summary>
+        public static WhyFacts Analyze(MatchState s, GameAction a, RulesConfig c)
+        {
+            try { return Analyze0(s, a, c); } catch (Exception) { return null; }
+        }
+
+        private static WhyFacts Analyze0(MatchState s, GameAction a, RulesConfig c)
+        {
+            if (s == null || a == null || c == null) return null;
+            var me = s.Fighters[a.ActorId];
+            var f = new WhyFacts { Kind = a.Kind, Hp = me.Hp, Ap = me.Ap };
+            switch (a.Kind)
+            {
+                case ActionKind.Strike: case ActionKind.HeavyStrike: case ActionKind.Arrow: case ActionKind.Shove:
+                {
+                    var h = Outcome.Single(a, s, c);
+                    f.Intent = Intent.Atacar; f.TargetId = h.Target.Id; f.Dmg = h.Dmg; f.HpBefore = h.Before; f.HpAfter = h.After; f.Kills = h.Kills; f.Points = h.Points(a.ActorId, c);
+                    return f;
+                }
+                case ActionKind.Fireball:
+                {
+                    var hits = Outcome.Fireball(a, s, c);
+                    var h = hits[0];
+                    f.Intent = Intent.Atacar; f.TargetId = h.Target.Id; f.Dmg = h.Dmg; f.HpBefore = h.Before; f.HpAfter = h.After; f.Kills = h.Kills;
+                    f.Points = hits.Sum(x => x.Points(a.ActorId, c)); f.Extra = hits.Count - 1;
+                    return f;
+                }
+                case ActionKind.Heal: f.Intent = Intent.Curarse; f.Heal = Math.Min(c.HealAmount, c.MaxHp - me.Hp); return f;
+                case ActionKind.Detect: f.Intent = Intent.Detectar; return f;
+                case ActionKind.Defend: f.Intent = Intent.Defenderse; return f;
+                case ActionKind.Move: return Move(s, a, me, c, f);
+                default: f.Intent = Intent.Esperar; return f;
+            }
+        }
+
+        private static WhyFacts Move(MatchState s, GameAction a, Fighter me, RulesConfig c, WhyFacts f)
+        {
+            var dest = me.Pos.Step(a.Dir.Value);
+            f.Dest = dest.Name;
+            f.DangerBefore = Outcome.Danger(s, me, me.Pos, c);
+            f.DangerAfter = Outcome.Danger(s, me, dest, c);
+            if (s.Map.InBounds(dest) && s.Prizes.Count > 0) // same nearest-prize rule as GameAction.Describe
+            {
+                var from = MapGenerator.Distances(s.Map, me.Pos);
+                var p = s.Prizes.Where(x => from[x.Pos.X, x.Pos.Y] >= 0)
+                    .OrderBy(x => from[x.Pos.X, x.Pos.Y]).ThenBy(x => x.Pos.X).ThenBy(x => x.Pos.Y).FirstOrDefault();
+                if (p != null)
+                {
+                    int after = MapGenerator.Distances(s.Map, p.Pos)[dest.X, dest.Y];
+                    if (after >= 0) { f.Prize = p.Kind; f.PrizeBefore = from[p.Pos.X, p.Pos.Y]; f.PrizeAfter = after; }
+                }
+            }
+            var h = MoveHint.For(s, a);
+            if (h != null) { f.RivalId = h.Rival.Id; f.RivalBefore = h.Before; f.RivalAfter = h.After; }
+            bool prizeCloser = f.Prize.HasValue && f.PrizeAfter < f.PrizeBefore;
+            f.Intent = prizeCloser ? Intent.Premio
+                : h != null && h.After < h.Before ? Intent.Acercarse
+                : (h != null && h.After > h.Before) || f.DangerAfter < f.DangerBefore ? Intent.Huir
+                : Intent.Esperar;
+            return f;
+        }
+
+        /// <summary>Per-intent counts → percentages of the top `n` (rounded, zero counts skipped; ties keep enum order). Empty when there is nothing yet.</summary>
+        public static List<KeyValuePair<Intent, int>> Distribution(int[] counts, int n = 3)
+        {
+            int total = counts == null ? 0 : counts.Sum();
+            if (total == 0) return new List<KeyValuePair<Intent, int>>();
+            return counts.Select((k, i) => new KeyValuePair<Intent, int>((Intent)i, k)).Where(p => p.Value > 0)
+                .OrderByDescending(p => p.Value).ThenBy(p => (int)p.Key).Take(n)
+                .Select(p => new KeyValuePair<Intent, int>(p.Key, (int)Math.Round(100.0 * p.Value / total, MidpointRounding.AwayFromZero))).ToList();
+        }
+    }
+}

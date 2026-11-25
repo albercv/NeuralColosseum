@@ -98,6 +98,54 @@ namespace ArenaDecision.Live
                 + (hits.Any(h => !h.Kills) ? ", quema " + c.BurnTurns + (c.BurnTurns == 1 ? " ronda" : " rondas") : "");
         }
 
+        // ---- «Por qué» and strategy summary (facts come from IntentMap) ----
+
+        private static string PrizeName(PrizeKind k) => k == PrizeKind.Crystal ? "cristal" : k == PrizeKind.Potion ? "frasco" : "energía";
+
+        public static string IntentName(Intent i) =>
+            i == Intent.Atacar ? "ataque" : i == Intent.Premio ? "premios" : i == Intent.Huir ? "huida" : i == Intent.Curarse ? "curación"
+            : i == Intent.Detectar ? "detección" : i == Intent.Defenderse ? "defensa" : i == Intent.Acercarse ? "acercamiento" : i == Intent.Cofre ? "cofre" : "espera";
+
+        /// <summary>«premios 55 % · ataque 30 % · huida 15 %» (empty when no decision yet).</summary>
+        public static string Strategy(int[] counts) =>
+            string.Join(" · ", IntentMap.Distribution(counts).Select(p => IntentName(p.Key) + " " + p.Value + " %"));
+
+        /// <summary>One sentence for the chosen option from precomputed facts; «· seguridad N %» only when the brain was not certain (probability below 1).</summary>
+        public static string Why(WhyFacts f, IReadOnlyList<string> names, double probability)
+        {
+            if (f == null) return null;
+            string N(int id) => id >= 0 && id < names.Count ? names[id] : "?";
+            string s;
+            switch (f.Kind)
+            {
+                case ActionKind.Move:
+                {
+                    string why = f.Intent == Intent.Premio ? "se acerca al " + PrizeName(f.Prize.Value) + " (" + f.PrizeBefore + " → " + f.PrizeAfter + ")"
+                        : f.Intent == Intent.Acercarse ? "se acerca a " + N(f.RivalId) + " (" + f.RivalBefore + " → " + f.RivalAfter + ")"
+                        : f.Intent == Intent.Huir && f.RivalAfter > f.RivalBefore ? "se aleja de " + N(f.RivalId) + " (" + f.RivalBefore + " → " + f.RivalAfter + ")"
+                        : f.Intent == Intent.Huir ? "le atacan menos rivales (" + f.DangerBefore + " → " + f.DangerAfter + ")"
+                        : "no se acerca a nada";
+                    string risk = f.DangerAfter == 0 ? " y ningún rival le alcanza allí"
+                        : f.DangerAfter == 1 ? ", pero 1 rival puede atacarle allí" : ", pero " + f.DangerAfter + " rivales pueden atacarle allí";
+                    s = "Se mueve a " + f.Dest + ": " + why + (f.Intent == Intent.Huir && f.RivalAfter <= f.RivalBefore && f.DangerAfter > 0 ? "" : risk);
+                    break;
+                }
+                case ActionKind.Heal: s = f.Heal > 0 ? "Se cura: +" + f.Heal + " de vida (estaba en " + f.Hp + ")" : "Se cura sin ganar vida (ya estaba al máximo)"; break;
+                case ActionKind.Defend: s = "Se defiende: recibe la mitad de daño hasta su próximo turno"; break;
+                case ActionKind.Detect: s = "Detecta trampas cerca"; break;
+                case ActionKind.EndTurn: s = f.Ap > 0 ? "Termina el turno con " + f.Ap + " PA sin usar" : "Termina el turno"; break;
+                default:
+                {
+                    string verb = f.Kind == ActionKind.Strike ? "Golpea a " : f.Kind == ActionKind.HeavyStrike ? "Golpe pesado a " : f.Kind == ActionKind.Arrow ? "Dispara a "
+                        : f.Kind == ActionKind.Shove ? "Empuja a " : "Bola de fuego sobre ";
+                    string tail = f.Kills ? "lo elimina" : f.Dmg + " de daño (" + N(f.TargetId) + " " + f.HpBefore + " → " + f.HpAfter + ")";
+                    s = verb + N(f.TargetId) + ": " + tail + ", +" + f.Points + " puntos" + (f.Extra > 0 ? ", alcanza a " + f.Extra + " más" : "");
+                    break;
+                }
+            }
+            return probability < 0.995 ? s + " · seguridad " + (int)Math.Round(probability * 100, MidpointRounding.AwayFromZero) + " %" : s;
+        }
+
         public static string Hint(TrapKind k) => k == TrapKind.Spikes ? "suelo agrietado" : k == TrapKind.Poison ? "olor a azufre" : "aire pesado";
 
         private static string TrapName(TrapKind k) => k == TrapKind.Spikes ? "pinchos" : k == TrapKind.Poison ? "veneno" : "agotamiento";
