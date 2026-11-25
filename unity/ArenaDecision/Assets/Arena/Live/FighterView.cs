@@ -115,7 +115,7 @@ namespace ArenaDecision.Live
             if (_ring == null) _ring = MakeRing();
             var rg = new GameObject("ring").transform;
             rg.SetParent(b.Root, false);
-            rg.localPosition = new Vector3(0, 0.02f, 0);
+            rg.localPosition = new Vector3(0, 0.05f, 0); // above a trap disc (top at world 0.08)
             rg.localScale = Vector3.one * RingScale;
             rg.localRotation = Quaternion.Euler(90, 0, 0);
             b.Ring = rg.gameObject.AddComponent<SpriteRenderer>();
@@ -280,6 +280,13 @@ namespace ArenaDecision.Live
         {
             React(_bodies[id], AnimationMap.Pickup, 0.8f);
             return 0.8f;
+        }
+
+        /// <summary>A trap went off under `id`: Hit_A. Returns the wait.</summary>
+        public float Flinch(int id)
+        {
+            React(_bodies[id], AnimationMap.Hit, 0.4f);
+            return 0.4f;
         }
 
         /// <summary>It is `id`'s turn: its pulsing ring marks it and a guard from its last Defend ends.</summary>

@@ -22,10 +22,9 @@ namespace ArenaDecisionEditor
             var a = boot.AddComponent<BoardPrefabs>();
             a.material = mat;
             a.floor = M("floor_tile_small");
-            // Footprint scale (2 units/cell -> .5; 1.5 wide -> .667) and height factor: obstacles end ~1-1.3 cells tall so fighters stay visible from the diamond camera.
-            a.obstacles = new[] { M("wall_corner_small"), M("box_large"), M("barrel_large"), M("crates_stacked") };
-            a.obstacleScale = new[] { 0.667f, 0.667f, 0.55f, 0.45f };
-            a.obstacleHeight = new[] { 0.45f, 1f, 1f, 1f };
+            a.obstacles = System.Array.ConvertAll(BoardStyle.ObstacleNames, M);
+            a.obstacleScale = BoardStyle.ObstacleScale;
+            a.obstacleHeight = BoardStyle.ObstacleHeight;
             a.torch = M("torch_lit");
             a.props = new[] { M("barrel_small"), M("box_small"), M("column") };
         }

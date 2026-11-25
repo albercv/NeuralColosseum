@@ -70,6 +70,7 @@ namespace ArenaDecision.Live
         public float Act(GameEventKind kind, int actor) { Init(); return _fighters.Act(kind, actor); }
         public void SetActive(int id) { Init(); _fighters.SetActive(id); }
         public float PlayPickup(int id) { Init(); return _fighters.PlayPickup(id); }
+        public float Flinch(int id) { Init(); return _fighters.Flinch(id); }
         public void Eliminate(int id) => _fighters.Eliminate(id);
 
         // After the bodies' slide: the camera follows the fighter's position of this very frame.

@@ -140,7 +140,7 @@ namespace ArenaDecision.Live
             if (_prizeAt.TryGetValue(at, out var g)) { if (g != null) Destroy(g); _prizeAt.Remove(at); }
         }
 
-        private static readonly Color Faint = new Color(0.1f, 0.18f, 0.1f), Red = new Color(0.85f, 0.15f, 0.15f), Detected = new Color(0.9f, 0.5f, 0.12f);
+        private static readonly Color Faint = new Color(0.1f, 0.18f, 0.1f), Red = new Color(0.85f, 0.15f, 0.15f), Detected = new Color(0.45f, 0.12f, 0.55f);
         private static string Letter(TrapKind k) => k == TrapKind.Spikes ? "P" : k == TrapKind.Poison ? "V" : "A"; // pinchos, veneno, agotamiento
 
         /// <summary>Redraws traps and hints when what is visible changes. `humanPos` only matters with a human seated (hints within HintRange steps of it).</summary>

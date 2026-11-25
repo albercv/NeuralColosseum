@@ -47,7 +47,8 @@ namespace ArenaDecision.Live
         private MatchState _state;   // runner thread only
         /// <summary>Set by ArenaBootstrap before the runner starts (the match's rules).</summary>
         public RulesConfig MatchRules = RulesConfig.Default;
-        private bool[] _exhaustedNow; // runner thread: the fighter's current turn started with reduced AP
+        private bool[] _exhaustedNow; // runner thread: the fighter's current turn started exhausted
+        private int[] _exhLeft;       // runner thread: ExhaustedTurnsLeft as of the last snapshot (before the turn-start decrement)
         private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
         private readonly string[] _display, _labels;
 
@@ -58,7 +59,7 @@ namespace ArenaDecision.Live
         public MatchState Capture(MatchState s)
         {
             _state = s;
-            _exhaustedNow = new bool[s.Fighters.Count];
+            _exhaustedNow = new bool[s.Fighters.Count]; _exhLeft = new int[s.Fighters.Count];
             _names = _display != null && _display.Length == s.Fighters.Count ? _display : s.Fighters.Select(f => f.Name).ToArray();
             Q(new LiveItem
             {
@@ -70,12 +71,12 @@ namespace ArenaDecision.Live
 
         public void OnTurnStarting(int fighterId)
         {
-            if (_state != null && _exhaustedNow != null) _exhaustedNow[fighterId] = ReducedTurn(_state.Fighters[fighterId].Ap, MatchRules); // AP were set (and the counter decremented) just before this call
+            if (_exhaustedNow != null) _exhaustedNow[fighterId] = _exhLeft[fighterId] > 0; // the counter was decremented just before this call: use the value the previous snapshot saw (robust to stacked AP bonuses)
             Q(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = fighterId, Snap = Snap() });
         }
 
-        /// <summary>An exhausted turn starts with fewer AP than a normal one (even with the energy bonus on top).</summary>
-        public static bool ReducedTurn(int apAtTurnStart, RulesConfig c) => apAtTurnStart < c.ActionPoints;
+        /// <summary>«Agotado» shows on the turn the trap triggers (counter set) and on every reduced turn that follows.</summary>
+        public static bool ShowExhausted(bool turnStartedExhausted, int turnsLeft) => turnStartedExhausted || turnsLeft > 0;
 
         public void OnTurnStarted(int fighterId, TimeSpan load) =>
             Q(new LiveItem { Kind = ItemKind.TurnStarted, FighterId = fighterId, Seconds = (float)load.TotalSeconds });
@@ -151,8 +152,14 @@ namespace ArenaDecision.Live
             return new TrapSnap { Id = t.Id, Pos = t.Pos, Hint = t.HintPos, Kind = t.Kind, Triggered = t.Triggered, KnownMask = mask };
         }).ToArray();
 
-        private FighterSnap[] Snap() => _state == null ? null
-            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive, Pos = f.Pos, Poison = f.PoisonRoundsLeft, Exhausted = _exhaustedNow != null && _exhaustedNow[f.Id] ? 1 : 0, Bonus = f.BonusApNextTurn }).ToArray();
+        private FighterSnap[] Snap()
+        {
+            if (_state != null && _exhLeft != null) foreach (var f in _state.Fighters) _exhLeft[f.Id] = f.ExhaustedTurnsLeft;
+            return Snap0();
+        }
+
+        private FighterSnap[] Snap0() => _state == null ? null
+            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive, Pos = f.Pos, Poison = f.PoisonRoundsLeft, Exhausted = ShowExhausted(_exhaustedNow != null && _exhaustedNow[f.Id], f.ExhaustedTurnsLeft) ? 1 : 0, Bonus = f.BonusApNextTurn }).ToArray();
     }
 
     /// <summary>
@@ -315,7 +322,7 @@ namespace ArenaDecision.Live
             {
                 case ItemKind.Init:
                     view.Build(it.Map, it.Names, it.Positions, human != null, humanId);
-                    if (_pickups == null) { _pickups = new GameObject("Pickups").AddComponent<PickupView>(); _pickups.transform.SetParent(transform, false); _pickups.Init(view); }
+                    if (_pickups == null) { _pickups = new GameObject("Pickups").AddComponent<PickupView>(); _pickups.Init(view); } // scene root (not a child of the Bootstrap): ArenaView.Clear() wipes its children
                     _pickups.Reset(); _map = it.Map; _trapsShown = null; _rules = it.Rules ?? RulesConfig.Default; ApplyTraps(it);
                     _names = it.Names;
                     hud.Init(it.Names, it.Labels);
@@ -413,7 +420,9 @@ namespace ArenaDecision.Live
                     return 0;
                 case GameEventKind.PrizeTaken:
                     if (_pickups != null) _pickups.TakePrize(e.To.Value);
-                    return 0.2f;
+                    return view.PlayPickup(e.ActorId);
+                case GameEventKind.TrapTriggered:
+                    return view.Flinch(e.TargetId.Value);
                 case GameEventKind.TurnStarted:
                     view.SetActive(e.ActorId); // a guard ends before a burn tick of this turn shows
                     return 0;

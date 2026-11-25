@@ -150,13 +150,11 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
-        public void ReducedTurn_BothExhaustedTurnsCount_AlsoWithTheEnergyBonus()
+        public void ShowExhausted_OnTheTriggerTurnAndOnEveryReducedTurn()
         {
-            var c = RulesConfig.Default;
-            Assert.IsTrue(MatchFeed.ReducedTurn(c.ExhaustedAp, c));
-            Assert.IsTrue(MatchFeed.ReducedTurn(c.ExhaustedAp + c.EnergyBonusAp, c));
-            Assert.IsFalse(MatchFeed.ReducedTurn(c.ActionPoints, c));
-            Assert.IsFalse(MatchFeed.ReducedTurn(c.ActionPoints + c.EnergyBonusAp, c));
+            Assert.IsTrue(MatchFeed.ShowExhausted(false, 2));  // trap just triggered, turn not yet reduced
+            Assert.IsTrue(MatchFeed.ShowExhausted(true, 0));   // last reduced turn (counter already 0)
+            Assert.IsFalse(MatchFeed.ShowExhausted(false, 0)); // normal turn
         }
 
         [Test]
