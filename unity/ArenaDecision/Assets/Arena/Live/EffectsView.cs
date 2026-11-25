@@ -26,7 +26,7 @@ namespace ArenaDecision.Live
         }
 
         /// <summary>Prize flash colour by PrizeTaken.Detail (Crystal / Potion / Energy).</summary>
-        public static Color PrizeColor(string kind) => kind == "Crystal" ? new Color(0.45f, 0.9f, 1f) : kind == "Potion" ? new Color(1f, 0.4f, 0.55f) : new Color(1f, 0.9f, 0.3f);
+        public static Color PrizeColor(string kind) => kind == "Crystal" ? new Color(0.45f, 0.9f, 1f) : kind == "Potion" ? new Color(0.35f, 1f, 0.4f) : new Color(1f, 0.9f, 0.3f);
 
         public static Fx[] For(GameEvent e)
         {
@@ -74,7 +74,9 @@ namespace ArenaDecision.Live
         private readonly Dictionary<Fx, Stack<ParticleSystem>> _free = new Dictionary<Fx, Stack<ParticleSystem>>();
         private readonly List<Live> _live = new List<Live>();
 
-        public EffectPool(Func<Fx, ParticleSystem> make) { _make = make; }
+        private readonly Action<ParticleSystem, Fx> _reset; // on release: undo per-play changes (a PlayEffect tint must not stick to the pooled system)
+
+        public EffectPool(Func<Fx, ParticleSystem> make, Action<ParticleSystem, Fx> reset = null) { _make = make; _reset = reset; }
 
         public int Created { get; private set; }
         public int InUse => _live.Count;
@@ -116,6 +118,7 @@ namespace ArenaDecision.Live
             _live[i] = _live[_live.Count - 1]; _live.RemoveAt(_live.Count - 1);
             if (l.Ps == null) return;
             l.Ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            _reset?.Invoke(l.Ps, l.Fx);
             l.Ps.gameObject.SetActive(false);
             if (!_free.TryGetValue(l.Fx, out var st)) _free[l.Fx] = st = new Stack<ParticleSystem>();
             st.Push(l.Ps);
@@ -148,7 +151,7 @@ namespace ArenaDecision.Live
         private sealed class Def
         {
             public string Tex; public float Dur = 0.5f, Life = 0.5f, SpeedMin = 0.5f, SpeedMax = 1f, SizeMin = 0.2f, SizeMax = 0.3f, Grav, Rate, Radius = 0.1f, Y = 0.7f;
-            public int Burst, Max = 40; public bool Loop, Local, Flat, Box; public float Scale = 1.6f; public Color Col = Color.white, End = Color.white; // sprites are white (alpha only): Col tints, End is the colour at the end of life
+            public int Burst, Max = 40; public bool Loop, Local, Flat, Box; public float Scale = 2.2f; public Color Col = Color.white, End = Color.white; // sprites are white (alpha only): Col tints, End is the colour at the end of life
         }
 
         private static readonly Dictionary<Fx, Def> Defs = new Dictionary<Fx, Def>
@@ -185,7 +188,7 @@ namespace ArenaDecision.Live
         public EffectsView(ViewKit kit, FighterView fighters, CameraRig rig)
         {
             _k = kit; _fighters = fighters; _rig = rig;
-            _pool = new EffectPool(Make);
+            _pool = new EffectPool(Make, (ps, fx) => { var m = ps.main; m.startColor = Defs[fx].Col; });
         }
 
         public int InUse => _pool.InUse;
@@ -217,7 +220,7 @@ namespace ArenaDecision.Live
                     case Fx.Fireball:
                         {
                             int to = aim >= 0 ? aim : target;
-                            if (!_ballFlying && actor != to) { _ballFlying = true; _jobs.Add(new Job { At = now + 0.1f, Fx = fx, Actor = actor, Target = to, Dur = Mathf.Max(0.05f, hit - 0.1f) }); }
+                            if (!_ballFlying && actor != to) { _ballFlying = true; _ballHitAt = now + hit; _jobs.Add(new Job { At = now + 0.1f, Fx = fx, Actor = actor, Target = to, Dur = Mathf.Max(0.05f, hit - 0.1f) }); }
                             break;
                         }
                     case Fx.ArrowTrail: { float draw = plan.Steps[0].Seconds; _jobs.Add(new Job { At = now + draw, Fx = fx, Actor = actor, Target = target, Dur = Mathf.Max(0.05f, hit - draw) }); break; }
@@ -252,7 +255,7 @@ namespace ArenaDecision.Live
         private void EndLoop(int id, Fx fx, float now)
         {
             for (int i = 0; i < _loops.Count; i++)
-                if (_loops[i].Id == id && _loops[i].Fx == fx) { _pool.Release(_loops[i].Ps, now, Defs[fx].Life); _loops.RemoveAt(i); return; }
+                if (_loops[i].Id == id && _loops[i].Fx == fx) { _pool.Release(_loops[i].Ps, now, fx == Fx.Guard ? 0f : Defs[fx].Life); _loops.RemoveAt(i); return; }
         }
 
         public void Tick(float now)

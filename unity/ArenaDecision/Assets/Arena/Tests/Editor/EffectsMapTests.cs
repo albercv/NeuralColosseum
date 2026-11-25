@@ -55,6 +55,19 @@ namespace ArenaDecision.EditorTests
             finally { pool.Clear(); }
         }
 
+        [Test] public void Pool_ResetsPerPlayChanges_OnRelease()
+        {
+            var pool = new EffectPool(NewPs, (ps, fx) => { var m = ps.main; m.startColor = Color.white; });
+            try
+            {
+                var a = pool.Play(Fx.Spark, Vector3.zero, 0f, 0.5f);
+                var m = a.main; m.startColor = Color.green; // a tinted one-shot
+                pool.Tick(1f);
+                Assert.AreEqual(Color.white, a.main.startColor.color);
+            }
+            finally { pool.Clear(); }
+        }
+
         [Test] public void Pool_LoopsLastUntilReleased_AndClearEmptiesEverything()
         {
             var pool = new EffectPool(NewPs);
