@@ -32,9 +32,13 @@ namespace ArenaDecisionEditor
 
             var light = new GameObject("Directional Light").AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = 1.1f;
+            light.intensity = 0.85f;
+            light.color = new Color(1f, 0.93f, 0.82f);
             light.shadows = LightShadows.Soft;
+            light.shadowStrength = 0.75f;
             light.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; // dim cool fill: the torches carry the warmth
+            RenderSettings.ambientLight = new Color(0.32f, 0.34f, 0.42f);
 
             var panel = LoadOrCreate(Live + "HudPanel.asset", () => ScriptableObject.CreateInstance<PanelSettings>());
             panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(Live + "HudTheme.tss");
@@ -57,6 +61,7 @@ namespace ArenaDecisionEditor
             view.lit = lit;
             view.sprite = AssetDatabase.GetBuiltinExtraResource<Material>("Sprites-Default.mat");
             view.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            BoardArt.Assign(boot);
             var player = boot.AddComponent<EventPlayer>();
             player.view = view; player.hud = hud;
             var bootstrap = boot.AddComponent<ArenaBootstrap>();
