@@ -6,7 +6,7 @@ namespace ArenaDecision.Live
 {
     internal sealed class PlaybackBar
     {
-        private readonly Button _toggle, _slower, _faster, _live, _nextAction, _nextRound;
+        private readonly Button _toggle, _slower, _faster, _live, _prevAction, _prevRound, _nextAction, _nextRound;
         private readonly Label _speed, _position, _tip;
         private readonly VisualElement _top;
         private Button _hovered;
@@ -23,10 +23,10 @@ namespace ArenaDecision.Live
             row.AddToClassList("playback");
             parent.Add(row);
 
-            var prevRound = Button(row, "", "Ronda anterior (Mayús+J)", () => Player?.StepRound(false));
-            prevRound.generateVisualContent += c => Draw(c, prevRound, left: true, edge: true);
-            var prevAction = Button(row, "", "Acción anterior (J)", () => Player?.StepAction(false));
-            prevAction.generateVisualContent += c => Draw(c, prevAction, left: true);
+            _prevRound = Button(row, "", "Ronda anterior (Mayús+J)", () => Player?.StepRound(false));
+            _prevRound.generateVisualContent += c => Draw(c, _prevRound, left: true, edge: true);
+            _prevAction = Button(row, "", "Acción anterior (J)", () => Player?.StepAction(false));
+            _prevAction.generateVisualContent += c => Draw(c, _prevAction, left: true);
             _toggle = Button(row, "", "Pausar (K)", () => Player?.TogglePlayback());
             _toggle.generateVisualContent += c => Draw(c, _toggle, pause: !_paused);
             _nextAction = Button(row, "", "Siguiente acción (L)", () => Player?.StepAction(true));
@@ -38,10 +38,11 @@ namespace ArenaDecision.Live
             _faster = Button(row, "+", "Aumentar velocidad (+)", () => Player?.ChangeSpeed(1));
             _live = Button(row, "Directo", "Volver al punto en directo", () => Player?.GoLive());
             _position = Label(row, "playback-position");
-            Set("EN DIRECTO", PlaybackSpeed.Normal, false, false);
+            Set("EN DIRECTO", PlaybackSpeed.Normal, false, false, false, false);
         }
 
-        public void Set(string position, int speed, bool paused, bool behind)
+        /// <summary>Every control keeps its place (fixed widths, nothing hidden); one that cannot be used now is dimmed and disabled.</summary>
+        public void Set(string position, int speed, bool paused, bool behind, bool canBackAction, bool canBackRound)
         {
             if (_paused != paused)
             {
@@ -53,9 +54,12 @@ namespace ArenaDecision.Live
             _speed.text = PlaybackSpeed.Label(speed);
             _slower.SetEnabled(speed > 0);
             _faster.SetEnabled(speed < PlaybackSpeed.Last);
+            _prevAction.SetEnabled(canBackAction);
+            _prevRound.SetEnabled(canBackRound);
             _nextAction.SetEnabled(behind);
             _nextRound.SetEnabled(behind);
-            _live.style.display = behind ? DisplayStyle.Flex : DisplayStyle.None;
+            _live.SetEnabled(behind);
+            foreach (var b in new[] { _prevRound, _prevAction, _nextAction, _nextRound }) b.MarkDirtyRepaint(); // the drawn arrows grey out with the button
             if (_hovered != null) UpdateTooltip();
         }
 

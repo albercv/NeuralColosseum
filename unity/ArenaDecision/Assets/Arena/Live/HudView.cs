@@ -43,8 +43,8 @@ namespace ArenaDecision.Live
 
         internal void BindPlayback(EventPlayer player) => _playback.Player = player;
         internal void PollPlaybackKeys() => _playback.PollKeys();
-        internal void SetPlayback(string position, int speed, bool paused, bool behind) =>
-            _playback.Set(position, speed, paused, behind);
+        internal void SetPlayback(string position, int speed, bool paused, bool behind, bool canBackAction, bool canBackRound) =>
+            _playback.Set(position, speed, paused, behind, canBackAction, canBackRound);
 
         public void BindAudio(AudioView audio)
         {
@@ -311,7 +311,7 @@ namespace ArenaDecision.Live
             _loading = null; _loadingSince = -1; _overlayHideAt = float.MaxValue; Show(_overlay, false);
         }
 
-        private void ShowEndButtons() { Show(_rematch, canRematch?.Invoke() ?? true); Show(_endButtons, true); Show(_abandon, false); }
+        private void ShowEndButtons() { Show(_rematch, canRematch?.Invoke() ?? true); Show(_endButtons, true); Keep(_abandon, false); }
 
         // The menu shares this UIDocument root, so only the HUD's own parts are toggled.
         public void SetVisible(bool on) { Show(_top, on); Show(_middle, on); Show(_card, on); }
@@ -328,7 +328,7 @@ namespace ArenaDecision.Live
             foreach (var e in new[] { _overlay, _end, _error }) { e.text = ""; Show(e, false); }
             HideChoice();
             _top.panel?.focusController?.focusedElement?.Blur(); // a focused «Revancha»/«Abandonar» must not react to Enter/Space once hidden
-            Show(_endButtons, false); Show(_abandon, true);
+            Show(_endButtons, false); Keep(_abandon, true);
             ClearCard();
         }
 
@@ -345,7 +345,7 @@ namespace ArenaDecision.Live
         {
             ClearNotices();
             HideOverlay();
-            Show(_end, false); Show(_error, false); Show(_endButtons, false); Show(_abandon, true);
+            Show(_end, false); Show(_error, false); Show(_endButtons, false); Keep(_abandon, true);
             _round.text = "Ronda 1";
             if (state.Round > 0) SetRound(state.Round);
             _active = -1;
@@ -449,5 +449,6 @@ namespace ArenaDecision.Live
         }
 
         private static void Show(VisualElement e, bool on) => e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+        private static void Keep(VisualElement e, bool on) => e.style.visibility = on ? Visibility.Visible : Visibility.Hidden; // hidden but keeps its space: the top row never shifts
     }
 }

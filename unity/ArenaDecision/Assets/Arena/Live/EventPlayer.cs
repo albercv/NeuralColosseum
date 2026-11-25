@@ -368,7 +368,8 @@ namespace ArenaDecision.Live
         }
 
         private void RefreshPlayback() =>
-            hud.SetPlayback(_history.PositionText(_position, _state), _speed, _paused, !AtHead);
+            hud.SetPlayback(_history.PositionText(_position, _state), _speed, _paused, !AtHead,
+                _history.PreviousAction(_position) != _position, _history.PreviousRound(_position) != _position);
 
         private void Jump(int position)
         {
