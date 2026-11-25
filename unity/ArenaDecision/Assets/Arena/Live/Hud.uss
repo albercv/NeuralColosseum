@@ -33,7 +33,6 @@
 
 .middle { flex-grow: 1; align-items: center; padding-top: 20px; }
 .overlay { font-size: 36px; color: rgb(255, 255, 255); background-color: rgba(12, 14, 18, 0.85); padding: 10px 22px; border-radius: 8px; }
-.end { font-size: 68px; color: rgb(255, 255, 255); -unity-font-style: bold; background-color: rgba(12, 14, 18, 0.85); padding: 18px 36px; border-radius: 10px; }
 .error { font-size: 29px; color: rgb(229, 72, 77); background-color: rgba(12, 14, 18, 0.9); padding: 10px 20px; border-radius: 8px; margin-top: 12px; white-space: normal; max-width: 1400px; }
 
 .card { flex-direction: row; padding: 16px 28px; background-color: rgba(12, 14, 18, 0.85); }
@@ -71,6 +70,49 @@
 .end-buttons { flex-direction: row; margin-top: 14px; }
 .end-btn { font-size: 34px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); border-width: 0; border-radius: 8px; padding: 8px 28px; margin: 0 10px; }
 .end-btn:hover { background-color: rgb(70, 78, 92); }
+
+/* Match statistics, below the playback controls. */
+.stats-overlay {
+    position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+    align-items: center; justify-content: flex-end; padding-bottom: 18px;
+}
+.stats-overlay--expanded { justify-content: center; padding-bottom: 0; background-color: rgba(0, 0, 0, 0.72); }
+.stats-panel { max-width: 96%; align-items: center; flex-shrink: 0; }
+.stats-overlay--expanded .stats-panel {
+    width: 1760px; padding: 14px 20px;
+    background-color: #191d25; border-width: 1px; border-color: #394353; border-radius: 12px;
+}
+.stats-body { align-self: stretch; }
+.stats-title, .stats-bonus { margin: 0; padding: 0; -unity-text-align: middle-center; white-space: normal; }
+.stats-title { color: #f7ebd5; font-size: 38px; -unity-font-style: bold; }
+.stats-bonus { color: #d6dce6; font-size: 22px; }
+.stats-table { margin-top: 10px; }
+.stats-values { flex-direction: row; align-items: stretch; height: 38px; }
+.stats-header { height: 30px; background-color: #2e3746; border-radius: 5px; }
+.stats-header .stats-value { color: #e6eaf0; font-size: 16px; -unity-font-style: bold; }
+.stats-row { padding: 2px 0; border-bottom-width: 1px; border-bottom-color: #343b48; }
+.stats-cell { flex-basis: 0px; min-width: 0; justify-content: center; padding: 0 4px; overflow: hidden; }
+.stats-cell--left .stats-value, .stats-cell--left .stats-secondary { -unity-text-align: middle-left; }
+.stats-value, .stats-secondary, .stats-name {
+    margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.stats-value, .stats-secondary { -unity-text-align: middle-center; }
+.stats-value { color: #e6eaf0; font-size: 17px; }
+.stats-points { color: #f7ebd5; font-size: 22px; -unity-font-style: bold; }
+.stats-secondary { color: #b8c0ce; font-size: 15px; }
+.stats-identity { flex-direction: row; align-items: center; justify-content: flex-start; }
+.stats-rank { color: #d6dce6; width: 29px; flex-shrink: 0; font-size: 17px; margin: 0; padding: 0; }
+.stats-chip { width: 12px; height: 12px; margin-right: 7px; border-radius: 6px; flex-shrink: 0; }
+.stats-identity-text { flex-shrink: 1; min-width: 0; }
+.stats-name { color: white; font-size: 19px; -unity-font-style: bold; }
+.stats-breakdown { color: #b8c0ce; font-size: 15px; margin: 0; padding: 0 4px 0 52px; }
+.stats-chart-title { color: #e6eaf0; font-size: 19px; -unity-font-style: bold; margin: 8px 0 0; padding: 0; }
+.stats-chart { height: 112px; background-color: #141820; border-radius: 5px; }
+.stats-axis-x, .stats-axis-y { position: absolute; color: #b8c0ce; font-size: 14px; margin: 0; padding: 0; }
+.stats-axis-x { width: 32px; bottom: 2px; -unity-text-align: middle-center; }
+.stats-axis-y { width: 57px; left: 0; -unity-text-align: middle-right; }
+.stats-actions { flex-direction: row; justify-content: center; margin-top: 10px; }
+.stats-actions .end-btn { font-size: 24px; padding: 6px 18px; }
 
 /* Start screen */
 .menu {
