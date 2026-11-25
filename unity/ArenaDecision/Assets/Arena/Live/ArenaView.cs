@@ -62,8 +62,8 @@ namespace ArenaDecision.Live
             _fighters.Clear(); _rig.Clear(); _kit.Faces.Clear();
         }
 
-        public void SetHp(FighterSnap[] snap) => _fighters.SetHp(snap);
-        public void Slide(int id, Coord to, float dur) => _fighters.Slide(id, to, dur);
+        public void SetHp(FighterSnap[] snap) { Init(); _fighters.SetHp(snap); }
+        public void Slide(int id, Coord to, float dur) { Init(); _fighters.Slide(id, to, dur); }
         public void Push(int id, Coord to, float dur) { Init(); _fighters.Push(id, to, dur); }
         /// <summary>An attack hit: the attacker plays its clip, the victim reacts. Returns the playback wait.</summary>
         public float Strike(int actor, int target, int amount, string detail) { Init(); return _fighters.Strike(actor, target, amount, detail); }
@@ -71,7 +71,7 @@ namespace ArenaDecision.Live
         public void SetActive(int id) { Init(); _fighters.SetActive(id); }
         public float PlayPickup(int id) { Init(); return _fighters.PlayPickup(id); }
         public float Flinch(int id) { Init(); return _fighters.Flinch(id); }
-        public void Eliminate(int id) => _fighters.Eliminate(id);
+        public void Eliminate(int id) { Init(); _fighters.Eliminate(id); }
 
         // After the bodies' slide: the camera follows the fighter's position of this very frame.
         private void LateUpdate()

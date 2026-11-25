@@ -242,9 +242,9 @@ namespace ArenaDecision.Live
 
         public void HideChoice() { _padShown = false; Show(_choice, false); _choice.Clear(); _padTargets = null; }
 
-        public void ShowEnd(string text) { _end.text = text; Show(_end, true); Show(_overlay, false); ShowEndButtons(); }
+        public void ShowEnd(string text) { ClearNotices(); _end.text = text; Show(_end, true); Show(_overlay, false); ShowEndButtons(); }
 
-        public void ShowError(string text) { _error.text = text; Show(_error, true); Show(_overlay, false); ShowEndButtons(); }
+        public void ShowError(string text) { ClearNotices(); _error.text = text; Show(_error, true); Show(_overlay, false); ShowEndButtons(); }
 
         private void ShowEndButtons() { Show(_rematch, canRematch?.Invoke() ?? true); Show(_endButtons, true); Show(_abandon, false); }
 
@@ -277,6 +277,8 @@ namespace ArenaDecision.Live
             _noteList.Add(new KeyValuePair<float, Label>(Time.time + 4f, AddLabel(_notes, "note", text)));
             while (_noteList.Count > 5) { _noteList[0].Value.RemoveFromHierarchy(); _noteList.RemoveAt(0); }
         }
+
+        private void ClearNotices() { foreach (var n in _noteList) n.Value.RemoveFromHierarchy(); _noteList.Clear(); }
 
         public void Tick()
         {

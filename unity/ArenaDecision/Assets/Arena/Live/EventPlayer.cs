@@ -71,7 +71,6 @@ namespace ArenaDecision.Live
 
         public void OnTurnStarting(int fighterId)
         {
-            if (_exhaustedNow != null) _exhaustedNow[fighterId] = _exhLeft[fighterId] > 0; // the counter was decremented just before this call: use the value the previous snapshot saw (robust to stacked AP bonuses)
             Q(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = fighterId, Snap = Snap() });
         }
 
@@ -128,8 +127,17 @@ namespace ArenaDecision.Live
             Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap() });
         }
 
+        /// <summary>A TurnStarted batch arrives after the counter was lowered: `exhLeft` still holds the previous snapshot, so a fighter whose counter was above 0 plays a reduced turn.</summary>
+        public static void MarkReducedTurns(IReadOnlyList<GameEvent> events, int[] exhLeft, bool[] exhaustedNow)
+        {
+            if (exhLeft == null || exhaustedNow == null) return;
+            foreach (var e in events)
+                if (e.Kind == GameEventKind.TurnStarted && e.ActorId >= 0 && e.ActorId < exhLeft.Length) exhaustedNow[e.ActorId] = exhLeft[e.ActorId] > 0;
+        }
+
         public void OnEvents(IReadOnlyList<GameEvent> events)
         {
+            MarkReducedTurns(events, _exhLeft, _exhaustedNow);
             var snap = Snap(); // state after the whole batch; shown from its first event on
             var traps = TrapSnaps(_state);
             var more = AnimationMap.Concurrent(events);
@@ -388,10 +396,10 @@ namespace ArenaDecision.Live
         }
 
         /// <summary>The HUD line for an event: RoundAlive is one line per round (`aliveShown` is reset by RoundStarted), the rest come from SpanishText.Notice.</summary>
-        public static string NoticeFor(GameEvent e, IReadOnlyList<string> names, RulesConfig c, ref bool aliveShown)
+        public static string NoticeFor(GameEvent e, IReadOnlyList<string> names, RulesConfig c, ref bool aliveShown, int humanId = -1)
         {
             if (e.Kind == GameEventKind.RoundStarted) { aliveShown = false; return null; }
-            if (e.Kind != GameEventKind.RoundAlive) return SpanishText.Notice(e, names, c);
+            if (e.Kind != GameEventKind.RoundAlive) return SpanishText.Notice(e, names, c, humanId);
             if (aliveShown) return null;
             aliveShown = true;
             return SpanishText.RoundAliveNotice(e.Amount ?? 0);
@@ -399,7 +407,7 @@ namespace ArenaDecision.Live
 
         private float PlayEvent(GameEvent e)
         {
-            if (_names != null) hud.Notice(NoticeFor(e, _names, _rules, ref _aliveShown));
+            if (_names != null) hud.Notice(NoticeFor(e, _names, _rules, ref _aliveShown, human != null ? humanId : -1));
             switch (e.Kind)
             {
                 case GameEventKind.RoundStarted:
@@ -422,7 +430,7 @@ namespace ArenaDecision.Live
                     if (_pickups != null) _pickups.TakePrize(e.To.Value);
                     return view.PlayPickup(e.ActorId);
                 case GameEventKind.TrapTriggered:
-                    return view.Flinch(e.TargetId.Value);
+                    return e.Detail == "Spikes" ? 0 : view.Flinch(e.TargetId.Value); // spikes: the Damaged event that follows plays the hit
                 case GameEventKind.TurnStarted:
                     view.SetActive(e.ActorId); // a guard ends before a burn tick of this turn shows
                     return 0;

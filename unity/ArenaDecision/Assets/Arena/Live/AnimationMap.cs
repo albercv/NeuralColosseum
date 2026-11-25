@@ -20,7 +20,6 @@ namespace ArenaDecision.Live
         public float Wait;     // how long playback waits for this action (the clips may run longer)
         public float HitAt;    // seconds after the start when the target(s) react
         public bool Projectile;
-        
     }
 
     /// <summary>

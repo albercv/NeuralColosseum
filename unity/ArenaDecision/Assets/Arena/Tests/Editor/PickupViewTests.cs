@@ -150,6 +150,20 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
+        public void MarkReducedTurns_KeepsTheFlagOnTheLastReducedTurn()
+        {
+            var started = new[] { new GameEvent(GameEventKind.TurnStarted, 1, 1, null, null, null, null, "") };
+            var left = new int[3]; var now = new bool[3];
+            left[1] = 2; // trap fired: counter 2 as of the last snapshot
+            MatchFeed.MarkReducedTurns(started, left, now); Assert.IsTrue(now[1]);   // first reduced turn
+            left[1] = 1; // the previous batch's snapshot saw the decrement
+            MatchFeed.MarkReducedTurns(started, left, now); Assert.IsTrue(now[1]);   // second (last) reduced turn
+            left[1] = 0;
+            MatchFeed.MarkReducedTurns(started, left, now); Assert.IsFalse(now[1]);  // normal turn
+            Assert.IsFalse(now[0] || now[2]);
+        }
+
+        [Test]
         public void ShowExhausted_OnTheTriggerTurnAndOnEveryReducedTurn()
         {
             Assert.IsTrue(MatchFeed.ShowExhausted(false, 2));  // trap just triggered, turn not yet reduced

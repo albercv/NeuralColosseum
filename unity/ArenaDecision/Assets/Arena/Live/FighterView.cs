@@ -28,7 +28,7 @@ namespace ArenaDecision.Live
             public GameObject RightGo, LeftGo;
             public string RightName, LeftName, Cur;
             public Vector3 From, To;
-            public float MoveT0, MoveDur, FlashT0 = -99, ReactEnd, StepEnd, Yaw, PlanT0 = -1;
+            public float MoveT0, MoveDur, FlashT0 = -99, ReactEnd, StepEnd, Yaw;
             public Step[] Seq; public int StepIdx;
             public float HitAt = -1, DeathAt = float.PositiveInfinity, DieT0 = float.PositiveInfinity;
             public int HitAmount; public string HitClip;
@@ -230,7 +230,7 @@ namespace ArenaDecision.Live
             var s = b.Seq[b.StepIdx];
             bool loop = s.Clip == AnimationMap.BlockingLoop; // the guard pose: the plan is over, the pose stays until the next turn
             Clip(b, s.Clip, s.Native ? 0 : s.Seconds, loop);
-            if (loop) b.Seq = null; else b.StepEnd = Time.time + s.Seconds;
+            if (loop) { b.Seq = null; Rest(b); } else b.StepEnd = Time.time + s.Seconds;
         }
 
         /// <summary>Class weapon in the right hand, and the shield in the left while guarding.</summary>
@@ -316,6 +316,7 @@ namespace ArenaDecision.Live
         public void Slide(int id, Coord to, float dur)
         {
             var b = _bodies[id];
+            if (b.Seq != null) { b.Seq = null; Rest(b); } // a clip tail must not glide with the action prop: back to the walk/idle fallback
             Glide(b, to, dur);
             Face(b, b.To);
             b.Pose.Moved(Time.time, dur);
@@ -405,7 +406,7 @@ namespace ArenaDecision.Live
                 if (t >= 1) { Object.Destroy(s.Go); _shots.RemoveAt(i); continue; }
                 s.Go.SetActive(true);
                 s.Go.transform.position = Vector3.Lerp(s.From, s.To, t);
-                s.Go.transform.rotation = Quaternion.LookRotation(s.To - s.From) * Quaternion.Euler(0, 0, 0);
+                s.Go.transform.rotation = Quaternion.LookRotation(s.To - s.From);
             }
             for (int i = _numbers.Count - 1; i >= 0; i--)
             {

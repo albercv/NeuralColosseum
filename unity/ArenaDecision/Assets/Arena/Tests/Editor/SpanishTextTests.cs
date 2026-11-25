@@ -272,11 +272,43 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Flash recoge energía (+3 PA)", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 0, amount: 0, detail: "Energy"), n, c));
             Assert.AreEqual("Tevo pisa pinchos (−15)", SpanishText.Notice(Ev(GameEventKind.TrapTriggered, 1, 1, 15, "Spikes"), n, c));
             Assert.AreEqual("Tevo pisa veneno", SpanishText.Notice(Ev(GameEventKind.TrapTriggered, 1, 1, 0, "Poison"), n, c));
-            Assert.AreEqual("Tevo cae en agotamiento", SpanishText.Notice(Ev(GameEventKind.TrapTriggered, 0, 1, 0, "Exhaustion"), n, c)); // shoved by Flash
+            Assert.AreEqual("Tevo cae en una trampa de agotamiento", SpanishText.Notice(Ev(GameEventKind.TrapTriggered, 0, 1, 0, "Exhaustion"), n, c)); // shoved by Flash
             Assert.AreEqual("Tevito detecta 2 trampas", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 2, amount: 2), n, c));
             Assert.AreEqual("Tevito detecta 1 trampa", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 2, amount: 1), n, c));
             Assert.AreEqual("Tevito no detecta trampas nuevas", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 2, amount: 0), n, c));
             Assert.IsNull(SpanishText.Notice(Ev(GameEventKind.Moved, 0), n, c));
+        }
+
+        [Test]
+        public void Notices_WithAHumanSeated_SecondPersonForTheHuman_AndNoCountForRivals()
+        {
+            var n = new[] { "TÚ", "Flash", "Tevito" };
+            var c = RulesConfig.Default;
+            Assert.AreEqual("Recoges un cristal (+50)", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 0, amount: 50, detail: "Crystal"), n, c, 0));
+            Assert.AreEqual("Recoges energía (+3 PA)", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 0, amount: 0, detail: "Energy"), n, c, 0));
+            Assert.AreEqual("Pisas pinchos (−15)", SpanishText.Notice(Ev(GameEventKind.TrapTriggered, 0, 0, 15, "Spikes"), n, c, 0));
+            Assert.AreEqual("Caes en veneno", SpanishText.Notice(Ev(GameEventKind.TrapTriggered, 1, 0, 0, "Poison"), n, c, 0));
+            Assert.AreEqual("Detectas 2 trampas", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 0, amount: 2), n, c, 0));
+            Assert.AreEqual("No detectas trampas nuevas", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 0, amount: 0), n, c, 0));
+            Assert.AreEqual("Flash usa Detectar", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 1, amount: 2), n, c, 0)); // no count leaks
+            Assert.AreEqual("Flash usa Detectar", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 1, amount: 0), n, c, 0));
+            Assert.AreEqual("Flash recoge un cristal (+50)", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 1, amount: 50, detail: "Crystal"), n, c, 0));
+            Assert.AreEqual("Flash detecta 2 trampas", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 1, amount: 2), n, c)); // spectator: the count stays
+        }
+
+        [Test]
+        public void Long_MoveAndShove_WarnAboutAKnownTrap_NotAboutAHiddenOne()
+        {
+            var s = State(); // TÚ c2, KEV c3, PPLX e3
+            var trap = new Trap(5, Coord.Parse("b2"), TrapKind.Spikes, Coord.Parse("b3"));
+            s.Traps.Add(trap);
+            Assert.AreEqual("Mover izquierda (a b2)", Long(s, ActionKind.Move, Direction.West, null, 1).Split(new[] { " · " }, System.StringSplitOptions.None)[0]);
+            StringAssert.DoesNotContain("TRAMPA", Long(s, ActionKind.Move, Direction.West, null, 1));
+            s.Fighters[0].KnownTraps.Add(5);
+            StringAssert.EndsWith(" · TRAMPA CONOCIDA: pinchos", Long(s, ActionKind.Move, Direction.West, null, 1));
+            s.Traps.Add(new Trap(6, Coord.Parse("d3"), TrapKind.Poison, Coord.Parse("d4")));
+            s.Fighters[0].KnownTraps.Add(6);
+            Assert.AreEqual("Empujar a KEV hacia la derecha (2 PA · cae en d3 · TRAMPA CONOCIDA: veneno)", Long(s, ActionKind.Shove, Direction.East, 1, 2));
         }
 
         [Test]

@@ -40,12 +40,16 @@ namespace ArenaDecision.Live
         private ulong _seed;
         private string _db;
         private bool _starting;
+        private bool _savedPoints = true; // false for -arenaRoster automation: RulesConfig defaults, like the CLI (unless -arenaUseSavedPoints)
 
         private static readonly string[] SizeArgs = { "-screen-width", "-screen-height", "-screen-fullscreen", "-window-mode" };
 
         /// <summary>Plain double-click launch: ignore window prefs that automation runs may have saved (a tiny 1280x720 window on Retina).</summary>
         public static bool ShouldForceFullScreen(bool batchMode, string[] args) =>
             !batchMode && !args.Any(a => Array.IndexOf(SizeArgs, a) >= 0);
+
+        /// <summary>The menu path plays with the points saved in «Puntos…»; -arenaRoster automation with the defaults (like the CLI) unless -arenaUseSavedPoints.</summary>
+        public static bool UseSavedPoints(bool rosterGiven, string[] args) => !rosterGiven || Array.IndexOf(args, "-arenaUseSavedPoints") >= 0;
 
         private void Start()
         {
@@ -84,6 +88,7 @@ namespace ArenaDecision.Live
                 hud.canRematch = () => _seats != null;
                 if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; menu.dbPath = _db; }
 
+                _savedPoints = UseSavedPoints(rosterGiven, a);
                 if (rosterGiven || menu == null) Launch(LiveRoster.Parse(roster), seed);
                 else ToMenu();
             }
@@ -108,14 +113,14 @@ namespace ArenaDecision.Live
             player.humanId = brains.FindIndex(x => x is HumanBrain);
             _seats = seats; _seed = s;
             _matchCts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
-            var token = _matchCts.Token; string db = _db;
+            var token = _matchCts.Token; string db = _db; bool saved = _savedPoints;
             var limit = TimeSpan.FromSeconds(player.human != null ? 1800 : 300); // R15 turn limit; humans get 30 min
             Debug.Log("Arena: roster=" + string.Join(",", seats) + " seed=" + s + " db=" + db);
             var prev = _running;
             _running = Task.Run(async () =>
             {
                 try { await prev.ConfigureAwait(false); } catch (Exception) { } // Run never throws; just be safe
-                await Run(db, s, brains, limit, feed, token).ConfigureAwait(false);
+                await Run(db, s, brains, limit, feed, token, saved).ConfigureAwait(false);
             });
         }
 
@@ -187,6 +192,7 @@ namespace ArenaDecision.Live
                     }
                 }
                 if (_appCts.IsCancellationRequested) return;
+                _savedPoints = true; // the menu path plays with the points saved in «Puntos…»
                 Launch(seats, cfg.Seed);
             }
             catch (Exception e)
@@ -198,7 +204,7 @@ namespace ArenaDecision.Live
             finally { _starting = false; }
         }
 
-        private async Task Run(string db, ulong s, List<IBrain> brains, TimeSpan turnLimit, MatchFeed feed, CancellationToken ct)
+        private async Task Run(string db, ulong s, List<IBrain> brains, TimeSpan turnLimit, MatchFeed feed, CancellationToken ct, bool useSavedPoints)
         {
             try
             {
@@ -206,7 +212,8 @@ namespace ArenaDecision.Live
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 MatchResult result;
                 RulesConfig rules;
-                try { using (var settings = new SqliteSettings(db)) rules = PointsSettings.Load(settings); } // points set in «Puntos…», read per match
+                if (!useSavedPoints) rules = RulesConfig.Default; // -arenaRoster automation matches the CLI unless -arenaUseSavedPoints is given
+                else try { using (var settings = new SqliteSettings(db)) rules = PointsSettings.Load(settings); } // points set in «Puntos…», read per match
                 catch (Exception e) { Debug.LogWarning("Arena: no se pudieron leer los puntos guardados, se usan los de serie: " + e.Message); rules = RulesConfig.Default; }
                 using (var store = new SqliteMatchStore(db))
                 {

@@ -51,16 +51,21 @@ namespace ArenaDecision.Live
                 case ActionKind.Move:
                 {
                     string head = "Mover " + Dir(a.Dir.Value) + " (a " + actor.Pos.Step(a.Dir.Value).Name + ")";
+                    string warn = KnownTrap(s, actor, actor.Pos.Step(a.Dir.Value));
                     var h = MoveHint.For(s, a); // same core helper as the English text
-                    if (h == null) return head;
+                    if (h == null) return head + warn;
                     string to = h.Before + " → " + h.After + " pasos";
                     return head + (h.After < h.Before ? " · te acercas a " + N(h.Rival) + ": " + to
                         : h.After > h.Before ? " · te alejas de " + N(h.Rival) + ": " + to
-                        : " · misma distancia a " + N(h.Rival) + ": " + h.Before + " pasos");
+                        : " · misma distancia a " + N(h.Rival) + ": " + h.Before + " pasos") + warn;
                 }
                 case ActionKind.Strike: return "Golpe a " + N(t) + " (" + pa + (t.Defending ? " · se defiende: mitad de daño" : "") + ")";
                 case ActionKind.HeavyStrike: return "Golpe pesado a " + N(t) + " (" + pa + " · atraviesa la defensa)";
-                case ActionKind.Shove: return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + " · cae en " + Rules.ShoveLanding(s, t, a.Dir.Value, c).Name + ")";
+                case ActionKind.Shove:
+                {
+                    var land = Rules.ShoveLanding(s, t, a.Dir.Value, c);
+                    return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + " · cae en " + land.Name + (land != t.Pos ? KnownTrap(s, actor, land) : "") + ")";
+                }
                 case ActionKind.Arrow: return "Flecha a " + N(t) + " (" + pa + " · distancia " + actor.Pos.Manhattan(t.Pos) + ")";
                 case ActionKind.Fireball:
                 {
@@ -80,25 +85,43 @@ namespace ArenaDecision.Live
 
         public static string Hint(TrapKind k) => k == TrapKind.Spikes ? "suelo agrietado" : k == TrapKind.Poison ? "olor a azufre" : "aire pesado";
 
-        private static string TrapName(TrapKind k) => k == TrapKind.Spikes ? "pinchos" : k == TrapKind.Poison ? "veneno" : "agotamiento";
+        private static string TrapName(TrapKind k) => k == TrapKind.Spikes ? "pinchos" : k == TrapKind.Poison ? "veneno" : "una trampa de agotamiento";
+
+        /// <summary>« · TRAMPA CONOCIDA: pinchos» when the cell holds a trap the actor knows (hidden ones are never named), like the models' text.</summary>
+        private static string KnownTrap(MatchState s, Fighter actor, Coord cell)
+        {
+            var tr = s.Traps.FirstOrDefault(x => x.Pos == cell && actor.Knows(x));
+            return tr == null ? "" : " · TRAMPA CONOCIDA: " + (tr.Kind == TrapKind.Exhaustion ? "agotamiento" : TrapName(tr.Kind));
+        }
 
         /// <summary>HUD line for an event (display names), or null when the event has none. RoundAlive is one line per round: the caller shows it once (see RoundAliveNotice).</summary>
-        public static string Notice(GameEvent e, IReadOnlyList<string> names, RulesConfig c)
+        public static string Notice(GameEvent e, IReadOnlyList<string> names, RulesConfig c, int humanId = -1)
         {
+            bool me(int? id) => humanId >= 0 && id == humanId; // the seated human reads their own notices in second person
             string N(int? id) => id is int i && i >= 0 && i < names.Count ? names[i] : "?";
             switch (e.Kind)
             {
                 case GameEventKind.PrizeTaken:
-                    return N(e.ActorId) + (e.Detail == "Crystal" ? " recoge un cristal (+" + (e.Amount ?? 0) + ")"
-                        : e.Detail == "Potion" ? " recoge un frasco" : " recoge energía (+" + c.EnergyBonusAp + " PA)");
+                {
+                    string who = me(e.ActorId) ? "Recoges" : N(e.ActorId) + " recoge";
+                    return who + (e.Detail == "Crystal" ? " un cristal (+" + (e.Amount ?? 0) + ")"
+                        : e.Detail == "Potion" ? " un frasco" : " energía (+" + c.EnergyBonusAp + " PA)");
+                }
                 case GameEventKind.TrapTriggered:
                 {
                     bool shoved = e.TargetId.HasValue && e.TargetId != e.ActorId;
                     var k = Enum.TryParse(e.Detail, out TrapKind tk) ? tk : TrapKind.Spikes;
-                    return N(e.TargetId) + (shoved ? " cae en " : " pisa ") + TrapName(k) + (k == TrapKind.Spikes ? " (−" + (e.Amount ?? 0) + ")" : "");
+                    string verb = me(e.TargetId) ? (shoved ? "Caes en " : "Pisas ") : N(e.TargetId) + (shoved ? " cae en " : " pisa ");
+                    return verb + TrapName(k) + (k == TrapKind.Spikes ? " (−" + (e.Amount ?? 0) + ")" : "");
                 }
                 case GameEventKind.TrapsDetected:
-                    return N(e.ActorId) + ((e.Amount ?? 0) == 0 ? " no detecta trampas nuevas" : " detecta " + e.Amount + (e.Amount == 1 ? " trampa" : " trampas"));
+                {
+                    // With a human seated only their own detection shows the count: models never learn what a rival found.
+                    if (humanId >= 0 && !me(e.ActorId)) return N(e.ActorId) + " usa Detectar";
+                    string found = (e.Amount ?? 0) == 0 ? "trampas nuevas" : e.Amount + (e.Amount == 1 ? " trampa" : " trampas");
+                    string neg = (e.Amount ?? 0) == 0 ? "no " : "";
+                    return me(e.ActorId) ? (neg == "" ? "Detectas " : "No detectas ") + found : N(e.ActorId) + " " + neg + "detecta " + found;
+                }
                 default: return null;
             }
         }
