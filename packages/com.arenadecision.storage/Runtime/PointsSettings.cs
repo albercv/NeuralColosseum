@@ -23,6 +23,8 @@ namespace ArenaDecision.Storage
 
         public static void Save(SqliteSettings s, RulesConfig c)
         {
+            foreach (var v in new[] { c.RoundAlivePoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints })
+                if (v < 0 || v > 1000) throw new System.ArgumentOutOfRangeException(nameof(c), v, "points must be 0-1000");
             s.Set("points.roundAlive", c.RoundAlivePoints.ToString(CultureInfo.InvariantCulture));
             s.Set("points.crystal", c.CrystalPoints.ToString(CultureInfo.InvariantCulture));
             s.Set("points.damage", c.PointsPerDamage.ToString(CultureInfo.InvariantCulture));

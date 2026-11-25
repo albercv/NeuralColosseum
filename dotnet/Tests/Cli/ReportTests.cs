@@ -83,6 +83,13 @@ namespace ArenaDecision.Tests.Cli
         }
 
         [Fact]
+        public void Render_NullPointsNextToText_Warns()
+        {
+            var rows = Sums("M", 2, 2, 100, 0, 100);
+            Assert.Contains("aviso: el lote mezcla puntos distintos", Report.Render(rows, Ms("m1-x", null!, "a")));
+        }
+
+        [Fact]
         public void Render_Verdict_OnlyForM1()
         {
             var rows = Sums("M", 2, 2, 100, 0, 100);
@@ -90,7 +97,9 @@ namespace ArenaDecision.Tests.Cli
             var text = Report.Render(rows, Ms("m2-2026-11-25", "a", "a"));
             Assert.Contains("M: sin veredicto: el umbral es del hito 1", text);
             Assert.DoesNotContain("PASA", text);
-            Assert.Contains("sin veredicto", Report.Render(rows, Ms("m1-x", "a", "a").Concat(Ms("m2", "a")).ToList()));
+            var mixed = Report.Render(rows, Ms("m1-x", "a", "a").Concat(Ms("m2", "a")).ToList());
+            Assert.Contains("M: sin veredicto: el umbral es del hito 1", mixed);
+            Assert.DoesNotContain("PASA", mixed);
         }
 
         [Fact]

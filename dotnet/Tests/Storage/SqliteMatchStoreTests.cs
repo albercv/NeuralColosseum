@@ -108,6 +108,53 @@ namespace ArenaDecision.Tests.Storage
             finally { Cleanup(path); }
         }
 
+        [Fact]
+        public void Settings_CreatesMissingDirectory()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "sub");
+            var path = Path.Combine(dir, "a.db");
+            try { using var s = new SqliteSettings(path); s.Set("k", "v"); Assert.Equal("v", s.Get("k")); }
+            finally { Directory.Delete(Path.GetDirectoryName(dir)!, true); }
+        }
+
+        [Fact]
+        public void Settings_Save_RejectsOutOfRange()
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                using var s = new SqliteSettings(path);
+                foreach (var bad in new[] { -1, 1001 })
+                {
+                    var c = RulesConfig.Default; c.KillPoints = bad;
+                    Assert.Throws<ArgumentOutOfRangeException>(() => PointsSettings.Save(s, c));
+                }
+            }
+            finally { Cleanup(path); }
+        }
+
+        [Fact]
+        public void OldDb_WithoutPointsConfig_IsMigrated()
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                using (var raw = new SQLiteConnection(path))
+                {
+                    raw.Execute("create table batches (id integer primary key autoincrement, label text, created_at text)");
+                    raw.Execute("create table matches (id integer primary key autoincrement, batch_id integer, seed text, rules_version text, started_at text, ended_at text, event_hash text)");
+                    raw.Execute("insert into matches (batch_id, seed, rules_version, started_at) values (1, '1', 'm1-old', 'x')");
+                }
+                using var store = new SqliteMatchStore(path);
+                long b = store.BeginBatch("n");
+                store.BeginMatch(b, 2UL, "m2", new[] { "A" }, "roundAlive=1");
+                var ms = store.Matches(b);
+                Assert.Equal("roundAlive=1", ms.Single(m => m.RulesVersion == "m2").PointsConfig);
+                Assert.Null(ms.Single(m => m.RulesVersion == "m1-old").PointsConfig);
+            }
+            finally { Cleanup(path); }
+        }
+
         private static void Cleanup(string path)
         {
             foreach (var f in new[] { path, path + "-wal", path + "-shm" }) if (File.Exists(f)) File.Delete(f);

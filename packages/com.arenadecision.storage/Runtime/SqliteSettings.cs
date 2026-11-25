@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.IO;
 using SQLite;
 
 namespace ArenaDecision.Storage
@@ -10,8 +11,10 @@ namespace ArenaDecision.Storage
 
         public SqliteSettings(string dbPath)
         {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(dbPath));
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             _db = new SQLiteConnection(dbPath, SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.FullMutex);
-            _db.CreateTable<SettingRow>();
+            try { _db.CreateTable<SettingRow>(); } catch { _db.Dispose(); throw; }
         }
 
         public string? Get(string key) => _db.Find<SettingRow>(key)?.Value;
