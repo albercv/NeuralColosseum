@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using ArenaDecision.Core.Game;
+using ArenaDecision.Core.Grid;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -23,7 +24,7 @@ namespace ArenaDecision.Live
         public Action<float, float, float> onLayout; // (scoreboard, card, choice panel) as fractions of the screen; for the camera fit
         public Func<bool> canRematch; // false when there is nothing to replay (the match never started)
 
-        private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _abandon, _endButtons, _rematch;
+        private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _padTargets, _abandon, _endButtons, _rematch;
         private Label _cardDot, _round, _overlay, _end, _error, _cardName, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
@@ -171,25 +172,53 @@ namespace ArenaDecision.Live
             _overlayHideAt = Time.time + 3f;
         }
 
-        /// <summary>Human turn: title plus one button per option ("A · texto"); onPick(letter) from a click.</summary>
-        public void ShowChoice(List<KeyValuePair<char, string>> options, Action<char> onPick)
+        private static readonly string[] SlotName = { "↑", "↓", "←", "→", "Golpe", "Golpe pesado", "Empujón", "Flecha", "Bola de fuego", "Defenderse", "Curarse", "Terminar turno" };
+        private const string SlotKey = "    GPEFBDCT"; // key letter of each action slot (the cross uses the arrow keys)
+        public static string Arrow(Direction d) => d == Direction.North ? "↑" : d == Direction.South ? "↓" : d == Direction.West ? "←" : "→";
+
+        /// <summary>Human turn: «Tu turno», a cross for the moves (`detail(slot)`: destination cell + hint) and a fixed row of actions with their keys; disabled when the question has no such option.</summary>
+        public void ShowPad(ActionPad pad, Func<PadSlot, string> detail, Action<PadSlot> onSlot)
         {
             _choice.Clear();
-            AddLabel(_choice, "choice-title", "Tu turno — elige una acción");
-            var list = new ScrollView(ScrollViewMode.Vertical); // up to 26 options in one column: scrolls inside the side panel
-            list.AddToClassList("choice-list");
-            _choice.Add(list);
-            foreach (var o in options)
-            {
-                char letter = o.Key;
-                var b = new Button(() => onPick(letter)) { text = letter + " · " + o.Value };
-                b.AddToClassList("choice-btn");
-                list.Add(b);
-            }
+            AddLabel(_choice, "choice-title", "Tu turno");
+            var cross = Add(_choice, "pad-cross");
+            var top = Add(cross, "pad-row"); var mid = Add(cross, "pad-row");
+            PadButton(top, pad, PadSlot.Up, detail, onSlot);
+            foreach (var s in new[] { PadSlot.Left, PadSlot.Down, PadSlot.Right }) PadButton(mid, pad, s, detail, onSlot);
+            var actions = Add(_choice, "pad-actions");
+            for (var s = PadSlot.Strike; s <= PadSlot.EndTurn; s++) PadButton(actions, pad, s, detail, onSlot);
+            _padTargets = Add(_choice, "pad-targets");
             Show(_choice, true);
         }
 
-        public void HideChoice() { Show(_choice, false); _choice.Clear(); }
+        private static void PadButton(VisualElement parent, ActionPad pad, PadSlot s, Func<PadSlot, string> detail, Action<PadSlot> onSlot)
+        {
+            bool move = ActionPad.IsMove(s);
+            string extra = move ? detail(s) : null;
+            var b = new Button(() => onSlot(s)) { text = move ? SlotName[(int)s] + (extra != null ? " " + extra : "") : SlotKey[(int)s] + " · " + SlotName[(int)s] };
+            b.AddToClassList(move ? "pad-move" : "pad-act");
+            b.SetEnabled(pad.IsEnabled(s));
+            parent.Add(b);
+        }
+
+        /// <summary>Under the pad: one button per target (key 1–7 for the first seven) of the slot just pressed.</summary>
+        public void ShowTargets(IReadOnlyList<PadTarget> targets, Action<char> onPick)
+        {
+            if (_padTargets == null) return;
+            _padTargets.Clear();
+            AddLabel(_padTargets, "pad-hint", "Elige objetivo");
+            var row = Add(_padTargets, "pad-actions");
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var t = targets[i]; char letter = t.Letter;
+                string name = t.TargetId >= 0 && t.TargetId < _names.Length ? _names[t.TargetId] : "?";
+                var b = new Button(() => onPick(letter)) { text = (i < 7 ? (i + 1) + " · " : "") + name + (t.Dir is Direction d ? " " + Arrow(d) : "") };
+                b.AddToClassList("pad-act");
+                row.Add(b);
+            }
+        }
+
+        public void HideChoice() { Show(_choice, false); _choice.Clear(); _padTargets = null; }
 
         public void ShowEnd(string text) { _end.text = text; Show(_end, true); Show(_overlay, false); ShowEndButtons(); }
 

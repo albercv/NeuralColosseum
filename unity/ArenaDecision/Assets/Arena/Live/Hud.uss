@@ -45,9 +45,14 @@
 
 .choice { position: absolute; right: 8px; top: 8px; bottom: 8px; width: 600px; background-color: rgba(12, 14, 18, 0.85); padding: 12px 14px; border-radius: 10px; }
 .choice-title { color: rgb(255, 255, 255); font-size: 34px; -unity-font-style: bold; margin-bottom: 8px; }
-.choice-btn { font-size: 26px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); -unity-text-align: middle-left; white-space: normal; padding: 6px 14px; margin: 3px 0; border-width: 0; border-radius: 6px; }
-.choice-btn:hover { background-color: rgb(70, 78, 92); }
-.choice-list { flex-grow: 1; flex-shrink: 1; }
+.pad-cross { align-items: center; margin-bottom: 8px; }
+.pad-row { flex-direction: row; justify-content: center; }
+.pad-move { width: 190px; min-height: 86px; font-size: 24px; color: rgb(255, 255, 255); background-color: rgb(52, 70, 100); white-space: normal; border-width: 0; border-radius: 6px; margin: 2px; padding: 4px 6px; }
+.pad-actions { flex-direction: row; flex-wrap: wrap; }
+.pad-act { width: 23%; min-height: 56px; font-size: 22px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); white-space: normal; border-width: 0; border-radius: 6px; margin: 2px 1%; padding: 4px 6px; }
+.pad-move:hover, .pad-act:hover { background-color: rgb(70, 78, 92); }
+.pad-move:disabled, .pad-act:disabled { opacity: 0.3; }
+.pad-hint { color: rgb(160, 168, 180); font-size: 22px; margin-top: 10px; }
 .menu-hint { color: rgb(140, 148, 160); font-size: 17px; margin: 2px 0 0 36px; min-height: 22px; white-space: normal; }
 
 .end-buttons { flex-direction: row; margin-top: 14px; }
