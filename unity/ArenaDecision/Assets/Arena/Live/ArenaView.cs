@@ -52,6 +52,8 @@ namespace ArenaDecision.Live
         public void Build(ArenaMap map, string[] names, Coord[] positions, bool dockRight = false)
         {
             Clear();
+            if (!_rotKnown) { _overviewRot = cam.transform.rotation; _rotKnown = true; } // the scene's isometric rotation, before any player view
+            cam.transform.rotation = _overviewRot; // labels below are created facing it
             if (_white == null) _white = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4);
             for (int x = 0; x < map.Size; x++)
             for (int y = 0; y < map.Height; y++)
@@ -67,6 +69,7 @@ namespace ArenaDecision.Live
             for (int i = 0; i < names.Length; i++) _bodies.Add(NewBody(i, names[i], positions[i]));
             AddBoardLabels(map);
 
+            _t0 = -99;
             _map = map; _twoRows = names.Length > 4; _dock = dockRight;
             _maxName = 0;
             foreach (var n in names) _maxName = Mathf.Max(_maxName, n.Length + 4); // "[P] " prefix
@@ -89,27 +92,86 @@ namespace ArenaDecision.Live
             if (_map != null) FitCamera();
         }
 
-        /// <summary>Orthographic camera (rotation set by the scene, 30°/45°) framing the board in the screen area the HUD leaves free: below the scoreboard, above the card and left of the choice panel.</summary>
+        private struct Pose { public Vector3 Pos; public Quaternion Rot; public float Size; }
+
+        private const float CamTime = 0.6f, PlayerPitch = 50f, PlayerCells = 7.5f; // 7 cells around the fighter + half of its own
+        private Quaternion _overviewRot = Quaternion.identity;
+        private bool _rotKnown;
+        private Pose _over, _from;
+        private int _follow = -1; // fighter the camera follows (player view), -1 = overview
+        private float _t0 = -99;
+        private readonly List<Transform> _faces = new List<Transform>(); // texts and bars that always face the camera, whatever its yaw
+
+        /// <summary>Player view: north up, steeper pitch, centred on the fighter and following its moves, kept left of the choice panel. Animated.</summary>
+        public void SetPlayerView(int fighterId) => MoveCamera(fighterId);
+
+        /// <summary>The whole board in the isometric view. Animated.</summary>
+        public void SetOverview() => MoveCamera(-1);
+
+        private void MoveCamera(int follow)
+        {
+            if (_map == null || _follow == follow) return;
+            _from = new Pose { Pos = cam.transform.position, Rot = cam.transform.rotation, Size = cam.orthographicSize };
+            _follow = follow; _t0 = Time.time;
+        }
+
+        /// <summary>Camera for a point of the ground: the screen area the HUD leaves free is centred on it (plus `above` for what stands over the ground).</summary>
+        private Pose Frame(Vector3 centre, Quaternion rot, float size, float above, float top, float bottom, float panel)
+        {
+            float lift = 0.5f - (top + 1f - bottom) / 2f; // the free band's centre is above (+) or below the screen centre
+            var fwd = rot * Vector3.forward;
+            return new Pose
+            {
+                Rot = rot, Size = size,
+                Pos = centre - fwd * 40f + rot * Vector3.up * (above / 2f - lift * 2f * size) + rot * Vector3.right * (panel * size * cam.aspect),
+            };
+        }
+
+        private void HudFractions(out float top, out float bottom, out float panel)
+        {
+            float w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
+            float scale = Mathf.Sqrt(w * h / (1920f * 1080f)); // UI scale of PanelSettings: reference 1920x1080, match 0.5
+            top = _topF >= 0 ? _topF : (_twoRows ? TopRef2Rows : TopRef) * scale / h;
+            bottom = _bottomF >= 0 ? _bottomF : CardRef * scale / h;
+            panel = !_dock ? 0f : _panelF >= 0 ? _panelF : PanelRef * scale / w; // fraction of the screen width under the choice panel
+        }
+
+        /// <summary>Overview: orthographic camera (rotation set by the scene, 30°/45°) framing the board in the screen area the HUD leaves free: below the scoreboard, above the card and left of the choice panel.</summary>
         private void FitCamera()
         {
             var map = _map;
-            float w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
-            float scale = Mathf.Sqrt(w * h / (1920f * 1080f)); // UI scale of PanelSettings: reference 1920x1080, match 0.5
-            float top = _topF >= 0 ? _topF : (_twoRows ? TopRef2Rows : TopRef) * scale / h;
-            float bottom = _bottomF >= 0 ? _bottomF : CardRef * scale / h;
-            float panel = !_dock ? 0f : _panelF >= 0 ? _panelF : PanelRef * scale / w; // fraction of the screen width under the choice panel
+            HudFractions(out float top, out float bottom, out float panel);
             float side = Mathf.Max(map.Size, map.Height) + 2f;    // + coordinate labels and the north marker
             const float above = 2.2f;                              // nameplates stand above the ground: extra height on top only
             float needV = 0.7071f * side + above;
             float orthoV = needV / (2f * (1f - top - bottom));
             float halfPlate = 0.135f * _maxName;                   // half the widest nameplate: ~0.27 world units per character
             float orthoH = (0.7071f * side + halfPlate) / (cam.aspect * (1f - panel));
-            cam.orthographicSize = Mathf.Max(orthoV, orthoH) * 1.03f;
-            var centre = new Vector3((map.Size - 1) / 2f, 0.5f, (map.Height - 1) / 2f);
-            float lift = 0.5f - (top + 1f - bottom) / 2f; // the free band's centre is above (+) or below the screen centre
-            // The ground sits `above / 2` lower than the centre of (ground + nameplates), so the camera goes up by that much.
-            cam.transform.position = centre - cam.transform.forward * 40f + cam.transform.up * (above / 2f - lift * 2f * cam.orthographicSize)
-                + cam.transform.right * (panel * cam.orthographicSize * cam.aspect);
+            float size = Mathf.Max(orthoV, orthoH) * 1.03f;
+            _over = Frame(new Vector3((map.Size - 1) / 2f, 0.5f, (map.Height - 1) / 2f), _overviewRot, size, above, top, bottom, panel);
+            ApplyCamera();
+        }
+
+        private Pose PlayerPose()
+        {
+            HudFractions(out float top, out float bottom, out float panel);
+            float sin = Mathf.Sin(PlayerPitch * Mathf.Deg2Rad);
+            const float plate = 2.05f; // the northern row's nameplates stand this high: room in the size, the ground stays centred
+            float size = Mathf.Max((PlayerCells * sin * 1.03f + plate * Mathf.Cos(PlayerPitch * Mathf.Deg2Rad)) / (1f - top - bottom), PlayerCells / (cam.aspect * (1f - panel)) * 1.03f); // ≥ 7 cells each way in the free area
+            var at = _bodies[_follow].Root.position;
+            return Frame(new Vector3(at.x, 0f, at.z), Quaternion.Euler(PlayerPitch, 0f, 0f), size, 0f, top, bottom, panel);
+        }
+
+        /// <summary>Eases the camera towards its goal (overview, or the followed fighter, which keeps moving).</summary>
+        private void ApplyCamera()
+        {
+            if (_map == null) return;
+            var goal = _follow >= 0 && _follow < _bodies.Count ? PlayerPose() : _over;
+            float m = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.time - _t0) / CamTime));
+            var t = cam.transform;
+            if (m >= 1f) { t.SetPositionAndRotation(goal.Pos, goal.Rot); cam.orthographicSize = goal.Size; return; }
+            t.SetPositionAndRotation(Vector3.Lerp(_from.Pos, goal.Pos, m), Quaternion.Slerp(_from.Rot, goal.Rot, m));
+            cam.orthographicSize = Mathf.Lerp(_from.Size, goal.Size, m);
         }
 
         // Column letters on the south edge, row numbers on the west edge (both face the camera), and an «N» with an arrow on the north edge.
@@ -140,7 +202,7 @@ namespace ArenaDecision.Live
         public void Clear()
         {
             foreach (Transform t in transform) Object.Destroy(t.gameObject);
-            _bodies.Clear(); _numbers.Clear();
+            _bodies.Clear(); _numbers.Clear(); _faces.Clear(); _follow = -1; _map = null;
         }
 
         private Body NewBody(int id, string name, Coord at)
@@ -166,7 +228,7 @@ namespace ArenaDecision.Live
             var bar = new GameObject("hp").transform;
             bar.SetParent(b.Root, false);
             bar.localPosition = new Vector3(0, 1.7f, 0);
-            bar.rotation = cam.transform.rotation;
+            bar.rotation = cam.transform.rotation; _faces.Add(bar);
             AddBar(bar, new Vector3(0, 0, 0.01f), new Vector3(1f, 0.14f, 1f), new Color(0.1f, 0.1f, 0.12f), 0);
             b.HpFillSprite = AddBar(bar, Vector3.zero, new Vector3(1f, 0.14f, 1f), Color.white, 1);
             b.HpFill = b.HpFillSprite.transform;
@@ -192,7 +254,7 @@ namespace ArenaDecision.Live
             var go = new GameObject("text");
             go.transform.SetParent(parent, false);
             go.transform.localPosition = local;
-            go.transform.rotation = cam.transform.rotation;
+            go.transform.rotation = cam.transform.rotation; _faces.Add(go.transform);
             var t = go.AddComponent<TextMesh>();
             t.font = font; t.fontSize = 64; t.characterSize = size; t.anchor = TextAnchor.MiddleCenter;
             t.text = s; t.color = c;
@@ -231,6 +293,17 @@ namespace ArenaDecision.Live
         }
 
         public void Eliminate(int id) => _bodies[id].DieT0 = Time.time;
+
+        // After the bodies' slide: the camera follows the fighter's position of this very frame.
+        private void LateUpdate()
+        {
+            ApplyCamera();
+            for (int i = _faces.Count - 1; i >= 0; i--)
+            {
+                if (_faces[i] == null) _faces.RemoveAt(i); // a floating damage number that expired
+                else _faces[i].rotation = cam.transform.rotation;
+            }
+        }
 
         private void Update()
         {

@@ -132,6 +132,47 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
+        public void TwoStepMove_AnsweredThroughThePad_SubmitsTheKindThenTheDirection()
+        {
+            Func<MatchState> crowded = () => MatchState.ForTest(Open(9), ActionPadTests.FreeNorthSouth.Select((c, i) => ("P" + i, c)).ToArray());
+            ulong seed = 1; int first = -1;
+            for (; first != 0; seed++) // a seed where fighter 0 (the human, at e5) goes first
+            {
+                var r = new SeededRng(seed); r.Fork(1);
+                first = new MatchEngine(crowded(), RulesConfig.Default, r).BeginNextTurn().Value;
+            }
+            seed--;
+
+            var store = new MemStore();
+            var reqs = new List<HumanRequest>();
+            var letters = new List<char>();
+            var accepted = new List<Task<bool>>();
+            using (var cts = new CancellationTokenSource())
+            {
+                HumanBrain human = null;
+                human = new HumanBrain(r =>
+                {
+                    reqs.Add(r);
+                    var pad = ActionPad.From(r.Question);
+                    if (reqs.Count <= 2) // «arriba» pressed twice: the first answers the kind-level «Moverse…», the second the real move
+                    {
+                        char l = pad.Direct(PadSlot.Up).Value;
+                        letters.Add(l);
+                        AnswerLater(human, r, l, accepted);
+                    }
+                    else cts.Cancel();
+                });
+                var brains = new List<IBrain> { human };
+                for (int i = 1; i < ActionPadTests.FreeNorthSouth.Length; i++) brains.Add(new SimpleBot());
+                var runner = new MatchRunner(RulesConfig.Default, store, null, TimeSpan.FromMinutes(1)) { StateFactory = (names, rng) => crowded() };
+                Assert.Catch<OperationCanceledException>(() => runner.RunAsync(1, seed, brains, cts.Token).GetAwaiter().GetResult());
+            }
+            Assert.IsTrue(AllAccepted(accepted, 2));
+            Assert.IsNull(reqs[0].Question.Options.First(o => o.Letter == letters[0]).Action, "first answer is the kind-level option");
+            Assert.AreEqual(Direction.North, reqs[1].Question.Options.First(o => o.Letter == letters[1]).Action.Dir);
+        }
+
+        [Test]
         public void CancellingWhileARequestIsPending_ThrowsAndNoFurtherRequestArrives()
         {
             var store = new MemStore();

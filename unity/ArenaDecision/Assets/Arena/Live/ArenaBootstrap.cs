@@ -97,6 +97,7 @@ namespace ArenaDecision.Live
             if (menu != null) menu.Hide();
             player.hud.SetVisible(true);
             player.human = brains.OfType<HumanBrain>().FirstOrDefault();
+            player.humanId = brains.FindIndex(x => x is HumanBrain);
             _seats = seats; _seed = s;
             _matchCts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
             var token = _matchCts.Token; string db = _db;
