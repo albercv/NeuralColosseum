@@ -29,6 +29,7 @@ namespace ArenaDecision.Live
         public string[] Names, Labels; // Names: display names (nicknames) when the match has them
         public Coord[] Positions;
         public string Text;
+        public bool KeepWhy; // Decision: a kind-level step, the card keeps the previous sentence and tally
         public string Why, Strategy; // Decision: sentence for the chosen option and the fighter's intent split so far (built on the runner thread; null when unknown)
         public HumanRequest Request;
         public List<KeyValuePair<char, string>> Choices;
@@ -49,7 +50,10 @@ namespace ArenaDecision.Live
         /// <summary>Set by ArenaBootstrap before the runner starts (the match's rules).</summary>
         public RulesConfig MatchRules = RulesConfig.Default;
         private bool[] _exhaustedNow; // runner thread: the fighter's current turn started exhausted
-        private int[][] _intents;    // runner thread: per fighter, how many chosen actions of each Intent so far
+        /// <summary>Set by ArenaBootstrap before the runner starts: which seats are Ollama models (only they show «seguridad») and which one is the human (second person).</summary>
+        public bool[] IsModel; public int HumanId = -1;
+        private double[] _stepProb;   // runner thread: chosen probability of a pending kind-level step (1 when none)
+        private int[][] _intents;   // runner thread: per fighter, how many chosen actions of each Intent so far
         private int[] _exhLeft;      // runner thread: ExhaustedTurnsLeft as of the last snapshot (before the turn-start decrement)
         private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
         private readonly string[] _display, _labels;
@@ -62,6 +66,7 @@ namespace ArenaDecision.Live
         {
             _state = s;
             _exhaustedNow = new bool[s.Fighters.Count]; _exhLeft = new int[s.Fighters.Count];
+            _stepProb = s.Fighters.Select(_ => 1.0).ToArray();
             _intents = s.Fighters.Select(_ => new int[Enum.GetValues(typeof(Intent)).Length]).ToArray();
             _names = _display != null && _display.Length == s.Fighters.Count ? _display : s.Fighters.Select(f => f.Name).ToArray();
             Q(new LiveItem
@@ -128,19 +133,30 @@ namespace ArenaDecision.Live
                 .Where(x => x.Opt != null).Take(3)
                 .Select(x => new KeyValuePair<string, double>(SpanishText.Short(x.Opt, _names), x.P))
                 .ToList();
-            string why = null, strategy = null;
+            string why = null, strategy = null; bool keep = false;
             try // the chosen option explained from the state as it is now (runner paused here); any oddity just drops the sentence
             {
-                var f = IntentMap.Analyze(_state, q.Options.FirstOrDefault(o => o.Letter == c.Letter)?.Action, MatchRules);
-                if (f != null)
+                bool model = IsModel != null && fighterId < IsModel.Length && IsModel[fighterId];
+                var action = q.Options.FirstOrDefault(o => o.Letter == c.Letter)?.Action;
+                if (action == null) // kind-level step of a two-step question: keep the previous sentence, remember its probability for the concrete step
                 {
-                    _intents[fighterId][(int)f.Intent]++;
-                    why = SpanishText.Why(f, _names, c.ChosenProbability);
+                    _stepProb[fighterId] = c.ChosenProbability; keep = true;
                 }
-                strategy = SpanishText.Strategy(_intents[fighterId]);
+                else
+                {
+                    double? safety = model ? c.ChosenProbability * _stepProb[fighterId] : (double?)null; // _stepProb is 1 unless a kind-level step came first
+                    _stepProb[fighterId] = 1;
+                    var f = IntentMap.Analyze(_state, action, MatchRules);
+                    if (f != null)
+                    {
+                        _intents[fighterId][(int)f.Intent]++;
+                        why = SpanishText.Why(f, _names, safety, fighterId == HumanId);
+                    }
+                    strategy = SpanishText.Strategy(_intents[fighterId]);
+                }
             }
-            catch (Exception) { why = null; }
-            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap(), Why = why, Strategy = strategy });
+            catch (Exception) { why = null; keep = false; }
+            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap(), Why = why, Strategy = strategy, KeepWhy = keep });
         }
 
         public void OnEvents(IReadOnlyList<GameEvent> events)
@@ -360,7 +376,7 @@ namespace ArenaDecision.Live
                 case ItemKind.Decision:
                     _think += it.Seconds;
                     hud.SetThink(_think);
-                    hud.ShowDecision(it.FighterId, it.Top, it.Why, it.Strategy);
+                    hud.ShowDecision(it.FighterId, it.Top, it.Why, it.Strategy, it.KeepWhy);
                     if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return 0.3f;
                 case ItemKind.Event:

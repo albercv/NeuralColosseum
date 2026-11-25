@@ -18,8 +18,8 @@ namespace ArenaDecision.Live
         public PrizeKind? Prize; public int PrizeBefore, PrizeAfter;
         public int RivalId = -1; public int RivalBefore, RivalAfter;
         public int DangerBefore, DangerAfter;
-        public int TargetId = -1, Dmg, HpBefore, HpAfter, Points, Extra; // attack: first target; Extra = other fighters the fireball hits
-        public bool Kills;
+        public int TargetId = -1, Dmg, HpBefore, HpAfter, Points, Others, SelfDmg; // attack: first target; Others = rivals besides it a fireball hits; SelfDmg = what the caster takes from its own fireball
+        public bool Kills, SelfKills, CuresPoison;
         public int Heal, Hp, Ap;
     }
 
@@ -49,10 +49,13 @@ namespace ArenaDecision.Live
                     var hits = Outcome.Fireball(a, s, c);
                     var h = hits[0];
                     f.Intent = Intent.Atacar; f.TargetId = h.Target.Id; f.Dmg = h.Dmg; f.HpBefore = h.Before; f.HpAfter = h.After; f.Kills = h.Kills;
-                    f.Points = hits.Sum(x => x.Points(a.ActorId, c)); f.Extra = hits.Count - 1;
+                    f.Points = hits.Sum(x => x.Points(a.ActorId, c));
+                    f.Others = hits.Count(x => x.Target.Id != h.Target.Id && x.Target.Id != a.ActorId);
+                    var self = hits.FirstOrDefault(x => x.Target.Id == a.ActorId && x.Target.Id != h.Target.Id);
+                    if (self != null) { f.SelfDmg = self.Dmg; f.SelfKills = self.Kills; }
                     return f;
                 }
-                case ActionKind.Heal: f.Intent = Intent.Curarse; f.Heal = Math.Min(c.HealAmount, c.MaxHp - me.Hp); return f;
+                case ActionKind.Heal: f.Intent = Intent.Curarse; f.Heal = Math.Min(c.HealAmount, c.MaxHp - me.Hp); f.CuresPoison = me.PoisonRoundsLeft > 0; return f;
                 case ActionKind.Detect: f.Intent = Intent.Detectar; return f;
                 case ActionKind.Defend: f.Intent = Intent.Defenderse; return f;
                 case ActionKind.Move: return Move(s, a, me, c, f);
@@ -66,7 +69,8 @@ namespace ArenaDecision.Live
             f.Dest = dest.Name;
             f.DangerBefore = Outcome.Danger(s, me, me.Pos, c);
             f.DangerAfter = Outcome.Danger(s, me, dest, c);
-            if (s.Map.InBounds(dest) && s.Prizes.Count > 0) // same nearest-prize rule as GameAction.Describe
+            // shortcut: copy of the nearest-prize rule in GameAction.MoveHints (core is another task's file); move into a core PrizeHint when the chest task has merged.
+            if (s.Map.InBounds(dest) && s.Prizes.Count > 0)
             {
                 var from = MapGenerator.Distances(s.Map, me.Pos);
                 var p = s.Prizes.Where(x => from[x.Pos.X, x.Pos.Y] >= 0)
@@ -79,9 +83,10 @@ namespace ArenaDecision.Live
             }
             var h = MoveHint.For(s, a);
             if (h != null) { f.RivalId = h.Rival.Id; f.RivalBefore = h.Before; f.RivalAfter = h.After; }
-            bool prizeCloser = f.Prize.HasValue && f.PrizeAfter < f.PrizeBefore;
-            f.Intent = prizeCloser ? Intent.Premio
-                : h != null && h.After < h.Before ? Intent.Acercarse
+            bool prizeCloser = f.Prize.HasValue && f.PrizeAfter < f.PrizeBefore, rivalCloser = h != null && h.After < h.Before;
+            // Closer to both: whichever target is nearer after the move wins, ties to Premio.
+            f.Intent = prizeCloser && (!rivalCloser || f.PrizeAfter <= h.After) ? Intent.Premio
+                : rivalCloser ? Intent.Acercarse
                 : (h != null && h.After > h.Before) || f.DangerAfter < f.DangerBefore ? Intent.Huir
                 : Intent.Esperar;
             return f;

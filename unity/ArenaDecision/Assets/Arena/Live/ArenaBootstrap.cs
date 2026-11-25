@@ -102,6 +102,8 @@ namespace ArenaDecision.Live
             var brains = LiveRoster.Build(seats, s, client, r => feed.OnHumanRequest(r)); // may throw: nothing has been touched yet
             EndMatchToken();
             feed = player.NewMatch(Nicknames.For(seats), seats.Select(Nicknames.ModelLabel).ToArray());
+            feed.IsModel = seats.Select(e => e.StartsWith("ollama:")).ToArray();
+            feed.HumanId = brains.FindIndex(x => x is HumanBrain);
             if (menu != null) menu.Hide();
             player.hud.SetVisible(true);
             player.human = brains.OfType<HumanBrain>().FirstOrDefault();

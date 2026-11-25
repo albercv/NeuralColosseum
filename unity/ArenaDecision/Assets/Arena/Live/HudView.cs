@@ -154,19 +154,22 @@ namespace ArenaDecision.Live
 
         public void SetThink(float seconds) => _think.text = "Pensando " + seconds.ToString("F1", Es) + " s";
 
-        public void ShowDecision(int id, List<KeyValuePair<string, double>> top, string why = null, string strategy = null)
+        public void ShowDecision(int id, List<KeyValuePair<string, double>> top, string why = null, string strategy = null, bool keepWhy = false)
         {
-            _lastTop[id] = top; _lastWhy[id] = why; _lastStrategy[id] = strategy;
+            _lastTop[id] = top;
+            if (!keepWhy) { _lastWhy[id] = why; _lastStrategy[id] = strategy; }
             if (id != _active) return;
             ShowOptions(top);
-            ShowWhy(why, strategy);
+            if (!keepWhy) ShowWhy(why, strategy);
         }
 
         private void ShowWhy(string why, string strategy)
         {
             _why.text = string.IsNullOrEmpty(why) ? "" : "Por qué: " + why;
-            _strategy.text = string.IsNullOrEmpty(strategy) ? "" : "Estrategia: " + strategy;
-            Show(_why, _why.text.Length > 0); Show(_strategy, _strategy.text.Length > 0);
+            _strategy.text = string.IsNullOrEmpty(strategy) ? "" : "Juego: " + strategy; // «Estrategia» is reserved for the plan the model declares
+            // Fixed-height lines (Hud.uss): hiding must not change the card height, or the camera refits and the board jumps.
+            _why.style.visibility = _why.text.Length > 0 ? Visibility.Visible : Visibility.Hidden;
+            _strategy.style.visibility = _strategy.text.Length > 0 ? Visibility.Visible : Visibility.Hidden;
         }
 
         public void ShowLoading(int id)
