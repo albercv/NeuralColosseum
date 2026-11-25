@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 using ArenaDecision.Core.Game;
 using ArenaDecision.Core.Grid;
 using ArenaDecision.Core.Prompt;
@@ -35,7 +36,37 @@ namespace ArenaDecision.Live
             }
         }
 
-        public static ActionPad From(DecisionQuestion q)
+        /// <summary>One table for the buttons' key labels and the input: arrows = move; G golpe, P golpe pesado, E empujón, F flecha, B bola de fuego, D defenderse, C curarse, T terminar turno.</summary>
+        public static readonly KeyValuePair<KeyCode, PadSlot>[] Keys =
+        {
+            new KeyValuePair<KeyCode, PadSlot>(KeyCode.UpArrow, PadSlot.Up), new KeyValuePair<KeyCode, PadSlot>(KeyCode.DownArrow, PadSlot.Down),
+            new KeyValuePair<KeyCode, PadSlot>(KeyCode.LeftArrow, PadSlot.Left), new KeyValuePair<KeyCode, PadSlot>(KeyCode.RightArrow, PadSlot.Right),
+            new KeyValuePair<KeyCode, PadSlot>(KeyCode.G, PadSlot.Strike), new KeyValuePair<KeyCode, PadSlot>(KeyCode.P, PadSlot.HeavyStrike),
+            new KeyValuePair<KeyCode, PadSlot>(KeyCode.E, PadSlot.Shove), new KeyValuePair<KeyCode, PadSlot>(KeyCode.F, PadSlot.Arrow),
+            new KeyValuePair<KeyCode, PadSlot>(KeyCode.B, PadSlot.Fireball), new KeyValuePair<KeyCode, PadSlot>(KeyCode.D, PadSlot.Defend),
+            new KeyValuePair<KeyCode, PadSlot>(KeyCode.C, PadSlot.Heal), new KeyValuePair<KeyCode, PadSlot>(KeyCode.T, PadSlot.EndTurn),
+        };
+
+        /// <summary>Target keys 1-7 (top row and keypad).</summary>
+        public static bool TargetKeyDown(int index) => Input.GetKeyDown(KeyCode.Alpha1 + index) || Input.GetKeyDown(KeyCode.Keypad1 + index);
+
+        public static string KeyLabel(PadSlot s) => Keys.First(k => k.Value == s).Key.ToString();
+
+        public sealed class Follow { public char? Submit; public PadSlot? Open; }
+
+        /// <summary>What the second question of a two-step turn needs after `pending` (the slot that answered the kind-level option): a direction submits its move, an attack kind opens its target row; stale or unrelated: nothing.</summary>
+        public static Follow FollowUp(PadSlot? pending, DecisionQuestion q)
+        {
+            var f = new Follow();
+            if (!(pending is PadSlot s) || q.Name != "target") return f;
+            var pad = From(q);
+            if (IsMove(s)) f.Submit = pad.Direct(s);
+            else if (pad.IsEnabled(s)) f.Open = s;
+            return f;
+        }
+
+        /// <summary>`moveDirs`: the directions with a legal move; a kind-level «Moverse…» enables only those slots (null = all four).</summary>
+        public static ActionPad From(DecisionQuestion q, IEnumerable<Direction> moveDirs = null)
         {
             var p = new ActionPad();
             foreach (var o in q.Options)
@@ -44,7 +75,7 @@ namespace ArenaDecision.Live
                 if (kind == null) continue;
                 if (kind != ActionKind.Move) p.Add(KindSlot(kind.Value), o);
                 else if (o.Action?.Dir is Direction d) p.Add(DirSlot(d), o);
-                else foreach (var s in new[] { PadSlot.Up, PadSlot.Down, PadSlot.Left, PadSlot.Right }) p.Add(s, o); // «Moverse…»: the direction comes with the next question
+                else foreach (var d2 in moveDirs ?? new[] { Direction.North, Direction.South, Direction.West, Direction.East }) p.Add(DirSlot(d2), o); // «Moverse…»: the direction comes with the next question
             }
             return p;
         }

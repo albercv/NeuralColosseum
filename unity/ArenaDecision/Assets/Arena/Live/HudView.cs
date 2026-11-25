@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using ArenaDecision.Core.Game;
-using ArenaDecision.Core.Grid;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -173,8 +172,6 @@ namespace ArenaDecision.Live
         }
 
         private static readonly string[] SlotName = { "↑", "↓", "←", "→", "Golpe", "Golpe pesado", "Empujón", "Flecha", "Bola de fuego", "Defenderse", "Curarse", "Terminar turno" };
-        private const string SlotKey = "    GPEFBDCT"; // key letter of each action slot (the cross uses the arrow keys)
-        public static string Arrow(Direction d) => d == Direction.North ? "↑" : d == Direction.South ? "↓" : d == Direction.West ? "←" : "→";
 
         /// <summary>Human turn: «Tu turno», a cross for the moves (`detail(slot)`: destination cell + hint) and a fixed row of actions with their keys; disabled when the question has no such option.</summary>
         public void ShowPad(ActionPad pad, Func<PadSlot, string> detail, Action<PadSlot> onSlot)
@@ -194,26 +191,27 @@ namespace ArenaDecision.Live
         private static void PadButton(VisualElement parent, ActionPad pad, PadSlot s, Func<PadSlot, string> detail, Action<PadSlot> onSlot)
         {
             bool move = ActionPad.IsMove(s);
-            string extra = move ? detail(s) : null;
-            var b = new Button(() => onSlot(s)) { text = move ? SlotName[(int)s] + (extra != null ? " " + extra : "") : SlotKey[(int)s] + " · " + SlotName[(int)s] };
+            string extra = detail(s); // moves: cell + distance hint; actions: AP cost and consequence (second line)
+            var b = new Button(() => onSlot(s)) { text = move ? SlotName[(int)s] + (extra != null ? " " + extra : "") : ActionPad.KeyLabel(s) + " · " + SlotName[(int)s] + (extra != null ? "\n" + extra : "") };
             b.AddToClassList(move ? "pad-move" : "pad-act");
             b.SetEnabled(pad.IsEnabled(s));
             parent.Add(b);
         }
 
-        /// <summary>Under the pad: one button per target (key 1–7 for the first seven) of the slot just pressed.</summary>
-        public void ShowTargets(IReadOnlyList<PadTarget> targets, Action<char> onPick)
+        /// <summary>Under the pad: one button per target (key 1–7 for the first seven) of the slot just pressed, with the option's Spanish text.</summary>
+        public void ShowTargets(IReadOnlyList<PadTarget> targets, Func<char, string> label, Action<char> onPick)
         {
             if (_padTargets == null) return;
             _padTargets.Clear();
             AddLabel(_padTargets, "pad-hint", "Elige objetivo");
-            var row = Add(_padTargets, "pad-actions");
+            var row = new ScrollView(ScrollViewMode.Vertical); // up to ~15 long lines: scrolls inside the panel
+            row.AddToClassList("pad-target-list");
+            _padTargets.Add(row);
             for (int i = 0; i < targets.Count; i++)
             {
                 var t = targets[i]; char letter = t.Letter;
-                string name = t.TargetId >= 0 && t.TargetId < _names.Length ? _names[t.TargetId] : "?";
-                var b = new Button(() => onPick(letter)) { text = (i < 7 ? (i + 1) + " · " : "") + name + (t.Dir is Direction d ? " " + Arrow(d) : "") };
-                b.AddToClassList("pad-act");
+                var b = new Button(() => onPick(letter)) { text = (i < 7 ? (i + 1) + " · " : "") + label(letter) };
+                b.AddToClassList("pad-target");
                 row.Add(b);
             }
         }

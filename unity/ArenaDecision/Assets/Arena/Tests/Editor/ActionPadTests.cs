@@ -59,7 +59,7 @@ namespace ArenaDecision.EditorTests
             Assert.IsEmpty(pad.Targets(PadSlot.Strike));
             Assert.IsNull(pad.Direct(PadSlot.Arrow));
             var t = pad.Targets(PadSlot.Arrow);
-            CollectionAssert.IsSubsetOf(new[] { 2, 3 }, t.Select(x => x.TargetId).ToArray());
+            CollectionAssert.AreEquivalent(Rules.LegalActions(s, 0, RulesConfig.Default).Where(a => a.Kind == ActionKind.Arrow).Select(a => a.TargetId.Value).ToArray(), t.Select(x => x.TargetId).ToArray());
             foreach (var x in t) Assert.AreEqual(LetterOf(q, ActionKind.Arrow, null, x.TargetId), x.Letter);
         }
 
@@ -92,18 +92,75 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
-        public void TwoStepFirstQuestion_MoveKindLevel_EnablesEveryDirection()
+        public void TwoStepFirstQuestion_MoveKindLevel_EnablesOnlyTheLegalDirections()
         {
             var s = MatchState.ForTest(Open(9), FreeNorthSouth.Select((c, i) => ("P" + i, c)).ToArray());
             var plan = Plan(s, 3);
             Assert.IsTrue(plan.IsTwoStep);
             var kind = plan.First.Options.First(o => o.Kind == ActionKind.Move && o.Action == null);
-            var pad = ActionPad.From(plan.First);
+            var legalDirs = Rules.LegalActions(s, 0, RulesConfig.Default).Where(a => a.Kind == ActionKind.Move).Select(a => a.Dir.Value).ToArray();
+            CollectionAssert.AreEquivalent(new[] { Direction.North, Direction.South }, legalDirs);
+            var pad = ActionPad.From(plan.First, legalDirs);
             Assert.IsTrue(pad.IsEnabled(PadSlot.Up));
             Assert.AreEqual(kind.Letter, pad.Direct(PadSlot.Up));
+            Assert.IsTrue(pad.IsEnabled(PadSlot.Down));
+            Assert.IsFalse(pad.IsEnabled(PadSlot.Left));
+            Assert.IsFalse(pad.IsEnabled(PadSlot.Right));
             var second = ActionPad.From(plan.Second(ActionKind.Move, new SeededRng(5)));
             Assert.IsTrue(second.IsEnabled(PadSlot.Up) && second.IsEnabled(PadSlot.Down));
             Assert.IsFalse(second.IsEnabled(PadSlot.Left));
+        }
+
+        private static DecisionQuestion SecondQuestion(ActionKind kind, string cells0 = null)
+        {
+            string[] cells = cells0 == null ? FreeNorthSouth : cells0.Split(',');
+            var s = MatchState.ForTest(Open(9), cells.Select((c, i) => ("P" + i, c)).ToArray());
+            return Plan(s, 3).Second(kind, new SeededRng(5));
+        }
+
+        [Test]
+        public void FollowUp_MoveKind_SubmitsTheMoveInThePressedDirection()
+        {
+            var q = SecondQuestion(ActionKind.Move);
+            var f = ActionPad.FollowUp(PadSlot.Up, q);
+            Assert.AreEqual(LetterOf(q, ActionKind.Move, Direction.North), f.Submit);
+            Assert.IsNull(f.Open);
+            Assert.IsNull(ActionPad.FollowUp(PadSlot.Left, q).Submit, "a direction without a move shows the pad");
+        }
+
+        [Test]
+        public void FollowUp_AttackKind_OpensItsTargetRow()
+        {
+            var q = SecondQuestion(ActionKind.Arrow);
+            var f = ActionPad.FollowUp(PadSlot.Arrow, q);
+            Assert.AreEqual(PadSlot.Arrow, f.Open);
+            Assert.IsNull(f.Submit);
+            Assert.IsNull(ActionPad.FollowUp(PadSlot.Strike, q).Open, "a slot the question does not have");
+        }
+
+        [Test]
+        public void FollowUp_StalePendingOnAnActionQuestion_DoesNothing()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("B", "c5"));
+            var q = Plan(s, 1).First; // name "action"
+            var f = ActionPad.FollowUp(PadSlot.Up, q);
+            Assert.IsNull(f.Submit);
+            Assert.IsNull(f.Open);
+            Assert.IsNull(ActionPad.FollowUp(null, SecondQuestion(ActionKind.Move)).Submit);
+        }
+
+        [Test]
+        public void KeyTable_MatchesTheControls()
+        {
+            var expected = new[]
+            {
+                (UnityEngine.KeyCode.UpArrow, PadSlot.Up), (UnityEngine.KeyCode.DownArrow, PadSlot.Down), (UnityEngine.KeyCode.LeftArrow, PadSlot.Left), (UnityEngine.KeyCode.RightArrow, PadSlot.Right),
+                (UnityEngine.KeyCode.G, PadSlot.Strike), (UnityEngine.KeyCode.P, PadSlot.HeavyStrike), (UnityEngine.KeyCode.E, PadSlot.Shove), (UnityEngine.KeyCode.F, PadSlot.Arrow),
+                (UnityEngine.KeyCode.B, PadSlot.Fireball), (UnityEngine.KeyCode.D, PadSlot.Defend), (UnityEngine.KeyCode.C, PadSlot.Heal), (UnityEngine.KeyCode.T, PadSlot.EndTurn),
+            };
+            CollectionAssert.AreEquivalent(expected, ActionPad.Keys.Select(k => (k.Key, k.Value)).ToArray());
+            Assert.AreEqual("G", ActionPad.KeyLabel(PadSlot.Strike));
+            Assert.AreEqual("T", ActionPad.KeyLabel(PadSlot.EndTurn));
         }
     }
 }

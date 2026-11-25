@@ -32,6 +32,7 @@ namespace ArenaDecision.Live
         public HumanRequest Request;
         public List<KeyValuePair<char, string>> Choices;
         public Dictionary<PadSlot, string> Details; // cross buttons: destination cell + distance hint
+        public List<Direction> MoveDirs; // directions with a legal move (null: unknown)
         public int Gen; // match generation; items of an abandoned match are dropped
     }
 
@@ -74,17 +75,20 @@ namespace ArenaDecision.Live
             try { choices = SpanishText.Options(r.Question, r.State, RulesConfig.Default); }
             catch (Exception) { choices = r.Question.Options.Select(o => new KeyValuePair<char, string>(o.Letter, SpanishText.Short(o, _names))).ToList(); }
             var details = new Dictionary<PadSlot, string>();
+            var dirs = new List<Direction>();
             try
             {
-                var at = r.State.Fighters[r.FighterId].Pos;
-                foreach (var o in r.Question.Options.Where(o => o.Action != null && o.Action.Kind == ActionKind.Move && o.Action.Dir.HasValue))
+                // The legal moves, not the question's options: a two-step question only has a kind-level «Moverse…».
+                foreach (var m in Rules.LegalActions(r.State, r.FighterId, RulesConfig.Default).Where(x => x.Kind == ActionKind.Move && x.Dir.HasValue))
                 {
-                    string text = choices.First(c => c.Key == o.Letter).Value; int i = text.IndexOf(" · ", StringComparison.Ordinal);
-                    details[ActionPad.DirSlot(o.Action.Dir.Value)] = at.Step(o.Action.Dir.Value).Name + (i >= 0 ? "\n" + text.Substring(i + 3) : "");
+                    string text = SpanishText.Long(new DecisionOption(' ', "", m, ActionKind.Move), r.State, RulesConfig.Default);
+                    int i = text.IndexOf(" · ", StringComparison.Ordinal);
+                    dirs.Add(m.Dir.Value);
+                    details[ActionPad.DirSlot(m.Dir.Value)] = r.State.Fighters[r.FighterId].Pos.Step(m.Dir.Value).Name + (i >= 0 ? "\n" + text.Substring(i + 3) : "");
                 }
             }
-            catch (Exception) { } // a missing hint must not abort the match
-            Q(new LiveItem { Kind = ItemKind.HumanChoice, FighterId = r.FighterId, Request = r, Choices = choices, Details = details });
+            catch (Exception) { dirs = null; } // a missing hint must not abort the match: the pad falls back to the question's own options
+            Q(new LiveItem { Kind = ItemKind.HumanChoice, FighterId = r.FighterId, Request = r, Choices = choices, Details = details, MoveDirs = dirs });
         }
 
         public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
@@ -134,6 +138,7 @@ namespace ArenaDecision.Live
         private bool _choosing; // a human request is on screen: playback waits
         private HumanRequest _shown; // the request the panel belongs to
         private ActionPad _pad;
+        private Dictionary<char, string> _texts = new Dictionary<char, string>(); // Spanish Long text of the shown request's options
         private List<PadTarget> _targets; // target row on screen (keys 1-7), else null
         private PadSlot? _pending; // slot that answered a kind-level option: it decides the next (target) question
         private float _think;
@@ -204,23 +209,13 @@ namespace ArenaDecision.Live
             return false;
         }
 
-        private static readonly KeyValuePair<KeyCode, PadSlot>[] SlotKeys =
-        {
-            new KeyValuePair<KeyCode, PadSlot>(KeyCode.UpArrow, PadSlot.Up), new KeyValuePair<KeyCode, PadSlot>(KeyCode.DownArrow, PadSlot.Down),
-            new KeyValuePair<KeyCode, PadSlot>(KeyCode.LeftArrow, PadSlot.Left), new KeyValuePair<KeyCode, PadSlot>(KeyCode.RightArrow, PadSlot.Right),
-            new KeyValuePair<KeyCode, PadSlot>(KeyCode.G, PadSlot.Strike), new KeyValuePair<KeyCode, PadSlot>(KeyCode.P, PadSlot.HeavyStrike),
-            new KeyValuePair<KeyCode, PadSlot>(KeyCode.E, PadSlot.Shove), new KeyValuePair<KeyCode, PadSlot>(KeyCode.F, PadSlot.Arrow),
-            new KeyValuePair<KeyCode, PadSlot>(KeyCode.B, PadSlot.Fireball), new KeyValuePair<KeyCode, PadSlot>(KeyCode.D, PadSlot.Defend),
-            new KeyValuePair<KeyCode, PadSlot>(KeyCode.C, PadSlot.Heal), new KeyValuePair<KeyCode, PadSlot>(KeyCode.T, PadSlot.EndTurn),
-        };
-
         private void PollKeys()
         {
             // Key-down only: a held key / OS auto-repeat cannot answer the next question.
-            foreach (var k in SlotKeys)
+            foreach (var k in ActionPad.Keys)
                 if (Input.GetKeyDown(k.Key)) { Press(k.Value, _shown); return; }
             for (int i = 0; _targets != null && i < _targets.Count && i < 7; i++)
-                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) { Pick(_targets[i].Letter); return; }
+                if (ActionPad.TargetKeyDown(i)) { Pick(_targets[i].Letter); return; }
         }
 
         private bool Pick(char letter, HumanRequest req)
@@ -244,11 +239,20 @@ namespace ArenaDecision.Live
             else OpenTargets(s);
         }
 
+        /// <summary>Second line of a pad button: the move's cell + hint, or the parenthesis of the action's Spanish text (AP cost and consequence).</summary>
+        private string PadDetail(PadSlot s, Dictionary<PadSlot, string> moves)
+        {
+            if (ActionPad.IsMove(s)) return moves != null && moves.TryGetValue(s, out var d) ? d : null;
+            if (!(_pad.Direct(s) is char l) || !_texts.TryGetValue(l, out var t)) return null;
+            int a = t.IndexOf('('), b = t.LastIndexOf(')');
+            return a >= 0 && b > a ? t.Substring(a + 1, b - a - 1) : null;
+        }
+
         private void OpenTargets(PadSlot s)
         {
             var req = _shown;
             _targets = _pad.Targets(s).OrderBy(t => t.TargetId).ThenBy(t => t.Dir).ToList();
-            hud.ShowTargets(_targets, l => Pick(l, req));
+            hud.ShowTargets(_targets, l => _texts.TryGetValue(l, out var t) ? t : "?", l => Pick(l, req));
         }
 
         private void CloseChoice() { _choosing = false; _shown = null; _pad = null; _targets = null; hud.HideChoice(); }
@@ -289,13 +293,14 @@ namespace ArenaDecision.Live
                     if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
                     _choosing = true; _shown = it.Request; _targets = null;
                     var req = it.Request;
-                    _pad = ActionPad.From(req.Question);
-                    var again = _pending; _pending = null;
+                    _pad = ActionPad.From(req.Question, it.MoveDirs);
+                    _texts = it.Choices.ToDictionary(c => c.Key, c => c.Value);
+                    var again = ActionPad.FollowUp(_pending, req.Question); _pending = null;
                     // Second question of a two-step turn: the direction already chosen answers it, an attack kind goes straight to its targets.
-                    if (again is PadSlot ps && req.Question.Name == "target" && ActionPad.IsMove(ps) && _pad.Direct(ps) is char dl && Pick(dl, req)) return 0;
+                    if (again.Submit is char dl && Pick(dl, req)) return 0;
                     var details = it.Details;
-                    hud.ShowPad(_pad, s => details != null && details.TryGetValue(s, out var d) ? d : null, s => Press(s, req));
-                    if (again is PadSlot ps2 && req.Question.Name == "target" && !ActionPad.IsMove(ps2) && _pad.IsEnabled(ps2)) OpenTargets(ps2);
+                    hud.ShowPad(_pad, s => PadDetail(s, details), s => Press(s, req));
+                    if (again.Open is PadSlot open) OpenTargets(open);
                     return 0;
                 case ItemKind.Result:
                     hud.ShowEnd("Fin del nivel · gana " + it.Text);

@@ -156,9 +156,10 @@ namespace ArenaDecision.Live
         {
             HudFractions(out float top, out float bottom, out float panel);
             float sin = Mathf.Sin(PlayerPitch * Mathf.Deg2Rad);
-            float size = Mathf.Max(PlayerCells * sin / (1f - top - bottom), PlayerCells / (cam.aspect * (1f - panel))) * 1.03f; // ≥ 7 cells each way in the free area
+            const float plate = 2.05f; // the northern row's nameplates stand this high: room in the size, the ground stays centred
+            float size = Mathf.Max((PlayerCells * sin * 1.03f + plate * Mathf.Cos(PlayerPitch * Mathf.Deg2Rad)) / (1f - top - bottom), PlayerCells / (cam.aspect * (1f - panel)) * 1.03f); // ≥ 7 cells each way in the free area
             var at = _bodies[_follow].Root.position;
-            return Frame(new Vector3(at.x, 0.5f, at.z), Quaternion.Euler(PlayerPitch, 0f, 0f), size, 1.5f, top, bottom, panel);
+            return Frame(new Vector3(at.x, 0f, at.z), Quaternion.Euler(PlayerPitch, 0f, 0f), size, 0f, top, bottom, panel);
         }
 
         /// <summary>Eases the camera towards its goal (overview, or the followed fighter, which keeps moving).</summary>
@@ -293,7 +294,8 @@ namespace ArenaDecision.Live
 
         public void Eliminate(int id) => _bodies[id].DieT0 = Time.time;
 
-        private void Update()
+        // After the bodies' slide: the camera follows the fighter's position of this very frame.
+        private void LateUpdate()
         {
             ApplyCamera();
             for (int i = _faces.Count - 1; i >= 0; i--)
@@ -301,6 +303,10 @@ namespace ArenaDecision.Live
                 if (_faces[i] == null) _faces.RemoveAt(i); // a floating damage number that expired
                 else _faces[i].rotation = cam.transform.rotation;
             }
+        }
+
+        private void Update()
+        {
             float now = Time.time;
             foreach (var b in _bodies)
             {
