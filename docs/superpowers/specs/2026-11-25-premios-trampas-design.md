@@ -44,8 +44,7 @@ Que haya varias estrategias que compitan: aguantar vivo, ir a por premios, evita
 - Quien mira ve las trampas ocultas en tenue en el tablero; los modelos y el humano no las ven hasta descubrirlas (anti-objetivo).
 
 ## 5. Lo que leen los modelos
-- **Objetivo** (sustituye a la frase actual, en inglés):
-  `GOAL: have the most points when the match ends (after round {MaxRounds}, or when only one fighter is left). Points: +{RoundAlive} for every round you end alive, +{Crystal} per crystal you pick up, +{Damage} per hp of damage you deal, +{Kill} per rival you eliminate, +{LastStanding} for being the last one standing. Hidden traps hurt you; staying alive matters.`
+- **Objetivo vigente:** seguir vivo al acabar y tener más puntos entre los supervivientes. La ficha explica ambos requisitos y, si está activado «Los modelos conocen los puntos», incluye los valores de la partida ([puntuación](../../juego.md#5-puntuación)).
 - **Ficha**: líneas nuevas con los premios a la vista (los 5 más cercanos, con su casilla y pasos), las trampas conocidas (vistas saltar o detectadas, las 5 más cercanas), los indicios cercanos y los efectos activos (envenenado, agotado, energía).
 - **Pistas en las opciones de moverse**: además del rival más cercano, el premio más cercano por pasos («closer to crystal at e5: 4 -> 3 steps») y un aviso si la casilla de destino es una trampa conocida («KNOWN TRAP: spikes»).
 - Lo que se cobra por moverse a un premio o a una trampa no se le dice antes: solo lo que ya sabe.
@@ -68,7 +67,7 @@ Los 5 niveles seguidos, la jaula, la niebla, la lava, la zona que se cierra, alt
 ## 9. Decisiones tras la revisión del diseño **[decisiones mías; el propietario delegó: «tienes mi aprobación para todo»]**
 1. **Las frases que empujan a perseguir se quitan.**
    - «Every AP you leave unused and every move that does not bring you closer to a rival is wasted» pasa a ser `Unused AP are lost at the end of your turn.`
-   - La instrucción de la pregunta pasa a ser `Pick the action that earns you the most points over the whole match.`
+   - La instrucción vigente de la pregunta es `Pick the action that best helps you stay alive and finish with the most points among survivors.`
    - Se quedan «End turn (N AP left unused)», que es un dato, y las pistas de movimiento hacia el rival y hacia el premio más cercanos.
    - Se mide con partidas solo de modelos (punto 4). Si hace falta, se ajusta la redacción hasta 2 veces.
 2. **Con un humano sentado, el tablero muestra solo lo que sabe el humano:**

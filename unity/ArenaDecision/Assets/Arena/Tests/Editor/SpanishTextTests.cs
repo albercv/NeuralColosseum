@@ -18,6 +18,26 @@ namespace ArenaDecision.EditorTests
             SpanishText.Long(new DecisionOption('A', "x", new GameAction(k, 0, dir, target, cost), k), s, RulesConfig.Default);
 
         [Test]
+        public void Long_ShowsHumanPointsEvenWhenHiddenFromModels_AndOmitsZero()
+        {
+            var s = State();
+            s.Fighters[1].Hp = 10;
+            var action = new GameAction(ActionKind.Strike, 0, null, 1, 2);
+            var option = new DecisionOption('A', "x", action, action.Kind);
+            var rules = new RulesConfig { ModelsKnowPoints = false, KillPoints = 0 };
+            StringAssert.Contains("ELIMINA a KEV, +10 puntos", SpanishText.Long(option, s, rules));
+            rules.PointsPerDamage = 0;
+            StringAssert.Contains("ELIMINA a KEV", SpanishText.Long(option, s, rules));
+            StringAssert.DoesNotContain("+0", SpanishText.Long(option, s, rules));
+        }
+
+        [Test]
+        public void EndBanner_NoSurvivors()
+        {
+            Assert.AreEqual("Fin del nivel · nadie gana: no queda nadie vivo", SpanishText.EndBanner("", null, new int[0]));
+        }
+
+        [Test]
         public void Long_Shove_LegendaryKills_AndKeyCellIsTaken()
         {
             var s = State();
@@ -338,6 +358,8 @@ namespace ArenaDecision.EditorTests
             var n = new[] { "Flash", "Tevo", "Tevito" };
             var c = RulesConfig.Default;
             Assert.AreEqual("Flash recoge un cristal (+50)", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 0, amount: 50, detail: "Crystal"), n, c));
+            Assert.AreEqual("Flash recoge un cristal", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 0, amount: 0, detail: "Crystal"), n, c));
+            Assert.AreEqual("Flash abre el cofre: tesoro", SpanishText.Notice(Ev(GameEventKind.ChestOpened, 0, amount: 0, detail: "Treasure"), n, c));
             Assert.AreEqual("Flash recoge un frasco", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 0, amount: 0, detail: "Potion"), n, c));
             Assert.AreEqual("Flash recoge energía (+3 PA)", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 0, amount: 0, detail: "Energy"), n, c));
             Assert.AreEqual("Tevo pisa pinchos (−15)", SpanishText.Notice(Ev(GameEventKind.TrapTriggered, 1, 1, 15, "Spikes"), n, c));

@@ -14,7 +14,7 @@ namespace ArenaDecision.Core.Running
     /// <summary>Plays one whole level-1 match: preload, think clock, questions, actions, store and observer.</summary>
     public sealed class MatchRunner
     {
-        public const string RulesVersion = "m3.1-2026-11-25";
+        public const string RulesVersion = "m3.2-2026-11-25";
 
         private readonly RulesConfig _rules;
         private readonly IMatchStore _store;
@@ -145,8 +145,10 @@ namespace ArenaDecision.Core.Running
             }
             Flush();
 
+            // Reserve rank 1 for a living winner, even when the entire field is eliminated.
+            int firstRank = state.Fighters.Any(f => f.Alive) ? 1 : 2;
             var seatResults = state.Fighters.Select(f => new SeatResult(
-                f.Id, f.Name, f.Points, 1 + state.Fighters.Count(o => o.Points > f.Points), f.Alive,
+                f.Id, f.Name, f.Points, firstRank + state.Fighters.Count(o => o.Alive == f.Alive ? o.Points > f.Points : o.Alive), f.Alive,
                 probs[f.Id].Count, failures[f.Id],
                 thinkMs[f.Id].Count == 0 ? 0 : thinkMs[f.Id].Average(),
                 probs[f.Id].Count == 0 ? 0 : probs[f.Id].Average())).ToList();

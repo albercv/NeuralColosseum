@@ -25,7 +25,7 @@ namespace ArenaDecision.Tests.Core
             var plan = QuestionBuilder.ForActions(s, legal, C, new SeededRng(7));
             Assert.False(plan.IsTwoStep);
             Assert.Equal("action", plan.First.Name);
-            Assert.Equal("Pick the action that earns you the most points over the whole match.", plan.First.Instructions);
+            Assert.Equal("Pick the action that best helps you stay alive and finish with the most points among survivors.", plan.First.Instructions);
             Assert.Equal(legal.Count, plan.First.Options.Count);
             Assert.Equal(Enumerable.Range(0, legal.Count).Select(i => (char)('A' + i)), plan.First.Options.Select(o => o.Letter));
             Assert.All(plan.First.Options, o => { Assert.NotNull(o.Action); Assert.Equal(o.Action!.Describe(s, C), o.Text); });
@@ -52,7 +52,7 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(33, legal.Count);
             var plan = QuestionBuilder.ForActions(s, legal, C, new SeededRng(3));
             Assert.True(plan.IsTwoStep);
-            Assert.Equal("Pick the action that earns you the most points over the whole match.", plan.First.Instructions);
+            Assert.Equal("Pick the action that best helps you stay alive and finish with the most points among survivors.", plan.First.Instructions);
             Assert.InRange(plan.First.Options.Count, 2, 11);
             Assert.All(plan.First.Options, o => Assert.NotNull(o.Kind));
             Assert.All(plan.First.Options.Where(o => o.Kind == ActionKind.Strike), o => Assert.Null(o.Action));
@@ -66,6 +66,48 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(4, second.Options.Count);
             Assert.All(second.Options, o => { Assert.Equal(ActionKind.Strike, o.Action!.Kind); Assert.Equal(ActionKind.Strike, o.Kind); });
             Assert.True(plan.First.Options.All(o => o.Letter <= 'Z') && second.Options.All(o => o.Letter <= 'Z'));
+        }
+
+        [Fact] public void VisibleAttackPoints_UseConfiguredDamageAndKillAwards()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("B", "c4"));
+            s.Fighters[1].Hp = 10;
+            var c = new RulesConfig { KillPoints = 0 };
+            var legal = Rules.LegalActions(s, 0, c);
+            var strike = legal.Single(a => a.Kind == ActionKind.Strike);
+            var fireball = legal.Single(a => a.Kind == ActionKind.Fireball);
+            Assert.Contains("ELIMINATES B, +10 points", strike.Describe(s, c));
+            Assert.Contains("+10 points", fireball.Describe(s, c));
+
+            c.PointsPerDamage = 0;
+            Assert.Contains("ELIMINATES B", strike.Describe(s, c));
+            Assert.DoesNotContain("points", strike.Describe(s, c));
+            Assert.DoesNotContain("points", fireball.Describe(s, c));
+        }
+
+        [Fact] public void HiddenPoints_AreAbsentFromActionAndTargetOptions()
+        {
+            var c = new RulesConfig { ModelsKnowPoints = false };
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("B", "c4"));
+            s.Fighters[1].Hp = 10;
+            s.Chest = new Chest(new Coord(1, 2), ChestContent.Treasure);
+            s.KeyCarrierId = 0;
+            s.Prizes.Add(new Prize(new Coord(3, 2), PrizeKind.Crystal));
+            var plan = QuestionBuilder.ForActions(s, Rules.LegalActions(s, 0, c), c, new SeededRng(3));
+            Assert.False(plan.IsTwoStep);
+            var options = plan.First.Options;
+            Assert.All(options, o => Assert.DoesNotContain("point", o.Text, StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(options, o => o.Text == "Open chest (2 AP): treasure");
+            Assert.Contains(options, o => o.Kind == ActionKind.Strike && o.Text.Contains("hp 10 -> 0, ELIMINATES B"));
+            Assert.Contains(options, o => o.Kind == ActionKind.Fireball && o.Text.Contains("ELIMINATES B") && o.Text.Contains("also hits: you"));
+            Assert.Contains(options, o => o.Kind == ActionKind.Move && o.Text.Contains("closer to crystal") && o.Text.Contains("can attack you there"));
+
+            s = Crowded();
+            var crowded = QuestionBuilder.ForActions(s, Rules.LegalActions(s, 0, c), c, new SeededRng(3));
+            Assert.True(crowded.IsTwoStep);
+            Assert.All(crowded.First.Options, o => Assert.DoesNotContain("point", o.Text, StringComparison.OrdinalIgnoreCase));
+            Assert.All(crowded.Second(ActionKind.Strike, new SeededRng(3)).Options, o =>
+                Assert.DoesNotContain("point", o.Text, StringComparison.OrdinalIgnoreCase));
         }
 
         [Fact] public void Second_Throws_ForSingleActionKind()

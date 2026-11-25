@@ -75,6 +75,24 @@ namespace ArenaDecision.Tests.Cli
         }
 
         [Fact]
+        public void Render_CountsLivingWinnersAndShowsDisclosurePerMatch()
+        {
+            var rows = new[]
+            {
+                new ResultRow { MatchId = 1, Name = "A", Points = 25, Alive = true, Rank = 1 },
+                new ResultRow { MatchId = 1, Name = "B", Points = 25, Alive = true, Rank = 1 },
+                new ResultRow { MatchId = 2, Name = "A", Points = 150, Rank = 2 },
+                new ResultRow { MatchId = 2, Name = "B", Points = 75, Rank = 3 },
+            };
+            var text = Report.Render(rows, Ms("m3.2", "kill=50;modelsKnowPoints=1", "kill=50;modelsKnowPoints=0"));
+            string Wins(string name) => text.Split('\n').Single(l => l.StartsWith(name + " ")).Split(' ', System.StringSplitOptions.RemoveEmptyEntries)[3];
+            Assert.Equal("1", Wins("A"));
+            Assert.Equal("1", Wins("B"));
+            Assert.Contains("partida 1 · kill=50;modelsKnowPoints=1", text);
+            Assert.Contains("partida 2 · kill=50;modelsKnowPoints=0", text);
+        }
+
+        [Fact]
         public void Render_MixedPoints_Warns_AndSamePointsDoNot()
         {
             var rows = Sums("M", 2, 2, 100, 0, 100);

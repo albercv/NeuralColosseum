@@ -23,7 +23,7 @@ dotnet run --project dotnet/Cli -- report --db data/gate.db --batch 1
 dotnet run --project dotnet/Cli -- probe --model tev1:4b-nvfp4
 ```
 
-`run` acepta `--roster --matches --seed --db --label --ollama --turn-limit` (límite por turno en segundos, 300 por defecto). Antes de empezar carga cada modelo; si falla, no crea el lote. `report` acepta `--db --batch`; si un modelo tuvo turnos fallidos, no da veredicto. `probe` acepta `--model --ollama --notes`.
+`run` acepta `--roster --matches --seed --db --label --ollama --turn-limit` (límite por turno en segundos, 300 por defecto). Por defecto los modelos conocen cómo se consiguen los puntos. Añade `--hide-points` para ocultarles las fuentes y los valores. Antes de empezar se carga cada modelo. Si falla la carga, el lote no se crea. `report` acepta `--db --batch` y muestra la configuración de puntos de cada partida cuando está registrada. Si un modelo tuvo turnos fallidos, se queda sin veredicto. `probe` acepta `--model --ollama --notes`.
 
 ## Unity
 
@@ -31,7 +31,7 @@ dotnet run --project dotnet/Cli -- probe --model tev1:4b-nvfp4
 2. Menú `Arena/Build Live Scene`.
 3. Genera el jugador con `ArenaEditorTools.BuildPlayer` (menú `Arena/Build macOS Player`; por línea de comandos `-executeMethod ArenaDecisionEditor.ArenaEditorTools.BuildPlayer -quit`). Sale en `unity/Build/ArenaDecision.app`.
 
-Argumentos del jugador: `-arenaRoster`, `-arenaSeed`, `-arenaDb`, `-arenaScreenshots`, `-arenaQuitAtEnd` (y `-arenaOllama` para otra dirección de Ollama). Con `-arenaRoster` la partida usa los puntos iniciales; añade `-arenaUseSavedPoints` para usar los guardados en «Puntos…». `-arenaRounds N` (5–50, por defecto 15; solo con `-arenaRoster`).
+Argumentos del jugador: `-arenaRoster`, `-arenaSeed`, `-arenaDb`, `-arenaScreenshots`, `-arenaQuitAtEnd` (y `-arenaOllama` para otra dirección de Ollama). Con `-arenaRoster` la partida usa los puntos iniciales. Añade `-arenaUseSavedPoints` para usar los guardados en «Puntos…», `-arenaRounds N` para cambiar el límite (5–50, por defecto 15) o `-arenaHidePoints` para ocultar a los modelos las fuentes y los valores de los puntos. Por defecto, las partidas con `-arenaRoster` muestran los puntos a los modelos.
 
 ```
 open -n unity/Build/ArenaDecision.app --args -arenaRoster "ollama:tev1:4b-nvfp4,random,simple" -arenaSeed 1 -arenaScreenshots /tmp/arena -arenaQuitAtEnd

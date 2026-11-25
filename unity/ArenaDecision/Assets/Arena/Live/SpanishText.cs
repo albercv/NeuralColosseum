@@ -100,7 +100,7 @@ namespace ArenaDecision.Live
         {
             var h = Outcome.Single(a, s, c);
             return " · " + h.Dmg + " de daño" + (h.SpikesDmg > 0 ? " (" + (h.Dmg - h.SpikesDmg) + " empujón + " + h.SpikesDmg + " pinchos)" : "") + ": " + N(h.Target) + " " + h.Before + " → " + h.After
-                + (h.Kills ? ", ELIMINA a " + N(h.Target) : "") + ", +" + h.Points(a.ActorId, c) + " puntos"
+                + (h.Kills ? ", ELIMINA a " + N(h.Target) : "") + PointsSuffix(h.Points(a.ActorId, c))
                 + (h.Poisons ? ", luego envenenado (−" + c.PoisonDamage + " por ronda, " + c.PoisonRounds + " rondas)" : "");
         }
 
@@ -110,9 +110,13 @@ namespace ArenaDecision.Live
             var hits = Outcome.Fireball(a, s, c);
             string Who(Fighter f) => f.Id == a.ActorId ? "tú" : N(f);
             var parts = hits.Select(h => Who(h.Target) + " −" + h.Dmg + " (" + h.Before + " → " + h.After + (h.Kills ? (h.Target.Id == a.ActorId ? ", mueres" : ", ELIMINA a " + N(h.Target)) : "") + ")");
-            return " · " + string.Join(", ", parts) + ", +" + hits.Sum(h => h.Points(a.ActorId, c)) + " puntos"
+            return " · " + string.Join(", ", parts) + PointsSuffix(hits.Sum(h => h.Points(a.ActorId, c)))
                 + (hits.Any(h => !h.Kills) ? ", quema " + c.BurnTurns + (c.BurnTurns == 1 ? " ronda" : " rondas") : "");
         }
+
+        private static string PointsSuffix(int points) => points == 0 ? "" : ", " + points.ToString("+0;-0") + " puntos";
+
+        private static string AwardNotice(int? points) => points.GetValueOrDefault() == 0 ? "" : " (" + points.Value.ToString("+0;-0") + ")";
 
         public static string ChestName(ChestContent k) => k == ChestContent.Treasure ? "tesoro" : k == ChestContent.LegendaryWeapon ? "arma legendaria" : "elixir";
 
@@ -127,15 +131,16 @@ namespace ArenaDecision.Live
 
         public static string EndBanner(string winner, int? points, IReadOnlyCollection<int> survivors, int humanId = -1)
         {
+            if (string.IsNullOrEmpty(winner)) return "Fin del nivel · nadie gana: no queda nadie vivo";
             string text = "Fin del nivel · gana " + winner;
-            if (!points.HasValue) return text;
+            if (!points.HasValue || points.Value == 0) return text;
             return text + "\n+" + points.Value + (humanId >= 0 && survivors.Contains(humanId) ? " por seguir vivo" : " a los supervivientes");
         }
 
         // Same data as ChestText.Option, in Spanish: «arma legendaria» / «tesoro, +150 puntos» / «elixir (vida 40 → 100, +2 frascos)».
         private static string ChestOption(ChestContent k, RulesConfig c, Fighter actor)
         {
-            if (k == ChestContent.Treasure) return "tesoro, +" + c.ChestTreasurePoints + " puntos";
+            if (k == ChestContent.Treasure) return c.ChestTreasurePoints == 0 ? "tesoro, sin puntos" : "tesoro" + PointsSuffix(c.ChestTreasurePoints);
             if (k == ChestContent.LegendaryWeapon) return "arma legendaria";
             int gain = Math.Min(c.MaxPotions, actor.Potions + Rules.ElixirPotions) - actor.Potions;
             var parts = new List<string>();
@@ -197,7 +202,7 @@ namespace ArenaDecision.Live
                     string verb = f.Kind == ActionKind.Strike ? V("Golpea a ", "Golpeas a ") : f.Kind == ActionKind.HeavyStrike ? "Golpe pesado a " : f.Kind == ActionKind.Arrow ? V("Dispara a ", "Disparas a ")
                         : f.Kind == ActionKind.Shove ? V("Empuja a ", "Empujas a ") : "Bola de fuego sobre ";
                     string tail = f.Kills ? V("lo elimina", "lo eliminas") : f.Dmg + " de daño (" + N(f.TargetId) + " " + f.HpBefore + " → " + f.HpAfter + ")";
-                    s = verb + N(f.TargetId) + ": " + tail + ", +" + f.Points + " puntos";
+                    s = verb + N(f.TargetId) + ": " + tail + PointsSuffix(f.Points);
                     if (f.Others > 0) s += ", alcanza a " + f.Others + (f.Others == 1 ? " rival más" : " rivales más");
                     if (f.SelfKills) s += V(" y se elimina a sí mismo", " y te eliminas a ti mismo");
                     else if (f.SelfDmg > 0) s += V(" y se quema a sí mismo (−", " y te quemas (−") + f.SelfDmg + ")";
@@ -230,7 +235,7 @@ namespace ArenaDecision.Live
                 case GameEventKind.PrizeTaken:
                 {
                     string who = me(e.ActorId) ? "Recoges" : N(e.ActorId) + " recoge";
-                    return who + (e.Detail == "Crystal" ? " un cristal (+" + (e.Amount ?? 0) + ")"
+                    return who + (e.Detail == "Crystal" ? " un cristal" + AwardNotice(e.Amount)
                         : e.Detail == "Potion" ? " un frasco" : " energía (+" + c.EnergyBonusAp + " PA)");
                 }
                 case GameEventKind.TrapTriggered:
@@ -257,7 +262,7 @@ namespace ArenaDecision.Live
                     return me(e.ActorId) ? "Sueltas la llave" : N(e.ActorId) + " suelta la llave";
                 case GameEventKind.ChestOpened:
                 {
-                    string what = Enum.TryParse(e.Detail, out ChestContent oc) ? ChestName(oc) + (oc == ChestContent.Treasure ? " (+" + (e.Amount ?? 0) + ")" : "") : "";
+                    string what = Enum.TryParse(e.Detail, out ChestContent oc) ? ChestName(oc) + (oc == ChestContent.Treasure ? AwardNotice(e.Amount) : "") : "";
                     return (me(e.ActorId) ? "Abres el cofre: " : N(e.ActorId) + " abre el cofre: ") + what;
                 }
                 default: return null;

@@ -43,7 +43,8 @@ namespace ArenaDecision.Core.Game
         /// <summary>Option text; the elixir shows what `actor` really gets (hp to full, potions capped at MaxPotions).</summary>
         public static string Option(ChestContent k, RulesConfig c, Fighter actor)
         {
-            if (k == ChestContent.Treasure) return "treasure, +" + c.ChestTreasurePoints + " points";
+            if (k == ChestContent.Treasure)
+                return !c.ModelsKnowPoints ? "treasure" : c.ChestTreasurePoints == 0 ? "treasure, no points" : "treasure, " + c.ChestTreasurePoints.ToString("+0;-0") + " points";
             if (k == ChestContent.LegendaryWeapon) return "legendary weapon";
             int gain = System.Math.Min(c.MaxPotions, actor.Potions + Rules.ElixirPotions) - actor.Potions;
             var parts = new System.Collections.Generic.List<string>();

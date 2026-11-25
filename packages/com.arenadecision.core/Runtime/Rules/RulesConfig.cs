@@ -50,12 +50,14 @@ namespace ArenaDecision.Core.Game
         public int MaxPotions { get; set; } = 2;
         public int PrizeEveryRounds { get; set; } = 3;
         public int MaxRounds { get; set; } = 15;
+        public bool ModelsKnowPoints { get; set; } = true;
 
         /// <summary>Per-match points text stored with the match.</summary>
         public string PointsText() =>
             "surviveEnd=" + SurviveEndPoints + ";crystal=" + CrystalPoints + ";damage=" + PointsPerDamage
             + ";kill=" + KillPoints + ";lastStanding=" + LastStandingPoints
-            + ";chestTreasure=" + ChestTreasurePoints + ";rounds=" + MaxRounds;
+            + ";chestTreasure=" + ChestTreasurePoints + ";rounds=" + MaxRounds
+            + ";modelsKnowPoints=" + (ModelsKnowPoints ? "1" : "0");
 
         public static RulesConfig Default => new RulesConfig();
     }

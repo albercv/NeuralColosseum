@@ -26,8 +26,9 @@ namespace ArenaDecision.Tests.Storage
                 var expected = await new MatchRunner(RulesConfig.Default, mem, null, TimeSpan.FromSeconds(5))
                     .RunAsync(mem.BeginBatch("b"), 42UL, Bots(), CancellationToken.None);
                 MatchResult result;
+                var rules = new RulesConfig { ModelsKnowPoints = false };
                 using (var store = new SqliteMatchStore(path))
-                    result = await new MatchRunner(RulesConfig.Default, store, null, TimeSpan.FromSeconds(5))
+                    result = await new MatchRunner(rules, store, null, TimeSpan.FromSeconds(5))
                         .RunAsync(store.BeginBatch("b"), 42UL, Bots(), CancellationToken.None);
 
                 using (var db = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly))
@@ -38,6 +39,7 @@ namespace ArenaDecision.Tests.Storage
                     Assert.Equal(3, db.ExecuteScalar<int>("select count(*) from seats"));
                     Assert.Equal(expected.EventHash, db.ExecuteScalar<string>("select event_hash from matches"));
                     Assert.Equal(result.EventHash, db.ExecuteScalar<string>("select event_hash from matches"));
+                    Assert.Equal(rules.PointsText(), db.ExecuteScalar<string>("select points_config from matches"));
                 }
             }
             finally { Cleanup(path); }
@@ -99,6 +101,33 @@ namespace ArenaDecision.Tests.Storage
         }
 
         [Fact]
+        public void Settings_ModelsKnowPoints_DefaultsToTrueAndPersistsAcrossReopen()
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                using (var s = new SqliteSettings(path))
+                {
+                    Assert.True(PointsSettings.Load(s).ModelsKnowPoints);
+                    PointsSettings.SaveModelsKnowPoints(s, false);
+                }
+                using (var s = new SqliteSettings(path))
+                {
+                    Assert.Equal("0", s.Get("match.modelsKnowPoints"));
+                    Assert.False(PointsSettings.Load(s).ModelsKnowPoints);
+                    PointsSettings.Save(s, RulesConfig.Default);
+                    Assert.False(PointsSettings.Load(s).ModelsKnowPoints);
+                    PointsSettings.SaveModelsKnowPoints(s, true);
+                    Assert.Equal("1", s.Get("match.modelsKnowPoints"));
+                    Assert.True(PointsSettings.Load(s).ModelsKnowPoints);
+                    s.Set("match.modelsKnowPoints", "invalid");
+                    Assert.True(PointsSettings.Load(s).ModelsKnowPoints);
+                }
+            }
+            finally { Cleanup(path); }
+        }
+
+        [Fact]
         public void Settings_RoundTripAcrossReopen_AndBadValuesFallBackPerKey()
         {
             var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
@@ -115,10 +144,10 @@ namespace ArenaDecision.Tests.Storage
                 {
                     Assert.Equal("2", s.Get("x"));
                     var c = PointsSettings.Load(s);
-                    Assert.Equal("surviveEnd=7;crystal=0;damage=1000;kill=3;lastStanding=9;chestTreasure=150;rounds=15", c.PointsText());
+                    Assert.Equal("surviveEnd=7;crystal=0;damage=1000;kill=3;lastStanding=9;chestTreasure=150;rounds=15;modelsKnowPoints=1", c.PointsText());
                     s.Set("points.surviveEnd", "-1"); s.Set("points.roundAlive", "5"); s.Set("points.crystal", "abc"); s.Set("points.damage", "1001");
                     s.Set("points.kill", "12.5"); // lastStanding stays valid
-                    Assert.Equal("surviveEnd=50;crystal=50;damage=1;kill=50;lastStanding=9;chestTreasure=150;rounds=15", PointsSettings.Load(s).PointsText());
+                    Assert.Equal("surviveEnd=50;crystal=50;damage=1;kill=50;lastStanding=9;chestTreasure=150;rounds=15;modelsKnowPoints=1", PointsSettings.Load(s).PointsText());
                 }
                 using (var s = new SqliteSettings(path + ".none"))
                     Assert.Equal(RulesConfig.Default.PointsText(), PointsSettings.Load(s).PointsText());
@@ -136,7 +165,7 @@ namespace ArenaDecision.Tests.Storage
                 using (var store = new SqliteMatchStore(path))
                     await new MatchRunner(cfg, store, null, TimeSpan.FromSeconds(5)).RunAsync(store.BeginBatch("b"), 5UL, Bots(), CancellationToken.None);
                 using var db = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly);
-                Assert.Equal("surviveEnd=50;crystal=77;damage=1;kill=50;lastStanding=50;chestTreasure=150;rounds=15", db.ExecuteScalar<string>("select points_config from matches"));
+                Assert.Equal("surviveEnd=50;crystal=77;damage=1;kill=50;lastStanding=50;chestTreasure=150;rounds=15;modelsKnowPoints=1", db.ExecuteScalar<string>("select points_config from matches"));
             }
             finally { Cleanup(path); }
         }

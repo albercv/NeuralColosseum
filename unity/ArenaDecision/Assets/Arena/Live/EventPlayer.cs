@@ -204,7 +204,7 @@ namespace ArenaDecision.Live
 
         public void Finish(MatchResult r)
         {
-            var winners = r.Seats.Where(x => x.Rank == 1).Select(x => _names[x.Seat]);
+            var winners = r.Seats.Where(x => x.Alive && x.Rank == 1).Select(x => _names[x.Seat]);
             MatchStats stats = null;
             try { stats = MatchStats.Build(_state.Events, r.Seats, MatchRules, IsModel, HumanId); }
             catch (Exception e) { UnityEngine.Debug.LogWarning("Arena: estadísticas no disponibles: " + e.Message); } // the end banner must still arrive

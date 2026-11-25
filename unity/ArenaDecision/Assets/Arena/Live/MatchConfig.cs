@@ -25,6 +25,7 @@ namespace ArenaDecision.Live
         public List<SeatChoice> Seats = new List<SeatChoice>();
         public ulong Seed = 1;
         public int Rounds = DefaultRounds; // 5-50, the match's round limit (menu «Rondas»)
+        public bool ModelsKnowPoints = true;
 
         public const int MinRounds = PointsSettings.MinRounds, MaxRoundsLimit = PointsSettings.MaxRoundsLimit, DefaultRounds = 15;
 
@@ -54,6 +55,19 @@ namespace ArenaDecision.Live
             var dir = Path.GetDirectoryName(db);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             using (var s = new SqliteSettings(db)) PointsSettings.SaveMaxRounds(s, rounds);
+        }
+
+        public static bool LoadModelsKnowPoints(string db)
+        {
+            try { using (var s = new SqliteSettings(db)) return PointsSettings.LoadModelsKnowPoints(s); }
+            catch (Exception) { return true; }
+        }
+
+        public static void SaveModelsKnowPoints(string db, bool modelsKnowPoints)
+        {
+            var dir = Path.GetDirectoryName(db);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            using (var s = new SqliteSettings(db)) PointsSettings.SaveModelsKnowPoints(s, modelsKnowPoints);
         }
 
         /// <summary>Spec defaults: seat 1 human, seat 2 the preferred (else first) decision model, seat 3 simple bot.</summary>

@@ -99,7 +99,7 @@ Lo marcado **[decisión mía]** es una propuesta del diseñador que el propietar
 - Un luchador eliminado deja de jugar y conserva sus puntos.
 
 ### 5.2 Objetivo y puntos [decisión mía; aprobado en conjunto por el propietario]
-Gana quien tenga más puntos al final del último nivel; a los modelos se les dice que el objetivo es ganar en cuantas menos rondas mejor, eliminando a todos los rivales (ver §12, punto 7). En cada nivel se juega hasta el máximo de rondas (15 por defecto) o hasta que quede uno.
+Gana quien siga vivo al final y tenga más puntos entre los supervivientes. Los supervivientes empatados en cabeza comparten la victoria. Si todos quedan eliminados, nadie gana. Los modelos reciben ambos objetivos con la misma importancia. Cada nivel acaba en la ronda máxima (15 por defecto) o cuando queda como máximo un luchador vivo.
 
 | Fuente | Puntos iniciales |
 |---|---|
