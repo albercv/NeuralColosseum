@@ -23,6 +23,7 @@ namespace ArenaDecision.Core.Game
                     var from = me.Pos;
                     me.Pos = from.Step(a.Dir!.Value);
                     s.Events.Add(new GameEvent(GameEventKind.Moved, s.Round, me.Id, null, from, me.Pos));
+                    Enter(s, me, me.Id, c);
                     break;
                 }
                 case ActionKind.Strike: DealDamage(s, me.Id, t!, c.StrikeDamage, false, c, "strike"); break;
@@ -39,6 +40,7 @@ namespace ArenaDecision.Core.Game
                         {
                             t.Pos = landing;
                             s.Events.Add(new GameEvent(GameEventKind.Pushed, s.Round, me.Id, t.Id, from, landing));
+                            Enter(s, t, me.Id, c);
                         }
                     }
                     break;
@@ -63,13 +65,44 @@ namespace ArenaDecision.Core.Game
                 case ActionKind.Heal:
                 {
                     int healed = Math.Min(c.HealAmount, c.MaxHp - me.Hp);
-                    me.Hp += healed; me.Potions--;
+                    me.Hp += healed; me.Potions--; me.PoisonRoundsLeft = 0;
                     s.Events.Add(new GameEvent(GameEventKind.Healed, s.Round, me.Id, amount: healed));
+                    break;
+                }
+                case ActionKind.Detect:
+                {
+                    int found = 0;
+                    foreach (var tr in s.Traps)
+                        if (!me.Knows(tr) && me.Pos.Manhattan(tr.Pos) <= c.DetectRange) { me.KnownTraps.Add(tr.Id); found++; }
+                    s.Events.Add(new GameEvent(GameEventKind.TrapsDetected, s.Round, me.Id, amount: found));
                     break;
                 }
             }
             for (int i = start; i < s.Events.Count; i++) ev.Add(s.Events[i]);
             return ev;
+        }
+
+        /// <summary>`f` has just entered its cell (own move or shove landing): takes the prize there and/or triggers the trap, credited to `sourceId`.</summary>
+        private static void Enter(MatchState s, Fighter f, int sourceId, RulesConfig c)
+        {
+            var prize = s.Prizes.FirstOrDefault(p => p.Pos == f.Pos);
+            if (prize != null)
+            {
+                s.Prizes.Remove(prize);
+                int pts = 0;
+                if (prize.Kind == PrizeKind.Crystal) { pts = c.CrystalPoints; f.Points += pts; }
+                else if (prize.Kind == PrizeKind.Potion) f.Potions = Math.Min(c.MaxPotions, f.Potions + 1);
+                else f.BonusApNextTurn += c.EnergyBonusAp;
+                s.Events.Add(new GameEvent(GameEventKind.PrizeTaken, s.Round, f.Id, null, null, f.Pos, pts, prize.Kind.ToString()));
+            }
+            var trap = s.Traps.FirstOrDefault(t => t.Pos == f.Pos);
+            if (trap == null) return;
+            trap.Triggered = true;
+            int dmg = trap.Kind == TrapKind.Spikes ? Math.Min(c.SpikesDamage, f.Hp) : 0;
+            s.Events.Add(new GameEvent(GameEventKind.TrapTriggered, s.Round, sourceId, f.Id, null, f.Pos, dmg, trap.Kind.ToString()));
+            if (trap.Kind == TrapKind.Spikes) DealDamage(s, sourceId, f, c.SpikesDamage, true, c, "spikes");
+            else if (trap.Kind == TrapKind.Poison) { f.PoisonRoundsLeft = c.PoisonRounds; f.PoisonSourceId = sourceId; }
+            else f.ExhaustedTurnsLeft = c.ExhaustedTurns;
         }
 
         public static int DealDamage(MatchState s, int sourceId, Fighter target, int raw, bool ignoresDefense, RulesConfig c, string detail)

@@ -11,6 +11,8 @@ namespace ArenaDecision.Core.Game
         public IReadOnlyList<Fighter> Fighters { get; }
         public int Round { get; set; } = 1;
         public int Level { get; set; } = 1;
+        public List<Prize> Prizes { get; } = new List<Prize>();
+        public List<Trap> Traps { get; } = new List<Trap>();
         public List<GameEvent> Events { get; } = new List<GameEvent>();
 
         public MatchState(ArenaMap map, IReadOnlyList<Fighter> fighters) { Map = map; Fighters = fighters; }

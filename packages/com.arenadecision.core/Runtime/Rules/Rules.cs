@@ -40,7 +40,8 @@ namespace ArenaDecision.Core.Game
                     Add(ActionKind.Fireball, null, r.Id, c.FireballCost);
             }
             if (!me.Defending) Add(ActionKind.Defend, null, null, c.DefendCost);
-            if (me.Potions > 0 && me.Hp < c.MaxHp) Add(ActionKind.Heal, null, null, c.HealCost);
+            if (me.Potions > 0 && (me.Hp < c.MaxHp || me.PoisonRoundsLeft > 0)) Add(ActionKind.Heal, null, null, c.HealCost);
+            Add(ActionKind.Detect, null, null, c.DetectCost);
             list.Add(new GameAction(ActionKind.EndTurn, me.Id, null, null, 0));
             return list;
         }
