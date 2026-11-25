@@ -318,6 +318,33 @@ namespace ArenaDecision.Live
             }
         }
 
+        public void Snap(BoardFighter[] board, int active)
+        {
+            foreach (var s in _shots) if (s.Go != null) { s.Go.SetActive(false); Object.Destroy(s.Go); }
+            foreach (var n in _numbers) if (n.Value != null) { n.Value.gameObject.SetActive(false); Object.Destroy(n.Value.gameObject); }
+            _shots.Clear(); _numbers.Clear(); // `active`: the halo (HaloView) marks it
+            for (int i = 0; i < board.Length; i++)
+            {
+                var b = _bodies[i]; var f = board[i];
+                b.Root.position = b.From = b.To = Pos(f.Pos); b.MoveDur = 0;
+                b.Model.rotation = Quaternion.Euler(0, b.Yaw = f.Yaw, 0);
+                b.Eliminated = f.Eliminated;
+                b.Pose = new Pose { Guard = f.Guard };
+                b.Seq = null; b.ReactEnd = 0; b.HitAt = -1; b.FlashT0 = -99;
+                b.DeathAt = b.DieT0 = f.Eliminated ? float.NegativeInfinity : float.PositiveInfinity;
+                b.Bar.gameObject.SetActive(!f.Eliminated); b.Plate.gameObject.SetActive(!f.Eliminated);
+                Rest(b);
+                Tint(b, f.Eliminated ? Dead : Color.white);
+                if (b.Anim == null || _ctrl == null) continue;
+                string clip = f.Eliminated ? AnimationMap.Death(b.Spec.Skeleton) : b.Pose.Rest(Time.time, b.Spec.Skeleton);
+                b.Cur = AnimationMap.Resolve(clip, c => b.Anim.HasState(0, Animator.StringToHash(c)), b.Spec.Skeleton);
+                b.Anim.speed = 1f;
+                b.Anim.Play(b.Cur, 0, f.Eliminated && b.Cur == clip ? 1f : 0f);
+                b.Anim.Update(0f);
+            }
+            Tick(); // refresh the seat rings even while the playback clock is stopped
+        }
+
         /// <summary>A walk step: the walk loop keeps going while moves chain (see Pose.WalkGrace).</summary>
         public void Slide(int id, Coord to, float dur)
         {

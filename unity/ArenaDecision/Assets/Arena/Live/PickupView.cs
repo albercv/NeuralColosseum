@@ -110,11 +110,17 @@ namespace ArenaDecision.Live
         /// <summary>New match: forgets every prize, trap and hint.</summary>
         public void Reset()
         {
-            if (_root != null) Destroy(_root.gameObject);
+            if (_root != null) { _root.gameObject.SetActive(false); Destroy(_root.gameObject); }
             _root = new GameObject("pickups").transform; _root.SetParent(transform, false);
             _prizes = new GameObject("prizes").transform; _prizes.SetParent(_root, false);
             _traps = new GameObject("traps").transform; _traps.SetParent(_root, false);
             _prizeAt.Clear(); _bobAt.Clear(); _bobs.Clear(); _bobY.Clear(); _spins.Clear(); _pulses.Clear(); _pulseBase.Clear(); _faces.Clear(); _trapKey = ""; _t0 = Time.time;
+        }
+
+        public void Snap(IReadOnlyDictionary<Coord, PrizeKind> prizes)
+        {
+            Reset();
+            foreach (var prize in prizes) SpawnPrize(prize.Key, prize.Value);
         }
 
         private GameObject Prim(PrimitiveType t, Transform parent, Vector3 pos, Vector3 scale, Color c)

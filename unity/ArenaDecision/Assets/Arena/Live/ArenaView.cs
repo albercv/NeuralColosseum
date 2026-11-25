@@ -69,6 +69,18 @@ namespace ArenaDecision.Live
         }
 
         public void SetHp(FighterSnap[] snap) { Init(); _fighters.SetHp(snap); _halo.SetFighters(snap); }
+        public void Snap(PlaybackState state)
+        {
+            Init();
+            _effects.Clear();
+            _fighters.Snap(state.Board, state.BoardActive);
+            SetHp(state.Fighters);
+            _halo.SetActive(state.BoardActive);
+            if (state.Terminal != null) _halo.ResetState(); // the match is over: no halo, no crown
+            _effects.SnapLoops(state.Board, Time.time);
+            _rig.Snap(state.Following);
+            _kit.Billboard();
+        }
         public void Slide(int id, Coord to, float dur) { Init(); _fighters.Slide(id, to, dur); }
         public void Push(int id, Coord to, float dur) { Init(); _fighters.Push(id, to, dur); }
         /// <summary>An attack hit: the attacker plays its clip, the victim reacts. Returns the playback wait.</summary>

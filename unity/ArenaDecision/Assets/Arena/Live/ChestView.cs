@@ -32,7 +32,13 @@ namespace ArenaDecision.Live
             }
         }
 
-        public void Clear() { Chest = null; KeyCell = null; Carrier = -1; }
+        public void Clear() { Chest = null; KeyCell = null; Carrier = -1; Contents = default; }
+        public ChestState Copy() => (ChestState)MemberwiseClone();
+
+        public void CopyFrom(ChestState state)
+        {
+            Chest = state.Chest; Contents = state.Contents; KeyCell = state.KeyCell; Carrier = state.Carrier;
+        }
     }
 
     /// <summary>KayKit chest_gold on its cell and the key on its cell or floating over the carrier's head, both with a gentle glow. The chest pops and vanishes when opened.</summary>
@@ -59,7 +65,7 @@ namespace ArenaDecision.Live
         /// <summary>New match: nothing on the board.</summary>
         public void Reset()
         {
-            if (_root != null) Destroy(_root.gameObject);
+            if (_root != null) { _root.gameObject.SetActive(false); Destroy(_root.gameObject); }
             _root = new GameObject("chest").transform; _root.SetParent(transform, false);
             _chest = _key = null; _chestLight = null; _vanishing.Clear(); _s.Clear(); _t0 = Time.time;
         }
@@ -80,11 +86,8 @@ namespace ArenaDecision.Live
             if (e.Kind == GameEventKind.ChestSpawned)
             {
                 Drop(ref _chest); Drop(ref _key);
-                var cell = _s.Chest.Value;
-                bool body = _v.HasEliminatedBody(cell);
-                _chest = Build(true, body ? 0.65f : 0.85f, new Color(1f, 0.82f, 0.3f));
-                _chest.position = At(cell, 0.05f) + (body ? new Vector3(0.17f, 0.15f, 0.17f) : Vector3.zero);
-                _key = Build(false, KeySize, new Color(0.7f, 0.95f, 1f));
+                BuildChest(_s.Chest.Value);
+                _key = BuildKey();
             }
             else if (e.Kind == GameEventKind.ChestOpened)
             {
@@ -94,6 +97,24 @@ namespace ArenaDecision.Live
             }
             Place();
         }
+
+        public void Snap(ChestState state)
+        {
+            Reset();
+            _s.CopyFrom(state);
+            if (_s.Chest.HasValue) BuildChest(_s.Chest.Value);
+            if (_s.KeyCell.HasValue || _s.Carrier >= 0) _key = BuildKey();
+            Place();
+        }
+
+        private void BuildChest(Coord cell)
+        {
+            bool body = _v.HasEliminatedBody(cell);
+            _chest = Build(true, body ? 0.65f : 0.85f, new Color(1f, 0.82f, 0.3f));
+            _chest.position = At(cell, 0.05f) + (body ? new Vector3(0.17f, 0.15f, 0.17f) : Vector3.zero);
+        }
+
+        private Transform BuildKey() => Build(false, KeySize, new Color(0.7f, 0.95f, 1f));
 
         private void Drop(ref Transform t) { if (t != null) Destroy(t.gameObject); t = null; }
 
