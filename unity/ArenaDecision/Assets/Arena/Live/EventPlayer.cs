@@ -33,6 +33,7 @@ namespace ArenaDecision.Live
         public List<KeyValuePair<char, string>> Choices;
         public Dictionary<PadSlot, string> Details; // cross buttons: destination cell + distance hint
         public List<Direction> MoveDirs; // directions with a legal move (null: unknown)
+        public bool More; // a fireball's hit with later hits in the same batch: playback does not wait, all victims react together
         public int Gen; // match generation; items of an abandoned match are dropped
     }
 
@@ -115,7 +116,8 @@ namespace ArenaDecision.Live
         public void OnEvents(IReadOnlyList<GameEvent> events)
         {
             var snap = Snap(); // state after the whole batch; shown from its first event on
-            foreach (var e in events) Q(new LiveItem { Kind = ItemKind.Event, Event = e, Snap = snap });
+            var more = AnimationMap.Concurrent(events);
+            for (int i = 0; i < events.Count; i++) Q(new LiveItem { Kind = ItemKind.Event, Event = events[i], Snap = snap, More = more[i] });
         }
 
         public void Finish(MatchResult r)
@@ -282,7 +284,7 @@ namespace ArenaDecision.Live
             switch (it.Kind)
             {
                 case ItemKind.Init:
-                    view.Build(it.Map, it.Names, it.Positions, human != null);
+                    view.Build(it.Map, it.Names, it.Positions, human != null, humanId);
                     _names = it.Names;
                     hud.Init(it.Names, it.Labels);
                     hud.SetFighters(it.Snap);
@@ -290,6 +292,7 @@ namespace ArenaDecision.Live
                 case ItemKind.TurnStarting:
                     _think = 0;
                     hud.SetActive(it.FighterId);
+                    view.SetActive(it.FighterId);
                     hud.SetThink(0);
                     hud.ShowLoading(it.FighterId);
                     if (human != null) { if (it.FighterId == humanId) view.SetPlayerView(humanId); else view.SetOverview(); }
@@ -307,7 +310,7 @@ namespace ArenaDecision.Live
                     if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return 0.3f;
                 case ItemKind.Event:
-                    return PlayEvent(it.Event);
+                    { float w = PlayEvent(it.Event); return it.More ? 0 : w; }
                 case ItemKind.HumanChoice:
                     if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
                     _choosing = true; _shown = it.Request; _targets = null;
@@ -346,18 +349,20 @@ namespace ArenaDecision.Live
                     if (round == 5) Shot("02-round5.png", 0.25f);
                     return 0;
                 case GameEventKind.Moved:
-                    view.Slide(e.ActorId, e.To.Value, 0.2f);
-                    return 0.2f;
+                    view.Slide(e.ActorId, e.To.Value, AnimationMap.MovePerCell);
+                    return AnimationMap.MovePerCell;
                 case GameEventKind.Pushed:
-                    view.Slide(e.TargetId.Value, e.To.Value, 0.15f);
+                    view.Push(e.TargetId.Value, e.To.Value, 0.15f);
                     return 0.15f;
                 case GameEventKind.Damaged:
-                    view.Damage(e.TargetId.Value, e.Amount ?? 0);
-                    return 0.4f;
+                    return view.Strike(e.ActorId, e.TargetId.Value, e.Amount ?? 0, e.Detail);
+                case GameEventKind.Defended:
+                case GameEventKind.Healed:
+                    return view.Act(e.Kind, e.ActorId);
                 case GameEventKind.Eliminated:
                     view.Eliminate(e.TargetId.Value);
                     if (e.TargetId == humanId) view.SetOverview();
-                    return 0.6f;
+                    return 0.4f;
                 default:
                     return 0;
             }
