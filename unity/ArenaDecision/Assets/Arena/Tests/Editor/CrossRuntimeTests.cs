@@ -10,7 +10,7 @@ namespace ArenaDecision.EditorTests
     public class CrossRuntimeTests
     {
         // Same constant as dotnet/Tests/Core/CrossRuntimeTests.cs.
-        private const string PinnedHash = "821cdc6929d62057450b8c157abaaf187ec1c40e0a549566f37f642c3b482ec6";
+        private const string PinnedHash = "0fdeffc9ec19a3d8c63b89693be7492fd8ffeef1f10e1a9946faed9d15ae078a";
 
         [Test]
         public void SameEventHash_AsDotnet()

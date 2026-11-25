@@ -10,21 +10,21 @@ namespace ArenaDecision.Core.Grid
         {
             if (level != 1) throw new ArgumentOutOfRangeException(nameof(level), "Only level 1 exists");
             if (players < 2 || players > 8) throw new ArgumentOutOfRangeException(nameof(players));
-            int size = 12 + Math.Max(0, players - 4);
+            int size = 16 + Math.Max(0, players - 4);
 
-            // Perimeter cells, clockwise.
-            var ring = new List<Coord>();
-            for (int x = 0; x < size; x++) ring.Add(new Coord(x, 0));
-            for (int y = 1; y < size; y++) ring.Add(new Coord(size - 1, y));
-            for (int x = size - 2; x >= 0; x--) ring.Add(new Coord(x, size - 1));
-            for (int y = size - 2; y >= 1; y--) ring.Add(new Coord(0, y));
-
-            int start = rng.NextInt(ring.Count), step = ring.Count / players;
+            // Random cells anywhere, at least 6 apart (Manhattan).
             var spawns = new List<Coord>();
-            for (int i = 0; i < players; i++) spawns.Add(ring[(start + i * step) % ring.Count]);
-            foreach (var a in spawns)
-                foreach (var b in spawns)
-                    if (!a.Equals(b) && a.Manhattan(b) < 3) throw new InvalidOperationException("Spawns too close");
+            for (int restart = 0; spawns.Count < players; restart++)
+            {
+                if (restart >= 1000) throw new InvalidOperationException("Could not place spawns");
+                spawns.Clear();
+                for (int rejected = 0; spawns.Count < players && rejected < 200;)
+                {
+                    var c = new Coord(rng.NextInt(size), rng.NextInt(size));
+                    if (spawns.Exists(s => s.Manhattan(c) < 6)) rejected++;
+                    else spawns.Add(c);
+                }
+            }
 
             var candidates = new List<Coord>();
             for (int x = 1; x < size - 1; x++)

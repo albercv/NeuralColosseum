@@ -15,7 +15,7 @@ namespace ArenaDecision.Tests.Core
             return l;
         }
 
-        [Theory] [InlineData(2, 12)] [InlineData(4, 12)] [InlineData(6, 14)] [InlineData(8, 16)]
+        [Theory] [InlineData(2, 16)] [InlineData(4, 16)] [InlineData(5, 17)] [InlineData(8, 20)]
         public void Size_GrowsWithPlayers(int players, int size) =>
             Assert.Equal(size, MapGenerator.Generate(1, players, new SeededRng(1)).Size);
 
@@ -27,6 +27,36 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(4, m.Spawns.Distinct().Count());
             Assert.All(m.Spawns, s => Assert.False(m.IsWall(s)));
             foreach (var a in m.Spawns) foreach (var b in m.Spawns) if (!a.Equals(b)) Assert.True(a.Manhattan(b) >= 3);
+        }
+
+        [Fact]
+        public void Spawns_AreRandom_Spaced_AndClear()
+        {
+            for (int players = 2; players <= 8; players++)
+                for (ulong seed = 0; seed < 500; seed++)
+                {
+                    var m = MapGenerator.Generate(1, players, new SeededRng(seed));
+                    Assert.Equal(players, m.Spawns.Count);
+                    foreach (var a in m.Spawns)
+                    {
+                        Assert.DoesNotContain(AllCells(m), c => m.IsWall(c) && c.Chebyshev(a) <= 1);
+                        foreach (var b in m.Spawns) if (!a.Equals(b)) Assert.True(a.Manhattan(b) >= 6);
+                    }
+                    Assert.Equal(m.Size * m.Size / 8, AllCells(m).Count(m.IsWall));
+                    Assert.True(MapGenerator.FloorConnected(m));
+                }
+        }
+
+        [Fact]
+        public void Spawns_NotAlwaysOnEdge()
+        {
+            bool inner = false;
+            for (ulong seed = 0; seed < 50 && !inner; seed++)
+            {
+                var m = MapGenerator.Generate(1, 4, new SeededRng(seed));
+                inner = m.Spawns.Any(s => s.X >= 1 && s.X <= m.Size - 2 && s.Y >= 1 && s.Y <= m.Size - 2);
+            }
+            Assert.True(inner);
         }
 
         [Fact]
@@ -57,7 +87,7 @@ namespace ArenaDecision.Tests.Core
                 for (ulong seed = 1; seed <= 5; seed++)
                 {
                     var m = MapGenerator.Generate(1, players, new SeededRng(seed));
-                    Assert.Equal(12 + System.Math.Max(0, players - 4), m.Size);
+                    Assert.Equal(16 + System.Math.Max(0, players - 4), m.Size);
                     Assert.Equal(m.Size * m.Size / 8, AllCells(m).Count(m.IsWall));
                     Assert.True(MapGenerator.FloorConnected(m));
                 }

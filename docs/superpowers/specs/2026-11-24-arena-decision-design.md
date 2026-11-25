@@ -115,7 +115,7 @@ Una partida son 5 niveles seguidos. La vida, los estados y las pociones se reini
 
 | Nivel | Arena | Novedad |
 |---|---|---|
-| 1 | 12×12 (hasta 16×16 con 8 jugadores) | Solo combate y eliminaciones. Sin trampas. |
+| 1 | 16×16 (hasta 20×20 con 8 jugadores) | Solo combate y eliminaciones. Sin trampas. |
 | 2 | 9×9 | Cristales; trampas de pinchos y veneno. |
 | 3 | 10×10 | Zona de control; jaula con puzzle; altares. |
 | 4 | 10×10 | Lava (pisarla o acabar en ella: −40); una zona segura que se va cerrando cada 3 rondas (quien acaba la ronda fuera pierde 10 de vida); niebla y agotamiento. |
@@ -338,3 +338,5 @@ Para el primer hito bastan los pequeños (nimble-v3, pplx-decider-flash y tev1, 
 - **Disco**: tras el roster (unos 71 GB) y Unity (15–20 GB) quedan unos 25 GB libres. Mitigación: no descargar más modelos sin quitar otros.
 - **Ruido en el ranking** por la suerte y los pactos. Mitigación: semillas, rotación del orden y muchas partidas.
 - **Arte**: los packs gratuitos pueden no cubrir todas las animaciones (§10.5).
+
+7. **Mapas aún más grandes y salidas aleatorias (2026-11-25).** Lado 16 + máx(0, jugadores − 4) (de 16×16 a 20×20); muros = lado² / 8. Las salidas son celdas aleatorias de todo el mapa, a distancia Manhattan ≥ 6 entre sí y sin muros a distancia Chebyshev ≤ 1; el suelo sigue conectado.
