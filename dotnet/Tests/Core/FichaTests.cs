@@ -150,11 +150,31 @@ namespace ArenaDecision.Tests.Core
         [Fact] public void Ficha_HintRange_Boundary3Vs4Steps()
         {
             var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "e1"));
-            s.Traps.Add(new Trap(0, Coord.Parse("a4"), TrapKind.Spikes, Coord.Parse("c4")));  // 3 steps from c1
-            s.Traps.Add(new Trap(1, Coord.Parse("a5"), TrapKind.Poison, Coord.Parse("c5")));  // 4 steps
+            s.Traps.Add(new Trap(0, Coord.Parse("b4"), TrapKind.Spikes, Coord.Parse("c4")));  // 3 steps from c1
+            s.Traps.Add(new Trap(1, Coord.Parse("b5"), TrapKind.Poison, Coord.Parse("c5")));  // 4 steps
             var f = FichaBuilder.Build(s, 0, RulesConfig.Default);
             Assert.Contains("HINTS: cracked floor at c4\n", f);
             Assert.DoesNotContain("sulphur", f);
+        }
+
+        [Fact] public void Ficha_Last_DetectWithOnlyKnownTraps_SaysNoNew()
+        {
+            var s = S();
+            s.Traps.Add(new Trap(0, Coord.Parse("c2"), TrapKind.Spikes, Coord.Parse("d2")));
+            s.Traps.Add(new Trap(1, Coord.Parse("b1"), TrapKind.Poison, Coord.Parse("b2")));
+            s.Fighters[0].KnownTraps.Add(0); s.Fighters[0].KnownTraps.Add(1);
+            s.Events.Add(new GameEvent(GameEventKind.TrapsDetected, 5, 0, amount: 0));
+            Assert.Equal(new[] { "R5 you detected no new traps (2 known nearby)" }, LastLines(FichaBuilder.Build(s, 0, RulesConfig.Default)));
+        }
+
+        [Fact] public void Ficha_RulesLine_NonDefaultValues_EveryFieldWired()
+        {
+            var c = new RulesConfig { CrystalPoints = 61, MaxPotions = 4, EnergyBonusAp = 6, SpikesDamage = 17, PoisonDamage = 8, PoisonRounds = 5,
+                ExhaustedAp = 7, ExhaustedTurns = 4, DetectCost = 9, DetectRange = 6 };
+            Assert.Contains("Prizes are taken by stepping on them: crystal +61 points, potion +1 potion (max 4), energy +6 AP next turn. "
+                + "Hidden traps trigger every time you step on them: spikes -17 hp, poison -8 hp per round for 5 rounds (Heal cures it), "
+                + "exhaustion 7 AP per turn for 4 turns. A hint marks a hidden trap on a cell next to it (up, down, left or right). "
+                + "Detect traps 9 AP: reveals traps within 6 cells, only to you.\n", FichaBuilder.RulesPrefix(c));
         }
 
         [Fact] public void Ficha_Last_OwnDetectAndPrize_NoTrapPositions_NoOthers()
@@ -168,7 +188,6 @@ namespace ArenaDecision.Tests.Core
             s.Events.Add(new GameEvent(GameEventKind.PrizeTaken, 5, 1, null, null, Coord.Parse("e4"), 0, "Potion"));
             var last = LastLines(FichaBuilder.Build(s, 0, RulesConfig.Default));
             Assert.Equal(new[] { "R5 you detected 2 traps", "R5 you detected no traps", "R5 you picked up a crystal (+50)" }, last);
-            Assert.DoesNotContain("c2", string.Join("|", last));
         }
 
         [Fact] public void Ficha_Budget_20x20_8Players_CapsAndLastHold()
@@ -178,7 +197,7 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(20, s.Map.Size);
             Assert.Equal(16, s.Traps.Count);
             for (int i = 0; i < 5; i++) s.Fighters[0].KnownTraps.Add(s.Traps[i].Id);
-            s.Fighters[0].Pos = s.Traps[5].HintPos; // next to several hidden-trap hints
+            s.Fighters[0].Pos = s.Traps[5].HintPos; // standing on a hint cell: at least one HINTS entry
             for (int i = 0; i < 40; i++) s.Events.Add(new GameEvent(GameEventKind.Moved, 1, 0, null, Coord.Parse("a1"), Coord.Parse("a2")));
             var f = FichaBuilder.Build(s, 0, RulesConfig.Default);
             Line(f, "PRIZES: ", 5); Line(f, "KNOWN TRAPS: ", 5);

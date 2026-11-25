@@ -310,6 +310,43 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(0, s.Fighters[first].Points);
         }
 
+        [Fact] public void PoisonTick_IgnoresDefend()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "f6"), ("C", "a6"));
+            var e = new MatchEngine(s, C, new SeededRng(7));
+            for (int i = 0; i < 3; i++) { e.BeginNextTurn(); e.EndTurn(); }
+            s.Fighters[0].PoisonRoundsLeft = 2; s.Fighters[0].PoisonSourceId = 1; s.Fighters[0].Defending = true;
+            e.BeginNextTurn(); // closes round 1: poison tick
+            Assert.Equal(100 - C.PoisonDamage, s.Fighters[0].Hp);
+        }
+
+        [Fact] public void LastStandingFinish_RunsNoPoisonTick()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c2"), ("B", "c3"));
+            var e = new MatchEngine(s, C, new SeededRng(7));
+            int first = e.BeginNextTurn()!.Value; e.EndTurn();
+            int second = e.BeginNextTurn()!.Value;
+            s.Fighters[first].Hp = 10;
+            s.Fighters[second].PoisonRoundsLeft = 2; s.Fighters[second].PoisonSourceId = first;
+            Do(s, second, ActionKind.Strike, first);
+            e.EndTurn();
+            Assert.True(e.LevelOver);
+            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.PoisonTick);
+            Assert.Equal(100, s.Fighters[second].Hp);
+            Assert.Equal(2, s.Fighters[second].PoisonRoundsLeft);
+        }
+
+        [Fact] public void Heal_Describe_MentionsPoisonCure()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "c2"), ("B", "f6"));
+            s.Fighters[0].Hp = 50;
+            Assert.Equal("Heal (3 AP, +25 hp, potions left 0)", Find(s, 0, ActionKind.Heal).Describe(s, C));
+            s.Fighters[0].PoisonRoundsLeft = 2;
+            Assert.Equal("Heal (3 AP, +25 hp, cures poison, potions left 0)", Find(s, 0, ActionKind.Heal).Describe(s, C));
+            s.Fighters[0].Hp = 100;
+            Assert.Equal("Heal (3 AP, cures poison, potions left 0)", Find(s, 0, ActionKind.Heal).Describe(s, C));
+        }
+
         [Fact] public void NoPrizeSpawn_AtMaxRound_EvenWithRoom()
         {
             var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "f6"));
@@ -330,7 +367,7 @@ namespace ArenaDecision.Tests.Core
             var s = MatchState.ForTest(Open(8), ("A", "c3"), ("B", "h8"));
             s.Traps.Add(new Trap(0, Coord.Parse("d5"), TrapKind.Spikes, Coord.Parse("d6"))); // Manhattan 3, Chebyshev 2
             s.Traps.Add(new Trap(1, Coord.Parse("c5"), TrapKind.Poison, Coord.Parse("c6")));
-            s.Traps.Add(new Trap(2, Coord.Parse("d4"), TrapKind.Poison, Coord.Parse("d3"))) ;
+            s.Traps.Add(new Trap(2, Coord.Parse("d4"), TrapKind.Poison, Coord.Parse("d3")));
             s.Traps[2].Triggered = true; // already known to everyone
             Assert.Equal(1, Do(s, 0, ActionKind.Detect).Single().Amount);
             Assert.False(s.Fighters[0].Knows(s.Traps[0]));
@@ -380,8 +417,6 @@ namespace ArenaDecision.Tests.Core
         [Fact] public void Prizes_NeverOnHintCells()
         {
             var s = MatchState.ForTest(ArenaMap.FromAscii("##.", "#01"), ("A", "b1"), ("B", "c1"));
-            s.Traps.Add(new Trap(0, Coord.Parse("c2"), TrapKind.Spikes, Coord.Parse("c2")));
-            s.Traps.Clear();
             s.Traps.Add(new Trap(0, Coord.Parse("a1"), TrapKind.Spikes, Coord.Parse("c2")));
             Assert.False(PickupPlacer.TrySpawnPrize(s, new SeededRng(1)));
             for (int players = 2; players <= 8; players++)

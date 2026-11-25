@@ -31,6 +31,7 @@ namespace ArenaDecision.Live
                 case ActionKind.Shove: return a == null ? "Empujar…" : "Empujar a " + t + (a.Dir is Direction sd ? " " + Toward(sd) : "");
                 case ActionKind.Defend: return "Defenderse";
                 case ActionKind.Heal: return "Curarse";
+                case ActionKind.Detect: return "Detectar trampas";
                 case ActionKind.EndTurn: return "Terminar turno";
                 default: return o.Text;
             }
@@ -71,7 +72,8 @@ namespace ArenaDecision.Live
                     return "Bola de fuego sobre " + N(t) + " (" + pa + also + ")";
                 }
                 case ActionKind.Defend: return "Defenderse (" + pa + ")";
-                case ActionKind.Heal: return "Curarse (" + pa + " · +" + c.HealAmount + " vida)";
+                case ActionKind.Heal: return "Curarse (" + pa + (actor.Hp < c.MaxHp ? " · +" + c.HealAmount + " vida" : "") + (actor.PoisonRoundsLeft > 0 ? " · cura el veneno" : "") + ")";
+                case ActionKind.Detect: return "Detectar trampas (" + pa + " · descubre las trampas a " + c.DetectRange + " casillas o menos)";
                 default: return actor.Ap > 0 ? "Terminar turno (te quedan " + actor.Ap + " PA sin usar)" : "Terminar turno";
             }
         }

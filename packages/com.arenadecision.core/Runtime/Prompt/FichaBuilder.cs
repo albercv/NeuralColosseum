@@ -84,8 +84,8 @@ namespace ArenaDecision.Core.Prompt
                     .Append(flags.Count == 0 ? "-" : string.Join(",", flags)).Append('\n');
             }
 
-            var last = s.Events.Where(e => (e.ActorId == me.Id || e.TargetId == me.Id) && Line(s, me.Id, e) != null)
-                .Select(e => Line(s, me.Id, e)!).ToList();
+            var last = s.Events.Where(e => (e.ActorId == me.Id || e.TargetId == me.Id) && Line(s, c, me, e) != null)
+                .Select(e => Line(s, c, me, e)!).ToList();
             if (last.Count > MaxLast) last = last.GetRange(last.Count - MaxLast, MaxLast);
 
             // Drop the oldest LAST lines until the ficha fits the budget.
@@ -102,8 +102,16 @@ namespace ArenaDecision.Core.Prompt
         private static string HintText(TrapKind k) =>
             k == TrapKind.Spikes ? "cracked floor" : k == TrapKind.Poison ? "smell of sulphur" : "heavy air";
 
-        private static string? Line(MatchState s, int me, GameEvent e)
+        // Known traps near the fighter now (the event does not carry its position): a Detect that finds nothing new is not "the area is clear".
+        private static string NoNewTraps(MatchState s, RulesConfig c, Fighter me)
         {
+            int known = s.Traps.Count(t => me.Knows(t) && me.Pos.Manhattan(t.Pos) <= c.DetectRange);
+            return known == 0 ? "no traps" : "no new traps (" + known + " known nearby)";
+        }
+
+        private static string? Line(MatchState s, RulesConfig c, Fighter meF, GameEvent e)
+        {
+            int me = meF.Id;
             string Who(int? id) => id == me ? "you" : id.HasValue && id.Value >= 0 && id.Value < s.Fighters.Count ? s.Fighters[id.Value].Name : "fire";
             string r = "R" + e.Round + " ";
             switch (e.Kind)
@@ -115,7 +123,7 @@ namespace ArenaDecision.Core.Prompt
                 case GameEventKind.Healed: return r + Who(e.ActorId) + " healed +" + e.Amount;
                 case GameEventKind.Burned: return r + Who(e.ActorId) + " burned " + Who(e.TargetId);
                 case GameEventKind.TrapsDetected:
-                    return e.ActorId == me ? r + "you detected " + (e.Amount > 0 ? e.Amount + (e.Amount == 1 ? " trap" : " traps") : "no traps") : null;
+                    return e.ActorId == me ? r + "you detected " + (e.Amount > 0 ? e.Amount + (e.Amount == 1 ? " trap" : " traps") : NoNewTraps(s, c, meF)) : null;
                 case GameEventKind.PrizeTaken:
                     return e.ActorId == me ? r + "you picked up " + (e.Detail == "Crystal" ? "a crystal (+" + e.Amount + ")" : e.Detail == "Potion" ? "a potion" : "an energy boost") : null;
                 case GameEventKind.Eliminated: return r + Who(e.TargetId) + " eliminated by " + Who(e.ActorId);
