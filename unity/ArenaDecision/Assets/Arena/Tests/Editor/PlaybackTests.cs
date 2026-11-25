@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using ArenaDecision.Core.Game;
 using ArenaDecision.Core.Grid;
+using ArenaDecision.Core.Prompt;
 using ArenaDecision.Live;
 using NUnit.Framework;
 
@@ -14,6 +15,39 @@ namespace ArenaDecision.EditorTests
         private static LiveItem Event(GameEventKind kind, int round = 1, int actor = -1, int? target = null,
             Coord? from = null, Coord? to = null, int? amount = null, string detail = "") =>
             new LiveItem { Kind = ItemKind.Event, Event = new GameEvent(kind, round, actor, target, from, to, amount, detail) };
+
+        [Test]
+        public void StrategyFollowsActionAndRoundPlaybackAcrossAChange()
+        {
+            var history = new PlaybackHistory();
+            history.Append(new LiveItem { Kind = ItemKind.Init, Names = new[] { "Flash", "Tú" }, Positions = new[] { A, D } });
+            history.Append(Event(GameEventKind.RoundStarted, amount: 1));
+            history.Append(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = 0 });
+            history.Append(new LiveItem { Kind = ItemKind.Decision, FighterId = 0, Action = ActionKind.Defend,
+                Plan = new DeclaredPlan(FighterStrategy.Stealth, 0.64, 1) });
+            history.Append(Event(GameEventKind.Defended, actor: 0));
+            history.Append(Event(GameEventKind.RoundStarted, round: 6, amount: 6));
+            history.Append(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = 0 });
+            history.Append(new LiveItem { Kind = ItemKind.Decision, FighterId = 0, Action = ActionKind.EndTurn,
+                Plan = new DeclaredPlan(FighterStrategy.Extermination, 0.82, 6) });
+            history.Append(Event(GameEventKind.TurnEnded, round: 6, actor: 0));
+            history.Append(Event(GameEventKind.RoundStarted, round: 7, amount: 7));
+            history.Append(new LiveItem { Kind = ItemKind.Decision, FighterId = 0, Action = ActionKind.EndTurn });
+
+            Assert.AreEqual(FighterStrategy.Extermination, history.At(history.Head).Cards[0].Plan.Value.Strategy);
+            int beforeChange = history.PreviousAction(9);
+            Assert.AreEqual(7, beforeChange);
+            var restored = history.At(beforeChange);
+            Assert.AreEqual(FighterStrategy.Stealth, restored.Cards[0].Plan.Value.Strategy);
+            Assert.AreEqual(0.64, restored.Cards[0].Plan.Value.Probability);
+            Assert.IsNull(restored.Cards[1].Plan);
+            int afterChange = history.NextAction(beforeChange);
+            for (int i = beforeChange + 1; i <= afterChange; i++) history.ApplyAt(restored, i);
+            Assert.AreEqual(FighterStrategy.Extermination, restored.Cards[0].Plan.Value.Strategy);
+            Assert.AreEqual(0.82, restored.Cards[0].Plan.Value.Probability);
+            Assert.AreEqual(FighterStrategy.Stealth, history.At(history.PreviousRound(9)).Cards[0].Plan.Value.Strategy);
+            Assert.IsNull(history.At(3).Cards[0].Plan);
+        }
 
         private static LiveItem[] Items()
         {

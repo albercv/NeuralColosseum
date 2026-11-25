@@ -427,8 +427,9 @@ namespace ArenaDecision.Tests.Core
             foreach (int who in new[] { 0, 3 }) for (int i = 0; i < 20; i++) s.Events.Add(new GameEvent(GameEventKind.Moved, 12, who, null, new Coord(1, 1), new Coord(1, 2)));
             foreach (int id in new[] { 0, 3 })
             {
-                var f = FichaBuilder.Build(s, id, C);
+                var f = FichaBuilder.Build(s, id, C, FighterStrategy.Stealth);
                 Assert.True(f.Length <= FichaBuilder.MaxChars, f.Length.ToString());
+                Assert.Contains("YOUR STRATEGY: stealth — stay unnoticed, keep to your area and look for treasures", f.Split('\n'));
                 Assert.Contains("CHEST at " + s.Chest!.Pos.Name, f);
                 Assert.Equal(FichaBuilder.MaxLast, f.Substring(f.IndexOf("LAST:", StringComparison.Ordinal)).Split('\n').Skip(1).Count(l => l.Length > 0)); // memory not pushed out
             }

@@ -24,7 +24,8 @@ namespace ArenaDecision.Core.Brains
                 ?? opts.FirstOrDefault(o => o.Action != null && o.Action.Kind == ActionKind.EndTurn)
                 ?? opts[0];
             var probs = opts.ToDictionary(o => o.Letter, o => o.Letter == pick.Letter ? 1.0 : 0.0);
-            return Task.FromResult(new BrainChoice(pick.Letter, probs, 1.0));
+            return Task.FromResult(new BrainChoice(pick.Letter, probs, 1.0,
+                r.StrategyQuestion == null ? null : StrategyPlan.FixedChoice(FighterStrategy.Extermination)));
         }
 
         private static GameAction Intend(DecisionRequest r)

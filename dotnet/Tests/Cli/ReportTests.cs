@@ -121,6 +121,21 @@ namespace ArenaDecision.Tests.Cli
         }
 
         [Fact]
+        public void Render_StrategySharesUseDeclarationsPerModel()
+        {
+            var declarations = new[]
+            {
+                new StrategyCountRow { Name = "M", Letter = "B", Count = 1 },
+                new StrategyCountRow { Name = "M", Letter = "A", Count = 3 },
+                new StrategyCountRow { Name = "RANDOM", Letter = "F", Count = 20 },
+            };
+            var text = Report.Render(Rows(14, 90), strategyCounts: declarations);
+            Assert.Contains("M · estrategias (4): stealth 75.0% · extermination 25.0%", text);
+            Assert.DoesNotContain("RANDOM · estrategias", text);
+            Assert.DoesNotContain("estrategias", Report.Render(Rows(14, 90)));
+        }
+
+        [Fact]
         public void Render_GroupsByExactName_AndVerdictForDigitSuffixedModel()
         {
             var rows = Sums("FOO-8", 10, 10, 100, 0, 100);

@@ -31,10 +31,10 @@ Estos modelos de decisión **no escriben texto**: eligen una opción y dan proba
    - **Sigilo:** pasar desapercibido, quedarme en mi zona y buscar tesoros.
    - **Exterminio:** eliminar a todos.
    - **Armamento:** conseguir las mejores armas y el cofre.
-   - **Diplomacia:** aliarme con todos los que pueda (cuando existan las alianzas, §7).
+   - **Diplomacia:** evitar enemistades y mantener una relación amistosa con los rivales. Las alianzas se diseñarán más adelante (§7).
    - **Supervivencia:** evitar peleas y llegar vivo al final.
    - **Oportunista:** atacar al más débil cuando convenga.
-   En pantalla: la estrategia de cada jugador en el marcador (icono + palabra) y en su tarjeta («Estrategia: Sigilo (64 %)»), con un aviso cuando la cambia («Flash cambia a Exterminio»). Su estrategia vigente entra en su ficha como memoria («YOUR STRATEGY: stealth — stay in your area, look for treasures»). Los bots declaran una fija (Azar: Oportunista al azar; Cazador: Exterminio).
+   La pregunta va en la primera decisión de las rondas 1, 6, 11, 16 y sucesivas. Si el turno termina sin respuesta, pasa a la siguiente decisión. El modelo puede mantener su estrategia o cambiarla. En pantalla se ve en el marcador y en su tarjeta («Estrategia: Sigilo (64 %)»), con un aviso cuando la cambia («Flash cambia a Exterminio»). La ficha guarda la estrategia vigente («YOUR STRATEGY: stealth — stay unnoticed, keep to your area and look for treasures»). Azar declara siempre Oportunista y Cazador, Exterminio. El asiento humano queda sin declaración.
 - Resumen de partida **[decisión mía]**: en la tarjeta, reparto de sus acciones por intención («premios 55 % · ataque 30 % · huida 15 %»).
 
 ## 7. Alianzas (anotado para después, pedido del propietario)

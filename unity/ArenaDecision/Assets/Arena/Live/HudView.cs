@@ -17,7 +17,7 @@ namespace ArenaDecision.Live
         private static readonly int MaxHp = RulesConfig.Default.MaxHp, MaxAp = RulesConfig.Default.ActionPoints;
         public const string Warning = "❗";
 
-        private sealed class Seat { public VisualElement Box, Fill; public Label Warn, Pts; }
+        private sealed class Seat { public VisualElement Box, Fill, Plan; public Label Warn, Pts, PlanName; }
 
         public Action onAbandon, onRematch, onMenu; // set by ArenaBootstrap
         public Action<float, float, float> onLayout; // (scoreboard, card, choice panel) as fractions of the screen; for the camera fit
@@ -27,7 +27,7 @@ namespace ArenaDecision.Live
         private VisualElement _notes;
         private Label _legend, _chestLine;
         private readonly List<KeyValuePair<float, Label>> _noteList = new List<KeyValuePair<float, Label>>();
-        private Label _why, _strategy, _fx, _cardDot, _round, _overlay, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
+        private Label _why, _strategy, _plan, _fx, _cardDot, _round, _overlay, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
         private readonly List<Label> _optLabel = new List<Label>();
@@ -35,7 +35,7 @@ namespace ArenaDecision.Live
         private string[] _names, _labels; // display names (nicknames) and the model line shown under the card name
         private FighterSnap[] _snap;
         private List<KeyValuePair<string, double>>[] _lastTop;
-        private string[] _lastWhy, _lastStrategy;
+        private string[] _lastWhy, _lastStrategy, _lastPlan;
         private int _active = -1;
         private float _loadingSince = -1, _overlayHideAt = float.MaxValue;
         private TurnLoad _loading;
@@ -105,6 +105,7 @@ namespace ArenaDecision.Live
             _pips = Add(apRow, "pips");
             for (int i = 0; i < MaxAp; i++) Add(_pips, "pip");
             _think = AddLabel(left, "stat", "");
+            _plan = AddLabel(left, "card-plan", "");
             _fx = AddLabel(left, "stat", ""); _fx.AddToClassList("fx");
 
             var right = Add(card, "card-right");
@@ -141,6 +142,7 @@ namespace ArenaDecision.Live
             _maxRounds = maxRounds; _names = names; _labels = labels;
             _lastTop = new List<KeyValuePair<string, double>>[names.Length];
             _lastWhy = new string[names.Length]; _lastStrategy = new string[names.Length];
+            _lastPlan = new string[names.Length];
             _seatBox.EnableInClassList("seats--compact", names.Length > 4); // two compact rows of up to 4 for 5–8 seats
             for (int i = 0; i < names.Length; i++)
             {
@@ -153,6 +155,10 @@ namespace ArenaDecision.Live
                 s.Fill = Add(hp, "hp-fill");
                 s.Warn = AddLabel(s.Box, "warn", "");
                 s.Pts = AddLabel(s.Box, "pts", "");
+                s.Plan = Add(s.Box, "seat-plan");
+                Add(s.Plan, "plan-dot");
+                s.PlanName = AddLabel(s.Plan, "plan-name", "");
+                Show(s.Plan, false);
                 _seats.Add(s);
             }
         }
@@ -184,9 +190,19 @@ namespace ArenaDecision.Live
             SetFighters(_snap);
             ShowOptions(_lastTop[id]);
             ShowWhy(_lastWhy[id], _lastStrategy[id]);
+            _plan.text = _lastPlan[id] ?? "";
         }
 
         public void SetThink(float seconds) => _think.text = "Pensando " + seconds.ToString("F1", Es) + " s";
+
+        internal void ShowPlan(int id, DeclaredPlan? plan)
+        {
+            var seat = _seats[id];
+            seat.PlanName.text = plan.HasValue ? SpanishText.PlanName(plan.Value.Strategy) : "";
+            Show(seat.Plan, plan.HasValue);
+            _lastPlan[id] = plan.HasValue ? SpanishText.PlanCard(plan.Value) : "";
+            if (id == _active) _plan.text = _lastPlan[id];
+        }
 
         public void ShowDecision(int id, List<KeyValuePair<string, double>> top, string why = null, string strategy = null, bool keepWhy = false)
         {
@@ -329,7 +345,7 @@ namespace ArenaDecision.Live
         {
             foreach (var s in _seats) s.Box.RemoveFromHierarchy();
             _seats.Clear();
-            _names = null; _labels = null; _snap = null; _lastTop = null; _lastWhy = _lastStrategy = null; _active = -1;
+            _names = null; _labels = null; _snap = null; _lastTop = null; _lastWhy = _lastStrategy = _lastPlan = null; _active = -1;
             HideOverlay();
             _notes.Clear(); _noteList.Clear(); Show(_legend, false); ShowChest(null);
             _round.text = "Ronda 1";
@@ -343,7 +359,7 @@ namespace ArenaDecision.Live
 
         private void ClearCard()
         {
-            _cardName.text = _cardModel.text = _cardDot.text = _hp.text = _ap.text = _think.text = _fx.text = "";
+            _cardName.text = _cardModel.text = _cardDot.text = _hp.text = _ap.text = _think.text = _fx.text = _plan.text = "";
             _cardDot.style.backgroundColor = StyleKeyword.Null;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", false);
             ShowOptions(null);
@@ -364,6 +380,7 @@ namespace ArenaDecision.Live
             {
                 var card = state.Cards[i];
                 ShowDecision(i, card.Top, card.Why, card.Strategy);
+                ShowPlan(i, card.Plan);
             }
             if (state.Active < 0) { ClearCard(); return; }
             SetActive(state.Active);

@@ -22,6 +22,7 @@ namespace ArenaDecision.Tests.Core
             public string Name { get; }
             public int Calls;
             public Func<DecisionRequest, CancellationToken, Task<char>> Pick;
+            public Func<DecisionRequest, BrainChoice?> Declare = _ => null;
             public Func<CancellationToken, Task<TimeSpan>> Prepare = _ => Task.FromResult(TimeSpan.Zero);
             public FakeBrain(string name, Func<DecisionRequest, CancellationToken, Task<char>> pick) { Name = name; Pick = pick; }
             public Task<TimeSpan> PrepareAsync(CancellationToken ct) => Prepare(ct);
@@ -29,7 +30,7 @@ namespace ArenaDecision.Tests.Core
             {
                 Interlocked.Increment(ref Calls);
                 char l = await Pick(r, ct);
-                return new BrainChoice(l, new Dictionary<char, double> { [l] = 1.0 }, 1.0);
+                return new BrainChoice(l, new Dictionary<char, double> { [l] = 1.0 }, 1.0, Declare(r));
             }
         }
 
@@ -42,6 +43,120 @@ namespace ArenaDecision.Tests.Core
             new MatchRunner(C, store, null, TimeSpan.FromMilliseconds(limitMs));
 
         private static ArenaMap Open(int n) => ArenaMap.FromAscii(Enumerable.Repeat(new string('.', n), n).ToArray());
+
+        [Fact] public async Task Strategy_SharesFirstActionRequestOnSchedule_AndUpdatesOnlyItsOwnFicha()
+        {
+            var store = new InMemoryMatchStore();
+            var spy = new Spy();
+            var calls = new List<(int Round, DecisionRequest Request)>();
+            var rivalFichas = new List<string>();
+            var model = new FakeBrain("Model", (r, _) =>
+            {
+                bool first = !calls.Any(c => c.Round == r.State.Round);
+                calls.Add((r.State.Round, r));
+                return Task.FromResult(Find(r, first ? ActionKind.Move : ActionKind.EndTurn));
+            })
+            {
+                Declare = r => r.StrategyQuestion == null ? null : r.State.Round < 6
+                    ? new BrainChoice('A', new Dictionary<char, double> { ['A'] = 0.64, ['B'] = 0.36 }, 0.28)
+                    : new BrainChoice('B', new Dictionary<char, double> { ['A'] = 0.23, ['B'] = 0.77 }, 0.54),
+            };
+            var rival = new FakeBrain("Rival", (r, ct) => { rivalFichas.Add(r.Ficha); return EndTurn(r, ct); });
+            var runner = new MatchRunner(new RulesConfig { MaxRounds = 17 }, store, spy, TimeSpan.FromSeconds(5))
+            {
+                StateFactory = (names, _) => MatchState.ForTest(Open(12), (names[0], "a1"), (names[1], "l12")),
+            };
+            var result = await runner.RunAsync(1, 1, new IBrain[] { model, rival }, CancellationToken.None);
+
+            var asked = calls.Where(c => c.Request.StrategyQuestion != null).ToArray();
+            Assert.Equal(new[] { 1, 6, 11, 16 }, asked.Select(c => c.Round));
+            Assert.All(asked, c =>
+            {
+                Assert.Same(c.Request, calls.First(x => x.Round == c.Round).Request);
+                Assert.Equal("action", c.Request.Question.Name);
+                Assert.Equal("strategy", c.Request.StrategyQuestion!.Name);
+                Assert.Equal("What is your strategy for this match? If you already have a strategy, you may keep it or change it.",
+                    c.Request.StrategyQuestion.Instructions);
+                Assert.Equal("ABCDEF", new string(c.Request.StrategyQuestion.Options.Select(o => o.Letter).ToArray()));
+                Assert.Equal(new[] { "stealth", "extermination", "armament", "diplomacy", "survival", "opportunist" },
+                    c.Request.StrategyQuestion.Options.Select(o => o.Text.Split(' ')[0]));
+            });
+            const string stealth = "YOUR STRATEGY: stealth — stay unnoticed, keep to your area and look for treasures";
+            const string extermination = "YOUR STRATEGY: extermination — eliminate every rival";
+            Assert.DoesNotContain("YOUR STRATEGY:", calls[0].Request.Ficha);
+            Assert.Contains(stealth, calls[1].Request.Ficha.Split('\n'));
+            Assert.Contains(stealth, asked[1].Request.Ficha.Split('\n'));
+            Assert.Contains(extermination, calls.Last(c => c.Round == 6).Request.Ficha.Split('\n'));
+            Assert.Contains(extermination, asked[3].Request.Ficha.Split('\n'));
+            Assert.All(rivalFichas, ficha => Assert.DoesNotContain("YOUR STRATEGY:", ficha));
+
+            var stored = store.Decisions.Where(d => d.Question.Name == "strategy").ToArray();
+            Assert.Equal(new[] { 'A', 'B', 'B', 'B' }, stored.Select(d => d.Choice!.Letter));
+            Assert.Equal(0.64, stored[0].Choice!.ChosenProbability);
+            Assert.All(stored, d =>
+            {
+                Assert.Equal(TimeSpan.Zero, d.Think);
+                Assert.Contains(store.Decisions, a => a.TurnId == d.TurnId && a.Step == d.Step && a.Question.Name == "action");
+            });
+            Assert.Equal(stored.Select(d => d.Choice), spy.StrategyChoices);
+            Assert.Equal(model.Calls, result.Seats[0].Decisions);
+            Assert.Equal(1, result.Seats[0].MeanChosenProb);
+        }
+
+        [Fact] public async Task Strategy_DeferredAfterAnUnplayableTurnOrFailure_StaysOnFixedCadence()
+        {
+            MatchState state = null!;
+            var asked = new List<int>();
+            var model = new FakeBrain("Model", (r, ct) =>
+            {
+                if (r.StrategyQuestion != null) asked.Add(r.State.Round);
+                if (r.State.Round == 1) throw new InvalidOperationException("answer failed");
+                return EndTurn(r, ct);
+            })
+            {
+                Prepare = _ =>
+                {
+                    if (state.Round == 6) state.Fighters[0].Ap = 0;
+                    if (state.Round == 11) throw new InvalidOperationException("preload failed");
+                    return Task.FromResult(TimeSpan.Zero);
+                },
+                Declare = r => r.StrategyQuestion == null ? null : new BrainChoice('A', new Dictionary<char, double> { ['A'] = 1 }, 1),
+            };
+            var store = new InMemoryMatchStore();
+            var runner = new MatchRunner(new RulesConfig { MaxRounds = 16 }, store, null, TimeSpan.FromSeconds(5))
+            {
+                StateFactory = (names, _) => state = MatchState.ForTest(Open(12), (names[0], "a1"), (names[1], "l12")),
+            };
+            await runner.RunAsync(1, 1, new IBrain[] { model, new FakeBrain("Rival", EndTurn) }, CancellationToken.None);
+            Assert.Equal(new[] { 1, 2, 7, 12, 16 }, asked);
+            Assert.Equal(new[] { 2, 7, 12, 16 }, store.Decisions.Where(d => d.Question.Name == "strategy")
+                .Select(d => store.Turns.Single(t => t.Id == d.TurnId).Round));
+        }
+
+        [Theory]
+        [InlineData(true, 'F')]
+        [InlineData(false, 'B')]
+        public async Task Bots_DeclareFixedStrategy_WithoutChangingActionSequences(bool random, char letter)
+        {
+            IBrain Bot() => random ? new RandomBot(42) : new SimpleBot();
+            var withStrategy = Bot();
+            var withoutStrategy = Bot();
+            var state = MatchState.ForTest(Open(12), ("A", "b2"), ("B", "c2"));
+            state.Fighters[0].Ap = C.ActionPoints;
+            var rng = new SeededRng(33);
+            for (int i = 0; i < 20; i++)
+            {
+                var question = QuestionBuilder.ForActions(state, Rules.LegalActions(state, 0, C), C, rng).First;
+                var actionOnly = await withoutStrategy.ChooseAsync(new DecisionRequest(state, 0, "", question, C), CancellationToken.None);
+                var paired = await withStrategy.ChooseAsync(new DecisionRequest(state, 0, "", question, C, StrategyPlan.Question), CancellationToken.None);
+                Assert.Equal(actionOnly.Letter, paired.Letter);
+                Assert.Equal(actionOnly.Probabilities.ToArray(), paired.Probabilities.ToArray());
+                Assert.Equal(actionOnly.Confidence, paired.Confidence);
+                Assert.Null(actionOnly.StrategyChoice);
+                Assert.Equal(letter, paired.StrategyChoice!.Letter);
+                Assert.Equal(1, paired.StrategyChoice.ChosenProbability);
+            }
+        }
 
         [Fact] public async Task SameSeed_SameEventHash_WithRandomBots()
         {
@@ -241,7 +356,12 @@ namespace ArenaDecision.Tests.Core
             public List<string> Calls = new List<string>();
             public void OnTurnStarting(int fighterId) => Calls.Add("starting " + fighterId);
             public void OnTurnStarted(int fighterId, TimeSpan load) { Turns++; Calls.Add("started " + fighterId); }
-            public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think) => Decisions++;
+            public List<BrainChoice> StrategyChoices = new List<BrainChoice>();
+            public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
+            {
+                if (q.Name == "strategy") StrategyChoices.Add(c);
+                else Decisions++;
+            }
             public List<string> Failed = new List<string>();
             public void OnTurnFailed(int fighterId, string error) => Failed.Add(fighterId + ": " + error);
             public void OnEvents(IReadOnlyList<GameEvent> e) => Events.AddRange(e);

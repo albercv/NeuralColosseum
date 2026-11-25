@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using ArenaDecision.Core.Prompt;
 
 namespace ArenaDecision.Core.Brains
 {
@@ -20,7 +21,8 @@ namespace ArenaDecision.Core.Brains
             var opts = r.Question.Options;
             var probs = new Dictionary<char, double>();
             foreach (var o in opts) probs[o.Letter] = 1.0 / opts.Count;
-            return Task.FromResult(new BrainChoice(opts[_rng.NextInt(opts.Count)].Letter, probs, 0));
+            return Task.FromResult(new BrainChoice(opts[_rng.NextInt(opts.Count)].Letter, probs, 0,
+                r.StrategyQuestion == null ? null : StrategyPlan.FixedChoice(FighterStrategy.Opportunist)));
         }
     }
 }

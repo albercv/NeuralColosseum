@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using ArenaDecision.Core.Game;
@@ -160,6 +161,23 @@ namespace ArenaDecision.Live
         /// <summary>«premios 55 % · ataque 30 % · huida 15 %» (empty when no decision yet).</summary>
         public static string Strategy(int[] counts) =>
             string.Join(" · ", IntentMap.Distribution(counts).Select(p => IntentName(p.Key) + " " + p.Value + " %"));
+
+        public static string PlanName(FighterStrategy strategy) => strategy switch
+        {
+            FighterStrategy.Stealth => "Sigilo",
+            FighterStrategy.Extermination => "Exterminio",
+            FighterStrategy.Armament => "Armamento",
+            FighterStrategy.Diplomacy => "Diplomacia",
+            FighterStrategy.Survival => "Supervivencia",
+            FighterStrategy.Opportunist => "Oportunista",
+            _ => "",
+        };
+
+        public static string PlanCard(DeclaredPlan plan) =>
+            "Estrategia: " + PlanName(plan.Strategy) + " (" + (100 * plan.Probability).ToString("F0", CultureInfo.GetCultureInfo("es-ES")) + " %)";
+
+        public static string PlanChange(string name, FighterStrategy? previous, FighterStrategy next) =>
+            previous.HasValue && previous != next ? name + " cambia a " + PlanName(next) : null;
 
         /// <summary>One sentence for the chosen action from precomputed facts. `you`: second person (the human's own card). `safety`: the model's chosen probability, null for bots and humans (no suffix).</summary>
         public static string Why(WhyFacts f, IReadOnlyList<string> names, double? safety, bool you = false)

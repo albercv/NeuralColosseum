@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Threading;
 using ArenaDecision.Core.Game;
 using ArenaDecision.Core.Grid;
+using ArenaDecision.Core.Prompt;
 
 namespace ArenaDecision.Live
 {
@@ -33,10 +34,23 @@ namespace ArenaDecision.Live
         public bool Eliminated, Guard, Burning;
     }
 
+    public readonly struct DeclaredPlan
+    {
+        public FighterStrategy Strategy { get; }
+        public double Probability { get; }
+        public int Round { get; }
+
+        public DeclaredPlan(FighterStrategy strategy, double probability, int round)
+        {
+            Strategy = strategy; Probability = probability; Round = round;
+        }
+    }
+
     public struct PlaybackCard
     {
         public List<KeyValuePair<string, double>> Top;
         public string Why, Strategy;
+        public DeclaredPlan? Plan;
     }
 
     /// <summary>Persistent presentation at an item boundary. Applying items has no scene, clock or input dependencies.</summary>
@@ -100,6 +114,7 @@ namespace ArenaDecision.Live
                     ref var card = ref Cards[it.FighterId];
                     card.Top = it.Top;
                     if (!it.KeepWhy) { card.Why = it.Why; card.Strategy = it.Strategy; }
+                    if (it.Plan.HasValue) card.Plan = it.Plan;
                     break;
                 case ItemKind.Event:
                     ApplyEvent(it.Event, humanId, it.More);
