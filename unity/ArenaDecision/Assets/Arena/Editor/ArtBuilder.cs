@@ -90,9 +90,9 @@ namespace ArenaDecisionEditor
                 camera.farClipPlane = 100f;
                 camera.useOcclusionCulling = false;
                 camera.transform.rotation = Quaternion.LookRotation(new Vector3(-0.55f, -0.24f, -1f));
-                PortraitLight(scene, "Warm key", new Vector3(0.45f, -0.65f, -1f), new Color(1f, 0.9f, 0.75f), 1.15f);
-                PortraitLight(scene, "Cool fill", new Vector3(-1f, -0.25f, -0.55f), new Color(0.7f, 0.82f, 1f), 0.75f);
-                PortraitLight(scene, "Rim", new Vector3(0.1f, -0.65f, 1f), new Color(1f, 0.86f, 0.69f), 0.9f);
+                PortraitLight(scene, "Warm key", new Vector3(0.45f, -0.65f, -1f), new Color(1f, 0.9f, 0.75f), 0.8f);
+                PortraitLight(scene, "Cool fill", new Vector3(-1f, -0.25f, -0.55f), new Color(0.7f, 0.82f, 1f), 0.35f);
+                PortraitLight(scene, "Rim", new Vector3(0.1f, -0.65f, 1f), new Color(1f, 0.86f, 0.69f), 0.5f);
 
                 foreach (var spec in CharacterRoster.Order)
                 {
