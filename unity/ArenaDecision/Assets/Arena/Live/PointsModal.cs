@@ -19,7 +19,7 @@ namespace ArenaDecision.Live
         public string Message => _msg.text;
         private readonly string _db;
         private readonly Action _onClose;
-        private static readonly string[] Labels = { "Ronda viva", "Cristal", "Daño (por punto de vida)", "Eliminar a un rival", "Último en pie" };
+        private static readonly string[] Labels = { "Seguir vivo al final", "Cristal", "Daño (por punto de vida)", "Eliminar a un rival", "Último en pie" };
 
         public PointsModal(string dbPath, Action onClose)
         {
@@ -73,7 +73,7 @@ namespace ArenaDecision.Live
         {
             if (!Validate()) return;
             var c = RulesConfig.Default;
-            c.RoundAlivePoints = V(0); c.CrystalPoints = V(1); c.PointsPerDamage = V(2); c.KillPoints = V(3); c.LastStandingPoints = V(4);
+            c.SurviveEndPoints = V(0); c.CrystalPoints = V(1); c.PointsPerDamage = V(2); c.KillPoints = V(3); c.LastStandingPoints = V(4);
             try { WithStore(s => { PointsSettings.Save(s, c); return c; }); }
             catch (Exception e) { _msg.text = "No se pudieron guardar: " + e.Message; return; } // stay open: nothing is lost
             DoCancel();
@@ -81,7 +81,7 @@ namespace ArenaDecision.Live
 
         private void Fill(RulesConfig c)
         {
-            int[] v = { c.RoundAlivePoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints };
+            int[] v = { c.SurviveEndPoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints };
             for (int i = 0; i < 5; i++) Fields[i].SetValueWithoutNotify(v[i].ToString(CultureInfo.InvariantCulture));
             Validate();
         }

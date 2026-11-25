@@ -30,12 +30,13 @@ namespace ArenaDecision.Core.Game
         {
             if (!a.TargetId.HasValue) return null;
             var t = s.Fighters[a.TargetId.Value];
+            var me = s.Fighters[a.ActorId]; // a legendary weapon doubles the weapon attacks
             switch (a.Kind)
             {
-                case ActionKind.Strike: return HitOn(t, c.StrikeDamage, false);
-                case ActionKind.HeavyStrike: return HitOn(t, c.HeavyStrikeDamage, true);
-                case ActionKind.Arrow: return HitOn(t, c.ArrowDamage, false);
-                case ActionKind.Shove: return HitOn(t, c.ShoveDamage, false);
+                case ActionKind.Strike: return HitOn(t, Rules.Weapon(me, c.StrikeDamage), false);
+                case ActionKind.HeavyStrike: return HitOn(t, Rules.Weapon(me, c.HeavyStrikeDamage), true);
+                case ActionKind.Arrow: return HitOn(t, Rules.Weapon(me, c.ArrowDamage), false);
+                case ActionKind.Shove: return HitOn(t, Rules.Weapon(me, c.ShoveDamage), false);
                 default: return null;
             }
         }
@@ -60,7 +61,7 @@ namespace ArenaDecision.Core.Game
                 int man = r.Pos.Manhattan(cell);
                 if (man >= c.ArrowMinRange && man <= c.ArrowMaxRange && c.ArrowCost <= c.ActionPoints && LineOfSight.Clear(s.Map, r.Pos, cell)) { n++; continue; }
                 if (budget < 0) continue;
-                var d = MapGenerator.Distances(s.Map, r.Pos);
+                var d = MapGenerator.Distances(s.Map, r.Pos, s.Chest?.Pos);
                 foreach (var nb in new[] { new Coord(cell.X + 1, cell.Y), new Coord(cell.X - 1, cell.Y), new Coord(cell.X, cell.Y + 1), new Coord(cell.X, cell.Y - 1) })
                     if (s.Map.InBounds(nb) && d[nb.X, nb.Y] >= 0 && d[nb.X, nb.Y] <= budget) { n++; break; }
             }

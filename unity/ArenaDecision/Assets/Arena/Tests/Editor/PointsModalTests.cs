@@ -21,7 +21,7 @@ namespace ArenaDecision.EditorTests
         public void Opens_WithDefaults_SaveEnabled()
         {
             var m = Open();
-            CollectionAssert.AreEqual(new[] { "10", "50", "1", "50", "50" }, Array.ConvertAll(m.Fields, f => f.value));
+            CollectionAssert.AreEqual(new[] { "50", "50", "1", "50", "50" }, Array.ConvertAll(m.Fields, f => f.value));
             Assert.IsTrue(m.Save.enabledSelf);
         }
 
@@ -43,9 +43,9 @@ namespace ArenaDecision.EditorTests
             var m = Open();
             m.Fields[0].value = "7"; m.Fields[1].value = "x";
             m.DoReset();
-            Assert.AreEqual("10", m.Fields[0].value);
+            Assert.AreEqual("50", m.Fields[0].value);
             Assert.IsTrue(m.Save.enabledSelf);
-            Assert.IsNull(Raw("points.roundAlive"));
+            Assert.IsNull(Raw("points.surviveEnd"));
         }
 
         [Test]
@@ -57,7 +57,7 @@ namespace ArenaDecision.EditorTests
             m.DoSave();
             Assert.AreEqual(1, closed);
             CollectionAssert.AreEqual(new[] { "3", "4", "5", "6", "7" }, Array.ConvertAll(Open().Fields, f => f.value));
-            Assert.AreEqual("3", Raw("points.roundAlive"));
+            Assert.AreEqual("3", Raw("points.surviveEnd"));
         }
 
         [Test]
@@ -68,7 +68,7 @@ namespace ArenaDecision.EditorTests
             m.Fields[0].value = "999";
             m.DoCancel();
             Assert.AreEqual(1, closed);
-            Assert.AreEqual("10", Open().Fields[0].value);
+            Assert.AreEqual("50", Open().Fields[0].value);
         }
 
         [Test]
@@ -108,7 +108,7 @@ namespace ArenaDecision.EditorTests
             var m = new PointsModal(Path.GetTempPath(), null); // a directory is not a database file
             m.Open();
             StringAssert.StartsWith("No se pudieron leer", m.Message);
-            Assert.AreEqual("10", m.Fields[0].value);
+            Assert.AreEqual("50", m.Fields[0].value);
             m.DoSave();
             StringAssert.StartsWith("No se pudieron guardar", m.Message);
             Assert.IsTrue(m.IsOpen);

@@ -73,6 +73,7 @@ namespace ArenaDecision.Core.Prompt
                 case ActionKind.Arrow: return "Shoot an arrow";
                 case ActionKind.Fireball: return "Cast a fireball";
                 case ActionKind.Detect: return "Detect traps";
+                case ActionKind.OpenChest: return "Open chest";
                 default: return k.ToString();
             }
         }

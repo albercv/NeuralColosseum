@@ -24,7 +24,7 @@ namespace ArenaDecision.Tests.Core
         {
             var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
             Assert.StartsWith("RULES", p);
-            Assert.True(p.Length <= 1550, p.Length.ToString());
+            Assert.True(p.Length <= 2000, p.Length.ToString());
             Assert.Equal(p, FichaBuilder.RulesPrefix(RulesConfig.Default));
             Assert.StartsWith(p, FichaBuilder.Build(S(), 0, RulesConfig.Default));
         }
@@ -33,11 +33,11 @@ namespace ArenaDecision.Tests.Core
         {
             var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
             Assert.Contains("GOAL: have the most points when the match ends (after round 15, or when only one fighter is left). "
-                + "Points: +10 for every round you end alive, +50 per crystal you pick up, +1 per hp of damage you deal, +50 per rival you eliminate, "
-                + "+50 for being the last one standing. Hidden traps hurt you; staying alive matters. Unused AP are lost at the end of your turn.\n", p);
-            var c = new RulesConfig { MaxRounds = 9, RoundAlivePoints = 3, CrystalPoints = 7, PointsPerDamage = 2, KillPoints = 11, LastStandingPoints = 13 };
-            Assert.Contains("(after round 9, or when only one fighter is left). Points: +3 for every round you end alive, +7 per crystal you pick up, "
-                + "+2 per hp of damage you deal, +11 per rival you eliminate, +13 for being the last one standing.", FichaBuilder.RulesPrefix(c));
+                + "Points: +50 if you are alive at the end, +50 per crystal, +1 per hp of damage you deal, +50 per rival you eliminate, "
+                + "+50 for being the last one standing, +150 for opening a treasure chest. Hidden traps hurt you; staying alive matters. Unused AP are lost at the end of your turn.\n", p);
+            var c = new RulesConfig { MaxRounds = 9, SurviveEndPoints = 3, CrystalPoints = 7, PointsPerDamage = 2, KillPoints = 11, LastStandingPoints = 13, ChestTreasurePoints = 17 };
+            Assert.Contains("(after round 9, or when only one fighter is left). Points: +3 if you are alive at the end, +7 per crystal, "
+                + "+2 per hp of damage you deal, +11 per rival you eliminate, +13 for being the last one standing, +17 for opening a treasure chest. Hidden traps", FichaBuilder.RulesPrefix(c));
             Assert.Contains("Distances are Manhattan. Steps = shortest walking path around walls.", p);
         }
 

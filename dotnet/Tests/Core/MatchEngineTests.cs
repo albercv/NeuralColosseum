@@ -53,7 +53,7 @@ namespace ArenaDecision.Tests.Core
             for (int i = 0; i < 6; i++) { if (e.BeginNextTurn() == null) break; e.EndTurn(); }
             Assert.Equal(90, b.Hp);
             Assert.Equal(0, b.BurnTurnsLeft);
-            Assert.Equal(30, s.Fighters[0].Points); // 10 burn damage + 2 rounds alive
+            Assert.Equal(10, s.Fighters[0].Points); // 10 burn damage; no per-round points
             Assert.Equal(2, s.Events.Count(x => x.Kind == GameEventKind.BurnTick));
         }
 
@@ -69,7 +69,7 @@ namespace ArenaDecision.Tests.Core
             Assert.False(b.Alive);
             Assert.True(e.LevelOver);
             Assert.Null(e.BeginNextTurn());
-            Assert.Equal(5 + 10 + 50 + 50, a.Points); // the round in which the match ends counts as ended alive
+            Assert.Equal(5 + 50 + 50 + 50, a.Points); // burn 5 + kill 50 + survive end 50 + last standing 50
             Assert.Single(s.Events, x => x.Kind == GameEventKind.LevelEnded);
             int elim = s.Events.FindIndex(x => x.Kind == GameEventKind.Eliminated);
             Assert.Equal(1, s.Events.Count(x => x.Kind == GameEventKind.Eliminated));
@@ -108,7 +108,7 @@ namespace ArenaDecision.Tests.Core
             while (e.BeginNextTurn() != null) { e.EndTurn(); turns++; }
             Assert.Equal(30, turns);
             Assert.True(e.LevelOver);
-            Assert.All(s.Fighters, f => Assert.Equal(150, f.Points)); // 15 rounds alive
+            Assert.All(s.Fighters, f => Assert.Equal(50, f.Points)); // survive end only, once
             var end = Assert.Single(s.Events, x => x.Kind == GameEventKind.LevelEnded);
             Assert.Equal(-1, end.ActorId);
             Assert.Equal(15, s.Events.Count(x => x.Kind == GameEventKind.RoundStarted));
@@ -122,7 +122,8 @@ namespace ArenaDecision.Tests.Core
             s.Fighters[1].Alive = false; s.Fighters[1].Hp = 0;
             Assert.True(e.TryFinishLevel());
             Assert.True(e.TryFinishLevel());
-            Assert.Equal(50, s.Fighters[0].Points);
+            Assert.Equal(100, s.Fighters[0].Points); // survive end 50 + last standing 50
+            Assert.Single(s.Events, x => x.Kind == GameEventKind.SurviveEnd);
             Assert.Single(s.Events, x => x.Kind == GameEventKind.LevelEnded);
         }
 

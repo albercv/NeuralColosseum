@@ -15,6 +15,10 @@ namespace ArenaDecision.Core.Game
         private int _pos;               // next position inside the current round
         private bool _roundAnnounced;
         private bool _over;
+        private readonly SeededRng _chestRng; // own stream: the chest never shifts the prize/turn randomness
+
+        /// <summary>Round at whose start the chest appears.</summary>
+        public int ChestRound { get; }
 
         public IReadOnlyList<int> TurnOrder => _order;
         public int CurrentFighterId { get; private set; } = -1;
@@ -25,6 +29,8 @@ namespace ArenaDecision.Core.Game
             _s = s; _c = c; _rng = gameRng;
             _order = s.Fighters.Select(f => f.Id).ToList();
             gameRng.Shuffle(_order);
+            _chestRng = gameRng.Fork(2);
+            ChestRound = PickupPlacer.DrawChestRound(c, _chestRng);
         }
 
         public static MatchState NewLevel1(IReadOnlyList<string> names, SeededRng gameRng)
@@ -60,6 +66,7 @@ namespace ArenaDecision.Core.Game
                     if (_c.PrizeEveryRounds > 0 && _s.Round % _c.PrizeEveryRounds == 0 && _s.Round < _c.MaxRounds
                         && _s.Prizes.Count < _s.Fighters.Count + 2)
                         PickupPlacer.TrySpawnPrize(_s, _rng);
+                    if (_s.Round == ChestRound && !_s.ChestSpawned) PickupPlacer.TrySpawnChest(_s, _c, _chestRng);
                 }
                 var f = _s.Fighters[_order[(_pos + _s.Round - 1) % n]];
                 _pos++;
@@ -82,7 +89,7 @@ namespace ArenaDecision.Core.Game
             }
         }
 
-        /// <summary>Round end: poison ticks (after the burn ticks of the turns), then points for being alive.</summary>
+        /// <summary>Round end: poison ticks (after the burn ticks of the turns).</summary>
         private void EndRound()
         {
             foreach (var f in _s.Fighters)
@@ -91,18 +98,6 @@ namespace ArenaDecision.Core.Game
                 f.PoisonRoundsLeft--;
                 Emit(GameEventKind.PoisonTick, f.PoisonSourceId, f.Id, f.PoisonRoundsLeft);
                 Rules.DealDamage(_s, f.PoisonSourceId, f, _c.PoisonDamage, true, _c, "poison");
-            }
-            PayRoundAlive();
-        }
-
-        private void PayRoundAlive()
-        {
-            if (_c.RoundAlivePoints == 0) return;
-            foreach (var f in _s.Fighters)
-            {
-                if (!f.Alive) continue;
-                f.Points += _c.RoundAlivePoints;
-                Emit(GameEventKind.RoundAlive, f.Id, amount: _c.RoundAlivePoints);
             }
         }
 
@@ -120,7 +115,12 @@ namespace ArenaDecision.Core.Game
             var alive = _s.Alive.ToList();
             if (alive.Count > 1 && _s.Round <= _c.MaxRounds) return false;
             _over = true;
-            if (_roundAnnounced) PayRoundAlive(); // the round in which the match ends counts as ended alive
+            if (_c.SurviveEndPoints != 0) // paid once, to everyone alive, before LastStanding
+                foreach (var f in alive)
+                {
+                    f.Points += _c.SurviveEndPoints;
+                    Emit(GameEventKind.SurviveEnd, f.Id, amount: _c.SurviveEndPoints);
+                }
             int winner = -1, bonus = 0;
             if (alive.Count == 1)
             {

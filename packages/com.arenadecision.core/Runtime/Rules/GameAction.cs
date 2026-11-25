@@ -57,6 +57,8 @@ namespace ArenaDecision.Core.Game
                     return "Defend (" + Cost + " AP, half damage until your next turn)";
                 case ActionKind.Heal:
                     return "Heal (" + Cost + " AP" + (Math.Min(c.HealAmount, c.MaxHp - actor.Hp) > 0 ? ", +" + Math.Min(c.HealAmount, c.MaxHp - actor.Hp) + " hp" : "") + (actor.PoisonRoundsLeft > 0 ? ", cures poison" : "") + ", potions left " + (actor.Potions - 1) + ")";
+                case ActionKind.OpenChest:
+                    return "Open chest (" + Cost + " AP): " + ChestText.Option(s.Chest!.Contents, c);
                 case ActionKind.Detect:
                     return "Detect traps (" + Cost + " AP, reveals traps within " + c.DetectRange + " cells)";
                 default:
@@ -96,14 +98,22 @@ namespace ArenaDecision.Core.Game
             var dest = actor.Pos.Step(Dir!.Value);
             if (s.Map.InBounds(dest) && s.Prizes.Count > 0)
             {
-                var from = MapGenerator.Distances(s.Map, actor.Pos);
+                var from = MapGenerator.Distances(s.Map, actor.Pos, s.Chest?.Pos);
                 var p = s.Prizes.Where(x => from[x.Pos.X, x.Pos.Y] >= 0)
                     .OrderBy(x => from[x.Pos.X, x.Pos.Y]).ThenBy(x => x.Pos.X).ThenBy(x => x.Pos.Y).FirstOrDefault();
                 if (p != null)
                 {
-                    int after = MapGenerator.Distances(s.Map, p.Pos)[dest.X, dest.Y];
+                    int after = MapGenerator.Distances(s.Map, p.Pos, s.Chest?.Pos)[dest.X, dest.Y];
                     if (after >= 0) parts.Add(HintText(p.Kind.ToString().ToLowerInvariant() + " at " + p.Pos.Name, from[p.Pos.X, p.Pos.Y], after));
                 }
+            }
+            // Key on the floor: head for it; carrying it: head for the chest.
+            Coord? goal = s.KeyCarrierId == actor.Id ? s.Chest?.Pos : s.KeyPos;
+            if (goal is Coord g && s.Map.InBounds(dest))
+            {
+                var d = MapGenerator.Distances(s.Map, g, s.Chest?.Pos); // symmetric: steps from the goal
+                int before = d[actor.Pos.X, actor.Pos.Y], after = d[dest.X, dest.Y];
+                if (before >= 0 && after >= 0) parts.Add(HintText((s.KeyCarrierId == actor.Id ? "the chest at " : "the key at ") + g.Name, before, after));
             }
             int danger = Outcome.Danger(s, actor, dest, c);
             parts.Add(danger == 0 ? "no rival can reach you there" : danger + (danger == 1 ? " rival" : " rivals") + " can attack you there");
@@ -128,7 +138,7 @@ namespace ArenaDecision.Core.Game
         {
             if (move.Kind != ActionKind.Move || !move.Dir.HasValue) return null;
             var actor = s.Fighters[move.ActorId];
-            var fromActor = MapGenerator.Distances(s.Map, actor.Pos); // one BFS ranks every rival
+            var fromActor = MapGenerator.Distances(s.Map, actor.Pos, s.Chest?.Pos); // one BFS ranks every rival
             Fighter? best = null; int bestSteps = 0;
             foreach (var r in s.Fighters)
             {
@@ -139,7 +149,7 @@ namespace ArenaDecision.Core.Game
             if (best == null) return null;
             var dest = actor.Pos.Step(move.Dir.Value);
             if (!s.Map.InBounds(dest)) return null;
-            int after = MapGenerator.Distances(s.Map, best.Pos)[dest.X, dest.Y]; // steps from the rival: symmetric
+            int after = MapGenerator.Distances(s.Map, best.Pos, s.Chest?.Pos)[dest.X, dest.Y]; // steps from the rival: symmetric
             return after < 0 ? null : new MoveHint(best, bestSteps, after);
         }
     }
