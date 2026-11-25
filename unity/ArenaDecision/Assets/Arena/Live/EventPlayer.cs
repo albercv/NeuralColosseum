@@ -388,11 +388,12 @@ namespace ArenaDecision.Live
 
         private float Play(LiveItem it)
         {
-            if (it.Snap != null) { hud.SetFighters(it.Snap); view.SetHp(it.Snap); }
+            if (it.Kind != ItemKind.Init && it.Snap != null) { hud.SetFighters(it.Snap); view.SetHp(it.Snap); }
             switch (it.Kind)
             {
                 case ItemKind.Init:
                     view.Build(it.Map, it.Names, it.Positions, human != null, humanId);
+                    if (it.Snap != null) view.SetHp(it.Snap);
                     if (_pickups == null) { _pickups = new GameObject("Pickups").AddComponent<PickupView>(); _pickups.Init(view); } // scene root (not a child of the Bootstrap): ArenaView.Clear() wipes its children
                     if (_chest == null) { _chest = new GameObject("Chest").AddComponent<ChestView>(); _chest.Init(view); }
                     _pickups.Reset(); _chest.Reset(); _map = it.Map; _trapsShown = null; _rules = it.Rules ?? RulesConfig.Default; ApplyTraps(it);
@@ -413,6 +414,7 @@ namespace ArenaDecision.Live
                     hud.ShowLoaded(it.Seconds);
                     return 0;
                 case ItemKind.TurnFailed:
+                    view.SetActive(-1);
                     hud.ShowTurnFailed(_names[it.FighterId], it.Text); // text already Spanish (SpanishText.Failure)
                     return 3f; // hold playback so the next turn's overlay can't replace the message at once
                 case ItemKind.Decision:
@@ -440,6 +442,7 @@ namespace ArenaDecision.Live
                     if (again.Open is PadSlot open) OpenTargets(open);
                     return 0;
                 case ItemKind.Result:
+                    view.ClearHighlights();
                     audioView?.FinishMatch(true);
                     hud.ShowEnd(SpanishText.EndBanner(it.Text, _survivePoints, _survivors, ViewerId));
                     view.SetOverview();
@@ -447,6 +450,7 @@ namespace ArenaDecision.Live
                     if (_quitAtEnd) _quitAt = Time.time + 2.5f;
                     return 0;
                 case ItemKind.Failed:
+                    view.ClearHighlights();
                     audioView?.FinishMatch(false);
                     hud.ShowError("Error: " + it.Text);
                     view.SetOverview();
@@ -516,6 +520,12 @@ namespace ArenaDecision.Live
                     return 0;
                 case GameEventKind.TurnStarted:
                     view.SetActive(e.ActorId); // a guard ends before a burn tick of this turn shows
+                    return 0;
+                case GameEventKind.TurnEnded:
+                    view.SetActive(-1);
+                    return 0;
+                case GameEventKind.LevelEnded:
+                    view.ClearHighlights();
                     return 0;
                 case GameEventKind.Defended:
                 case GameEventKind.Healed:
