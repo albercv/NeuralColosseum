@@ -14,9 +14,11 @@ namespace ArenaDecision.Core.Prompt
         public static string RulesPrefix(RulesConfig c)
         {
             return "RULES\n"
-                + "You control one fighter in a grid arena, free-for-all. Goal: most points (damage dealt 1 per hp, kill +" + c.KillPoints
-                + ", last standing +" + c.LastStandingPoints + ").\n"
-                + "Each turn you have " + c.ActionPoints + " AP. Distances are Manhattan.\n"
+                + "You control one fighter in a grid arena, free-for-all.\n"
+                + "GOAL: win the match in as few rounds as possible: eliminate every rival. The match ends after round " + c.MaxRounds
+                + ". Every AP you leave unused and every move that does not bring you closer to a rival is wasted. Points: damage dealt "
+                + c.PointsPerDamage + " per hp, kill +" + c.KillPoints + ", last standing +" + c.LastStandingPoints + ".\n"
+                + "Each turn you have " + c.ActionPoints + " AP. Distances are Manhattan. Steps = shortest walking path around walls.\n"
                 + "Move " + c.MoveCost + " AP. Strike " + c.StrikeCost + " AP, " + c.StrikeDamage + " dmg, adjacent. Heavy strike " + c.HeavyStrikeCost + " AP, "
                 + c.HeavyStrikeDamage + " dmg, adjacent. Arrow " + c.ArrowCost + " AP, " + c.ArrowDamage + " dmg, distance " + c.ArrowMinRange + "-" + c.ArrowMaxRange
                 + ", walls block arrows.\n"
@@ -33,7 +35,7 @@ namespace ArenaDecision.Core.Prompt
         {
             var me = s.Fighters[fighterId];
             var head = new StringBuilder(RulesPrefix(c));
-            head.Append("R").Append(s.Round).Append(" · you are ").Append(me.Name).Append(" at ").Append(me.Pos.Name)
+            head.Append("R").Append(s.Round).Append(" of ").Append(c.MaxRounds).Append(" · you are ").Append(me.Name).Append(" at ").Append(me.Pos.Name)
                 .Append(" · hp ").Append(me.Hp).Append(" · AP ").Append(me.Ap).Append("/").Append(c.ActionPoints)
                 .Append(" · potions ").Append(me.Potions).Append('\n');
 

@@ -31,7 +31,10 @@ namespace ArenaDecision.Core.Game
             switch (Kind)
             {
                 case ActionKind.Move:
-                    return "Move " + d + " (to " + actor.Pos.Step(Dir!.Value).Name + ")";
+                    return "Move " + d + " (to " + actor.Pos.Step(Dir!.Value).Name + ")" + (MoveHint.For(s, this) is MoveHint h
+                        ? h.After < h.Before ? " - closer to " + h.Rival.Name + ": " + h.Before + " -> " + h.After + " steps"
+                        : h.After > h.Before ? " - away from " + h.Rival.Name + ": " + h.Before + " -> " + h.After + " steps"
+                        : " - same distance to " + h.Rival.Name + ": " + h.Before + " steps" : "");
                 case ActionKind.Strike:
                     return "Strike " + t!.Name + " (" + Cost + " AP)"
                         + (t.Defending ? " - " + t.Name + " is defending, half damage" : "");
@@ -55,8 +58,33 @@ namespace ArenaDecision.Core.Game
                 case ActionKind.Heal:
                     return "Heal (" + Cost + " AP, +" + c.HealAmount + " hp, potions left " + (actor.Potions - 1) + ")";
                 default:
-                    return "End turn";
+                    return actor.Ap > 0 ? "End turn (" + actor.Ap + " AP left unused)" : "End turn";
             }
+        }
+    }
+
+    /// <summary>Path-step change a Move makes towards the nearest alive rival (by steps from the actor's current cell, ties to the lower id).</summary>
+    public sealed class MoveHint
+    {
+        public Fighter Rival { get; }
+        public int Before { get; }
+        public int After { get; }
+        private MoveHint(Fighter rival, int before, int after) { Rival = rival; Before = before; After = after; }
+
+        public static MoveHint? For(MatchState s, GameAction move)
+        {
+            if (move.Kind != ActionKind.Move || !move.Dir.HasValue) return null;
+            var actor = s.Fighters[move.ActorId];
+            Fighter? best = null; int bestSteps = 0;
+            foreach (var r in s.Fighters)
+            {
+                if (r.Id == actor.Id || !r.Alive) continue;
+                int d = MapGenerator.PathSteps(s.Map, actor.Pos, r.Pos);
+                if (d >= 0 && (best == null || d < bestSteps)) { best = r; bestSteps = d; }
+            }
+            if (best == null) return null;
+            int after = MapGenerator.PathSteps(s.Map, actor.Pos.Step(move.Dir.Value), best.Pos);
+            return after < 0 ? null : new MoveHint(best, bestSteps, after);
         }
     }
 }

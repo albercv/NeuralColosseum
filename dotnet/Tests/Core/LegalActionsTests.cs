@@ -113,18 +113,57 @@ namespace ArenaDecision.Tests.Core
         {
             var s = MatchState.ForTest(Open(5), ("A", "c1"), ("KEV", "c2"), ("CLEF", "d2"));
             var d = Descs(s);
-            Assert.Contains("Move east (to d1)", d);
+            Assert.Contains("Move east (to d1) - away from KEV: 1 -> 2 steps", d);
             Assert.Contains("Strike KEV (2 AP)", d);
             Assert.Contains("Heavy strike KEV (4 AP, ignores defense)", d);
             Assert.Contains("Shove KEV north (2 AP, lands on c4)", d);
             Assert.Contains("Defend (3 AP, half damage until your next turn)", d);
-            Assert.Contains("End turn", d);
+            Assert.Contains("End turn (10 AP left unused)", d);
             Assert.Contains("Fireball centered on KEV (5 AP, also hits: you, CLEF)", d);
             s.Fighters[1].Defending = true;
             Assert.Contains("Strike KEV (2 AP) - KEV is defending, half damage", Descs(s));
             s.Fighters[0].Hp = 50;
             Assert.Contains("Heal (3 AP, +25 hp, potions left 0)", Descs(s));
         }
+
+        [Fact]
+        public void Describe_MoveHint_CloserAndAway()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("KEV", "c5"));
+            Assert.Equal("Move north (to c4) - closer to KEV: 2 -> 1 steps", Move(s, Direction.North));
+            Assert.Equal("Move east (to d3) - away from KEV: 2 -> 3 steps", Move(s, Direction.East));
+        }
+
+        [Fact]
+        public void Describe_MoveHint_UsesPathStepsAroundWall_NotManhattan()
+        {
+            // Wall column with a gap only on the bottom row: b3 -> d3 is Manhattan 2 but 6 steps by path.
+            var s = MatchState.ForTest(ArenaMap.FromAscii("..#..", "..#..", "..#..", "..#..", "....."), ("A", "b3"), ("KEV", "d3"));
+            Assert.Equal("Move south (to b2) - closer to KEV: 6 -> 5 steps", Move(s, Direction.South));
+            Assert.Equal("Move north (to b4) - away from KEV: 6 -> 7 steps", Move(s, Direction.North));
+        }
+
+        [Fact]
+        public void Describe_MoveHint_PicksNearestRivalByPath_AndNoHintWithoutAliveRival()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("FAR", "a5"), ("NEAR", "e3"));
+            Assert.Equal("Move east (to d3) - closer to NEAR: 2 -> 1 steps", Move(s, Direction.East));
+            s.Fighters[1].Alive = false; s.Fighters[2].Alive = false;
+            Assert.Equal("Move north (to c4)", Move(s, Direction.North));
+        }
+
+        [Fact]
+        public void Describe_EndTurn_ShowsUnusedAp_OnlyWhenAny()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "c3"));
+            s.Fighters[0].Ap = 6;
+            Assert.Contains("End turn (6 AP left unused)", Descs(s));
+            s.Fighters[0].Ap = 0;
+            Assert.Equal("End turn", Descs(s).Single());
+        }
+
+        private static string Move(MatchState s, Direction d) =>
+            Rules.LegalActions(s, 0, RulesConfig.Default).Single(a => a.Kind == ActionKind.Move && a.Dir == d).Describe(s);
 
         [Fact]
         public void Describe_ShoveBlockedAndArrow()

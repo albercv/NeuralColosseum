@@ -36,11 +36,11 @@ namespace ArenaDecision.Core.Prompt
         {
             if (legal.Count < 2) throw new ArgumentException("Need at least 2 legal actions", nameof(legal));
             if (legal.Count <= MaxOptions)
-                return new ActionQuestionPlan(s, c, legal, Make("action", "Pick your next action.", legal,
+                return new ActionQuestionPlan(s, c, legal, Make("action", "Pick the action that gets you closest to winning soon.", legal,
                     a => new DecisionOption(' ', a.Describe(s, c), a, a.Kind), shuffleRng), false);
 
             var kinds = legal.Select(a => a.Kind).Distinct().ToList();
-            var first = Make("action", "Pick your next action.", kinds, k =>
+            var first = Make("action", "Pick the action that gets you closest to winning soon.", kinds, k =>
             {
                 var of = legal.Where(a => a.Kind == k).ToList();
                 if (of.Count == 1) return new DecisionOption(' ', of[0].Describe(s, c), of[0], k);

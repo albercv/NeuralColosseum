@@ -10,7 +10,7 @@ namespace ArenaDecision.Core.Grid
         {
             if (level != 1) throw new ArgumentOutOfRangeException(nameof(level), "Only level 1 exists");
             if (players < 2 || players > 8) throw new ArgumentOutOfRangeException(nameof(players));
-            int size = 8 + Math.Max(0, players - 4);
+            int size = 12 + Math.Max(0, players - 4);
 
             // Perimeter cells, clockwise.
             var ring = new List<Coord>();
@@ -38,7 +38,7 @@ namespace ArenaDecision.Core.Grid
             {
                 rng.Shuffle(candidates);
                 var walls = new bool[size, size];
-                for (int i = 0; i < size; i++) walls[candidates[i].X, candidates[i].Y] = true;
+                for (int i = 0; i < size * size / 8; i++) walls[candidates[i].X, candidates[i].Y] = true;
                 var map = new ArenaMap(size, size, walls, spawns);
                 if (FloorConnected(map)) return map;
             }
@@ -51,19 +51,32 @@ namespace ArenaDecision.Core.Grid
             for (int x = 0; x < map.Size; x++)
                 for (int y = 0; y < map.Height; y++)
                     if (!map.IsWall(new Coord(x, y))) floor++;
-            var seen = new HashSet<Coord> { map.Spawns[0] };
+            return Reach(map, map.Spawns[0]).Count == floor;
+        }
+
+        /// <summary>Shortest walking path in steps (walls block, fighters do not; 4-neighbour); -1 when unreachable.</summary>
+        public static int PathSteps(ArenaMap map, Coord from, Coord to)
+        {
+            if (from.Equals(to)) return 0;
+            var dist = Reach(map, from);
+            return dist.TryGetValue(to, out int d) ? d : -1;
+        }
+
+        private static Dictionary<Coord, int> Reach(ArenaMap map, Coord from)
+        {
+            var dist = new Dictionary<Coord, int> { { from, 0 } };
             var queue = new Queue<Coord>();
-            queue.Enqueue(map.Spawns[0]);
+            queue.Enqueue(from);
             while (queue.Count > 0)
             {
                 var c = queue.Dequeue();
                 foreach (Direction d in new[] { Direction.North, Direction.East, Direction.South, Direction.West })
                 {
                     var n = c.Step(d);
-                    if (map.InBounds(n) && !map.IsWall(n) && seen.Add(n)) queue.Enqueue(n);
+                    if (map.InBounds(n) && !map.IsWall(n) && !dist.ContainsKey(n)) { dist[n] = dist[c] + 1; queue.Enqueue(n); }
                 }
             }
-            return seen.Count == floor;
+            return dist;
         }
     }
 }

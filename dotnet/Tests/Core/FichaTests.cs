@@ -28,10 +28,19 @@ namespace ArenaDecision.Tests.Core
             Assert.StartsWith(p, FichaBuilder.Build(S(), 0, RulesConfig.Default));
         }
 
+        [Fact] public void Ficha_HasGoalAndStepsLines()
+        {
+            var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
+            Assert.Contains("GOAL: win the match in as few rounds as possible: eliminate every rival. The match ends after round 15. "
+                + "Every AP you leave unused and every move that does not bring you closer to a rival is wasted. "
+                + "Points: damage dealt 1 per hp, kill +", p);
+            Assert.Contains("Distances are Manhattan. Steps = shortest walking path around walls.", p);
+        }
+
         [Fact] public void Ficha_HasHeaderAndRivalRow()
         {
             var f = FichaBuilder.Build(S(), 0, RulesConfig.Default);
-            Assert.Contains("R1 · you are A at c1 · hp 100 · AP 10/10 · potions 1", f);
+            Assert.Contains("R1 of 15 · you are A at c1 · hp 100 · AP 10/10 · potions 1", f);
             Assert.Contains("STATUS: fireball ready", f);
             Assert.Matches(@"B\s+c3\s+100\s+2\s+0\s+0", f);
             Assert.EndsWith("LAST: none", f);
