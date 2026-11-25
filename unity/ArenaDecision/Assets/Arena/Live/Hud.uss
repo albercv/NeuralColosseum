@@ -78,3 +78,6 @@
 .menu-start { font-size: 39px; -unity-font-style: bold; color: rgb(16, 18, 21); background-color: rgb(25, 158, 112); border-width: 0; border-radius: 8px; padding: 10px; margin-top: 12px; }
 .menu-start:disabled { opacity: 0.5; }
 .menu-seed .unity-base-text-field__input { background-color: rgb(42, 47, 55); color: rgb(255, 255, 255); border-width: 0; border-radius: 6px; }
+.points-modal { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.7); align-items: center; justify-content: center; }
+.points-box { background-color: rgb(22, 26, 32); border-radius: 10px; padding: 24px 32px; }
+.points-bad .unity-base-text-field__input { border-width: 2px; border-color: rgb(229, 72, 77); }

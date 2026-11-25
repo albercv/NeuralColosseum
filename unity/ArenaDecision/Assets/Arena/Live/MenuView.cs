@@ -15,6 +15,7 @@ namespace ArenaDecision.Live
         public Action<MatchConfig> onStart; // set by ArenaBootstrap
         public Func<Task<IReadOnlyList<string>>> reload; // «Reintentar»: starts a fresh model-list request (off the main thread)
         [NonSerialized] public string ollamaUrl; // for the Spanish connection errors
+        [NonSerialized] public string dbPath; // where «Puntos…» keeps its settings (set by ArenaBootstrap after Start)
 
         private static readonly string[] KindNames = { "Tú (humano)", "Modelo IA", "Bot aleatorio", "Bot cazador" };
 
@@ -22,6 +23,7 @@ namespace ArenaDecision.Live
         private Label _count, _status;
         private TextField _seedField;
         private Button _start, _retry;
+        private PointsModal _points;
         private bool _canRetry;
         private MatchConfig _cfg;
         private bool _dirty; // the user edited the config: a late model list must not replace it
@@ -67,6 +69,8 @@ namespace ArenaDecision.Live
                 _cfg.Seed = (ulong)UnityEngine.Random.Range(1, int.MaxValue); // not the game RNG
                 _seedField.SetValueWithoutNotify(_cfg.Seed.ToString(CultureInfo.InvariantCulture));
             }));
+
+            seed.Add(Btn("menu-btn", "Puntos…", OnPointsClicked));
 
             var statusRow = new VisualElement();
             statusRow.AddToClassList("menu-status-row");
@@ -124,6 +128,13 @@ namespace ArenaDecision.Live
         }
 
         private void SetPlayers(int n) { if (_busy) return; _dirty = true; _cfg.SetPlayers(n); Render(); }
+
+        private void OnPointsClicked()
+        {
+            if (_busy || string.IsNullOrEmpty(dbPath)) return;
+            if (_points == null) { _points = new PointsModal(dbPath, null); _menu.Add(_points.Root); } // overlay above the panel
+            _points.Open();
+        }
 
         private void OnRetryClicked()
         {

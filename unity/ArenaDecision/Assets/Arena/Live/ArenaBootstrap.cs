@@ -74,7 +74,7 @@ namespace ArenaDecision.Live
                 hud.onLayout = player.view.Refit;
                 hud.onAbandon = ToMenu; hud.onMenu = ToMenu; hud.onRematch = Rematch;
                 hud.canRematch = () => _seats != null;
-                if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; }
+                if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; menu.dbPath = _db; }
 
                 if (rosterGiven || menu == null) Launch(LiveRoster.Parse(roster), seed);
                 else ToMenu();
@@ -196,10 +196,12 @@ namespace ArenaDecision.Live
                 var dir = Path.GetDirectoryName(db);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 MatchResult result;
+                RulesConfig rules;
+                using (var settings = new SqliteSettings(db)) rules = PointsSettings.Load(settings); // points set in «Puntos…», read per match
                 using (var store = new SqliteMatchStore(db))
                 {
                     long batch = store.BeginBatch("unity-live");
-                    var runner = new MatchRunner(RulesConfig.Default, store, feed, turnLimit);
+                    var runner = new MatchRunner(rules, store, feed, turnLimit);
                     runner.StateFactory = (names, rng) => feed.Capture(MatchEngine.NewLevel1(names, rng));
                     result = await runner.RunAsync(batch, s, brains, ct).ConfigureAwait(false);
                 }
