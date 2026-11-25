@@ -108,7 +108,7 @@ namespace ArenaDecision.Live
             onLayout(float.IsNaN(top) ? 0 : top, float.IsNaN(bottom) ? 0 : bottom, ChoiceRefWidth / w);
         }
 
-        public void Init(string[] names, string[] labels = null, int maxRounds = 15)
+        public void Init(string[] names, int[] turnPositions, string[] labels = null, int maxRounds = 15)
         {
             _maxRounds = maxRounds; _names = names; _labels = labels;
             _lastTop = new List<KeyValuePair<string, double>>[names.Length];
@@ -117,6 +117,7 @@ namespace ArenaDecision.Live
             for (int i = 0; i < names.Length; i++)
             {
                 var s = new Seat { Box = Add(_seatBox, "seat") };
+                AddLabel(s.Box, "turn-position", TurnPositionText(turnPositions[i]));
                 var dot = AddLabel(s.Box, "dot", names[i].Substring(0, 1));
                 dot.style.backgroundColor = Palette.ForSeat(i);
                 AddLabel(s.Box, "name", names[i]);
@@ -127,6 +128,8 @@ namespace ArenaDecision.Live
                 _seats.Add(s);
             }
         }
+
+        public static string TurnPositionText(int position) => position.ToString(Es) + "º";
 
         public void SetRound(int round) => _round.text = "Ronda " + round + "/" + _maxRounds;
 

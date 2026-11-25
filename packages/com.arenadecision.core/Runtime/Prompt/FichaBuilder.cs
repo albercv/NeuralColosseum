@@ -12,7 +12,9 @@ namespace ArenaDecision.Core.Prompt
         public const int MaxChars = 4800;
         public const int MaxLast = 6;
 
-        public static string RulesPrefix(RulesConfig c)
+        public static string RulesPrefix(RulesConfig c) => RulesPrefix(c, null);
+
+        private static string RulesPrefix(RulesConfig c, MatchState? s)
         {
             return "RULES\n"
                 + "You control one fighter in a grid arena, free-for-all.\n"
@@ -41,13 +43,16 @@ namespace ArenaDecision.Core.Prompt
                 + "A special chest may appear in the middle of the match: it blocks movement like a wall (not arrows) and the CHEST line shows what it holds. Step on its key to carry it, then Open chest "
                 + c.OpenChestCost + " AP next to the chest: treasure +" + c.ChestTreasurePoints + " points, legendary weapon (double damage for strike, heavy strike, shove and arrow) or elixir (full hp, +"
                 + Rules.ElixirPotions + " potions). The key drops where its carrier is eliminated.\n"
+                + (s != null && s.TurnOrder.Count > 0
+                    ? "Turn order is fixed for the whole match: " + string.Join(", ", s.TurnOrder.Select(id => s.Fighters[id].Name)) + ".\n"
+                    : "")
                 + "Table: dist = distance to rival; hit_you = damage that rival did to you; you_hit = damage you did to it; state KEY = carries the chest key, LEGENDARY = double weapon damage.\n";
         }
 
         public static string Build(MatchState s, int fighterId, RulesConfig c)
         {
             var me = s.Fighters[fighterId];
-            var head = new StringBuilder(RulesPrefix(c));
+            var head = new StringBuilder(RulesPrefix(c, s));
             head.Append("R").Append(s.Round).Append(" of ").Append(c.MaxRounds).Append(" · you are ").Append(me.Name).Append(" at ").Append(me.Pos.Name)
                 .Append(" · hp ").Append(me.Hp).Append(" · AP ").Append(me.Ap).Append("/").Append(c.ActionPoints)
                 .Append(" · potions ").Append(me.Potions).Append('\n');

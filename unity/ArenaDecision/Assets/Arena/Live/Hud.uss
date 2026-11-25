@@ -14,6 +14,7 @@
 .seats--compact .warn { font-size: 18px; width: 18px; }
 .seats--compact .pts { font-size: 20px; min-width: 52px; }
 .seat { flex-direction: row; align-items: center; padding: 6px 12px; margin: 4px 6px; border-radius: 8px; border-width: 2px; border-color: rgba(0, 0, 0, 0); background-color: rgba(255, 255, 255, 0.06); }
+.turn-position { flex-shrink: 0; margin: 0 6px 0 0; padding: 1px 4px; border-radius: 4px; color: rgb(230, 234, 240); background-color: rgb(42, 47, 55); font-size: 16px; -unity-font-style: bold; }
 .seat--active { border-color: rgb(255, 255, 255); background-color: rgba(255, 255, 255, 0.16); }
 .seat--dead { opacity: 0.4; }
 .dot { width: 28px; height: 28px; border-radius: 14px; padding: 0; -unity-text-align: middle-center; color: rgb(16, 18, 21); font-size: 21px; -unity-font-style: bold; margin-right: 8px; }

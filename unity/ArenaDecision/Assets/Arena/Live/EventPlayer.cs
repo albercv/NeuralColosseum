@@ -28,6 +28,7 @@ namespace ArenaDecision.Live
         public ArenaMap Map;
         public string[] Names, Labels; // Names: display names (nicknames) when the match has them
         public Coord[] Positions;
+        public int[] TurnPositions; // Init: 1-based turn position indexed by fighter ID
         public string Text;
         public bool KeepWhy; // Decision: a kind-level step, the card keeps the previous sentence and tally
         public string Why, Strategy; // Decision: sentence for the chosen option and the fighter's intent split so far (built on the runner thread; null when unknown)
@@ -64,19 +65,20 @@ namespace ArenaDecision.Live
 
         private void Q(LiveItem it) { it.Gen = _gen; _p.Enqueue(it); }
 
-        public MatchState Capture(MatchState s)
+        public void Capture(MatchState s)
         {
             _state = s;
             _exhaustedNow = new bool[s.Fighters.Count]; _exhLeft = new int[s.Fighters.Count];
             _stepProb = s.Fighters.Select(_ => 1.0).ToArray();
             _intents = s.Fighters.Select(_ => new int[Enum.GetValues(typeof(Intent)).Length]).ToArray();
             _names = _display != null && _display.Length == s.Fighters.Count ? _display : s.Fighters.Select(f => f.Name).ToArray();
+            var turnPositions = new int[s.Fighters.Count];
+            for (int i = 0; i < s.TurnOrder.Count; i++) turnPositions[s.TurnOrder[i]] = i + 1;
             Q(new LiveItem
             {
-                Kind = ItemKind.Init, Map = s.Map, Names = _names, Labels = _labels,
+                Kind = ItemKind.Init, TurnPositions = turnPositions, Map = s.Map, Names = _names, Labels = _labels,
                 Positions = s.Fighters.Select(f => f.Pos).ToArray(), Snap = Snap(), Traps = TrapSnaps(s), Rules = MatchRules,
             });
-            return s;
         }
 
         public void OnTurnStarting(int fighterId)
@@ -386,7 +388,7 @@ namespace ArenaDecision.Live
                     if (_chest == null) { _chest = new GameObject("Chest").AddComponent<ChestView>(); _chest.Init(view); }
                     _pickups.Reset(); _chest.Reset(); _map = it.Map; _trapsShown = null; _rules = it.Rules ?? RulesConfig.Default; ApplyTraps(it);
                     _names = it.Names;
-                    hud.Init(it.Names, it.Labels, _rules.MaxRounds);
+                    hud.Init(it.Names, it.TurnPositions, it.Labels, _rules.MaxRounds);
                     hud.SetFighters(it.Snap);
                     return 0;
                 case ItemKind.TurnStarting:

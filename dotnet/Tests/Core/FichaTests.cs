@@ -29,6 +29,19 @@ namespace ArenaDecision.Tests.Core
             Assert.StartsWith(p, FichaBuilder.Build(S(), 0, RulesConfig.Default));
         }
 
+        [Fact] public void Ficha_RulesLine_ShowsCanonicalNamesInFixedOrder()
+        {
+            var s = MatchState.ForTest(Open(5), ("Flash", "c1"), ("Flash-2", "c3"), ("Kev", "a1"));
+            var engine = new MatchEngine(s, RulesConfig.Default, new SeededRng(7));
+            var names = engine.TurnOrder.Select(id => s.Fighters[id].Name);
+            var expected = "Turn order is fixed for the whole match: " + string.Join(", ", names) + ".";
+            s.Round = 2;
+            s.Fighters[engine.TurnOrder[0]].Alive = false;
+            var ficha = FichaBuilder.Build(s, engine.TurnOrder[1], RulesConfig.Default);
+            var prefix = ficha.Split("\nR2 of", StringSplitOptions.None)[0];
+            Assert.Contains(expected, prefix.Split('\n'));
+        }
+
         [Fact] public void Ficha_HasGoalAndStepsLines()
         {
             var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
@@ -193,7 +206,9 @@ namespace ArenaDecision.Tests.Core
         [Fact] public void Ficha_Budget_20x20_8Players_CapsAndLastHold()
         {
             var names = Enumerable.Range(0, 8).Select(i => "P" + i).ToList();
-            var s = MatchEngine.NewLevel1(names, new SeededRng(7));
+            var rng = new SeededRng(7);
+            var s = MatchEngine.NewLevel1(names, rng);
+            _ = new MatchEngine(s, RulesConfig.Default, rng);
             Assert.Equal(20, s.Map.Size);
             Assert.Equal(16, s.Traps.Count);
             for (int i = 0; i < 5; i++) s.Fighters[0].KnownTraps.Add(s.Traps[i].Id);

@@ -14,7 +14,7 @@ namespace ArenaDecision.Core.Running
     /// <summary>Plays one whole level-1 match: preload, think clock, questions, actions, store and observer.</summary>
     public sealed class MatchRunner
     {
-        public const string RulesVersion = "m3-2026-11-25";
+        public const string RulesVersion = "m3.1-2026-11-25";
 
         private readonly RulesConfig _rules;
         private readonly IMatchStore _store;
@@ -24,6 +24,9 @@ namespace ArenaDecision.Core.Running
 
         /// <summary>Tests inject MatchState.ForTest scenarios here.</summary>
         public Func<IReadOnlyList<string>, SeededRng, MatchState> StateFactory { get; set; } = MatchEngine.NewLevel1;
+
+        /// <summary>Receives the initial state after the turn order is set, before any turns play.</summary>
+        public Action<MatchState>? OnMatchInitialized { get; set; }
 
         public MatchRunner(RulesConfig rules, IMatchStore store, IMatchObserver? observer, TimeSpan turnLimit, TimeSpan? preloadLimit = null)
         {
@@ -39,6 +42,7 @@ namespace ArenaDecision.Core.Running
             var state = StateFactory(names, gameRng);
             var engine = new MatchEngine(state, _rules, gameRng);
             long matchId = _store.BeginMatch(batchId, seed, RulesVersion, names, _rules.PointsText());
+            OnMatchInitialized?.Invoke(state);
             int cursor = 0;
             var failures = new int[seats.Count];
             var thinkMs = seats.Select(_ => new List<double>()).ToList();

@@ -30,7 +30,7 @@ namespace ArenaDecision.Tests.Core
             var c = new RulesConfig { SurviveEndPoints = 7, CrystalPoints = 3, PointsPerDamage = 2, KillPoints = 0, LastStandingPoints = 9, ChestTreasurePoints = 4 };
             Assert.Equal("surviveEnd=7;crystal=3;damage=2;kill=0;lastStanding=9;chestTreasure=4;rounds=15", c.PointsText());
             Assert.Equal(2, C.OpenChestCost); Assert.Equal(6, C.ChestKeyMinSteps);
-            Assert.Equal("m3-2026-11-25", ArenaDecision.Core.Running.MatchRunner.RulesVersion);
+            Assert.Equal("m3.1-2026-11-25", ArenaDecision.Core.Running.MatchRunner.RulesVersion);
         }
 
         // ---- prizes ----

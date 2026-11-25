@@ -9,6 +9,7 @@ namespace ArenaDecision.Core.Game
     {
         public ArenaMap Map { get; }
         public IReadOnlyList<Fighter> Fighters { get; }
+        public IReadOnlyList<int> TurnOrder { get; internal set; } = System.Array.Empty<int>();
         public int Round { get; set; } = 1;
         public int Level { get; set; } = 1;
         public List<Prize> Prizes { get; } = new List<Prize>();

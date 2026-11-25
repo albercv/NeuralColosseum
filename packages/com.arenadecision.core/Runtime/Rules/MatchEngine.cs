@@ -5,13 +5,13 @@ using ArenaDecision.Core.Grid;
 
 namespace ArenaDecision.Core.Game
 {
-    /// <summary>Turn and round flow: order, rotation, turn start (AP, defend, burn) and level end.</summary>
+    /// <summary>Turn and round flow: fixed order, turn start (AP, defend, burn) and level end.</summary>
     public sealed class MatchEngine
     {
         private readonly MatchState _s;
         private readonly RulesConfig _c;
         private readonly SeededRng _rng;
-        private readonly List<int> _order;
+        private readonly IReadOnlyList<int> _order;
         private int _pos;               // next position inside the current round
         private bool _roundAnnounced;
         private bool _over;
@@ -27,8 +27,9 @@ namespace ArenaDecision.Core.Game
         public MatchEngine(MatchState s, RulesConfig c, SeededRng gameRng)
         {
             _s = s; _c = c; _rng = gameRng;
-            _order = s.Fighters.Select(f => f.Id).ToList();
-            gameRng.Shuffle(_order);
+            var order = s.Fighters.Select(f => f.Id).ToList();
+            gameRng.Shuffle(order);
+            _order = s.TurnOrder = order.AsReadOnly();
             _chestRng = gameRng.Fork(2);
             ChestRound = PickupPlacer.DrawChestRound(c, _chestRng);
         }
@@ -68,7 +69,7 @@ namespace ArenaDecision.Core.Game
                         PickupPlacer.TrySpawnPrize(_s, _rng);
                     if (_s.Round == ChestRound && !_s.ChestSpawned) PickupPlacer.TrySpawnChest(_s, _c, _chestRng);
                 }
-                var f = _s.Fighters[_order[(_pos + _s.Round - 1) % n]];
+                var f = _s.Fighters[_order[_pos]];
                 _pos++;
                 if (!f.Alive) continue;
 

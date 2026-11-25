@@ -16,18 +16,70 @@ namespace ArenaDecision.Tests.Core
 
         private static MatchEngine Engine(MatchState s) => new MatchEngine(s, C, new SeededRng(7));
 
-        [Fact]
-        public void Order_RotatesEachRound()
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(5)]
+        [InlineData(6)]
+        [InlineData(7)]
+        [InlineData(8)]
+        public void Order_StaysFixedForEveryRound(int count)
         {
-            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "c1"), ("C", "e1"));
-            var e = Engine(s);
-            var order = e.TurnOrder.ToList();
-            var r1 = new List<int>(); var r2 = new List<int>();
-            for (int i = 0; i < 3; i++) { r1.Add(e.BeginNextTurn()!.Value); e.EndTurn(); }
-            for (int i = 0; i < 3; i++) { r2.Add(e.BeginNextTurn()!.Value); e.EndTurn(); }
-            Assert.Equal(order, r1);
-            Assert.Equal(new List<int> { order[1], order[2], order[0] }, r2);
+            for (ulong seed = 0; seed < 32; seed++)
+            {
+                var s = OrderedScenario(count);
+                var e = new MatchEngine(s, C, new SeededRng(seed));
+                var order = e.TurnOrder.ToArray();
+                Assert.Equal(Enumerable.Range(0, count), order.OrderBy(id => id));
+                for (int round = 1; round <= C.MaxRounds; round++)
+                {
+                    foreach (int id in order)
+                    {
+                        Assert.Equal(id, e.BeginNextTurn());
+                        Assert.Equal(round, s.Round);
+                        e.EndTurn();
+                    }
+                }
+                Assert.Null(e.BeginNextTurn());
+            }
         }
+
+        [Fact]
+        public void Order_SkipsEliminatedFightersWithoutConsecutiveTurns()
+        {
+            for (ulong seed = 0; seed < 32; seed++)
+            {
+                var s = OrderedScenario(8);
+                var e = new MatchEngine(s, C, new SeededRng(seed));
+                var order = e.TurnOrder;
+                int previous = -1;
+                for (int round = 1; round <= C.MaxRounds; round++)
+                {
+                    foreach (int id in order)
+                    {
+                        if (!s.Fighters[id].Alive) continue;
+                        Assert.Equal(id, e.BeginNextTurn());
+                        Assert.Equal(round, s.Round);
+                        Assert.NotEqual(previous, id);
+                        previous = id;
+                        // Eliminate a rival on the first turn of each of the first six rounds.
+                        if (round <= 6 && id == order.First(fid => s.Fighters[fid].Alive))
+                        {
+                            var rivals = order.Where(fid => fid != id && s.Fighters[fid].Alive).ToArray();
+                            var victim = s.Fighters[rivals[(int)seed % rivals.Length]];
+                            Rules.DealDamage(s, id, victim, victim.Hp, true, C, "test");
+                        }
+                        e.EndTurn();
+                    }
+                }
+                Assert.Equal(2, s.Alive.Count());
+                Assert.Null(e.BeginNextTurn());
+            }
+        }
+
+        private static MatchState OrderedScenario(int count) =>
+            MatchState.ForTest(Open(8), Enumerable.Range(1, count).Select(i => ("P" + i, "a" + i)).ToArray());
 
         [Fact]
         public void TurnStart_ResetsApAndDefending()

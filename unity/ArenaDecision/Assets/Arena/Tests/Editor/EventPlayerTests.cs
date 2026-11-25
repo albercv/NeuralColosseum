@@ -32,6 +32,14 @@ namespace ArenaDecision.EditorTests
                 Assert.AreEqual(new ArenaDecision.Core.Grid.Coord(x, y), ArenaDecision.Core.Grid.Coord.Parse(ArenaView.ColumnLabel(x) + ArenaView.RowLabel(y)));
         }
 
+        [TestCase(1, "1º")]
+        [TestCase(2, "2º")]
+        [TestCase(8, "8º")]
+        public void HudTurnPosition_UsesSpanishOrdinalBadge(int position, string expected)
+        {
+            Assert.AreEqual(expected, HudView.TurnPositionText(position));
+        }
+
         [Test]
         public void HudButtons_AreNotFocusable()
         {

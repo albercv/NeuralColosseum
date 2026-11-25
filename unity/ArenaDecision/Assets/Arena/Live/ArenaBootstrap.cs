@@ -233,7 +233,7 @@ namespace ArenaDecision.Live
                     long batch = store.BeginBatch("unity-live");
                     feed.MatchRules = rules;
                     var runner = new MatchRunner(rules, store, feed, turnLimit);
-                    runner.StateFactory = (names, rng) => feed.Capture(MatchEngine.NewLevel1(names, rng));
+                    runner.OnMatchInitialized = feed.Capture;
                     result = await runner.RunAsync(batch, s, brains, ct).ConfigureAwait(false);
                 }
                 feed.Finish(result);

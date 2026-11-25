@@ -94,7 +94,7 @@ Lo marcado **[decisión mía]** es una propuesta del diseñador que el propietar
   - **[decisión mía]** La arena crece con los jugadores: los tamaños de §5.3 son para 4 o menos, y se suma 1 casilla de lado por cada jugador por encima de 4. Trampas, cristales y altares se escalan en la misma proporción.
   - Con 2 jugadores, la diplomacia queda reducida a pactos entre los dos.
 - **Todos los luchadores son idénticos** (decidido por el propietario para esta versión): 100 de vida, 10 puntos de acción (PA) por turno, misma fuerza y mismas acciones. Solo cambia el «cerebro». Más adelante cada modelo elegirá su luchador antes de empezar (§5.6), así que las estadísticas del luchador deben ser datos de configuración, no valores fijos en el código.
-- **Ronda:** cada luchador vivo juega un turno. El orden rota cada ronda para que nadie empiece siempre.
+- **Ronda:** cada luchador vivo juega un turno. El orden se sortea al inicio de la partida y se mantiene fijo en todas las rondas, saltando a los luchadores eliminados.
 - **Turno:** se carga el modelo, empieza el reloj, hace la petición de inicio de turno (§5.8) y decide acciones hasta gastar los 10 PA o elegir «Acabar turno».
 - Un luchador eliminado deja de jugar y conserva sus puntos.
 
@@ -324,6 +324,8 @@ Para el primer hito bastan los pequeños (nimble-v3, pplx-decider-flash y tev1, 
 6. **Mapa del nivel 1 más grande (2026-11-25).** Tras la primera prueba a mano («el mapa es demasiado pequeño»): 12×12 con 2–4 jugadores y 12 + (jugadores − 4) de lado con más, hasta 16×16 con 8; muros = lado² / 8 (la misma densidad del 12,5 %). Puntos de salida, separación y conectividad no cambian. La versión de reglas pasa a `m1.1-2026-11-25`.
 7. **Frase de objetivo y pistas de movimiento (2026-11-25).** Con TEV1-0.8B eligiendo «End turn» 27 de 28 veces y PPLX-DECIDER-FLASH-4B yendo y viniendo entre g7 y h7, se vio que los modelos no distinguen qué movimiento los acerca a un rival, porque la opción solo nombraba la casilla destino. Medido en vivo con 3 modelos: solo la frase de objetivo los hacía alejarse con más seguridad; la frase **más** una nota en cada movimiento («closer to KEV: 10 -> 9 steps», «away from…», «same distance to…») hizo que los 3 eligieran uno que acerca. Reglas: la ficha dice «GOAL: win the match in as few rounds as possible…», la cabecera pone «R{n} of {máx}», la pregunta de acción pide «the action that gets you closest to winning soon», «Terminar turno» muestra los PA sin usar y el rival de la pista es el más cercano **por camino** (pasos rodeando muros, empate al id menor). Las distancias de flecha, bola de fuego y la tabla RIVAL siguen siendo Manhattan. El texto en español del panel humano lleva la misma pista (misma función del núcleo).
 8. **Mapas aún más grandes y salidas aleatorias (2026-11-25).** Lado 16 + máx(0, jugadores − 4) (de 16×16 a 20×20); la versión de reglas pasa a `m1.2-2026-11-25`; muros = lado² / 8. Las salidas son celdas aleatorias de todo el mapa, a distancia Manhattan ≥ 6 entre sí y sin muros a distancia Chebyshev ≤ 1; el suelo sigue conectado.
+
+9. 2026-11-25, pedido del propietario: orden de turnos fijo durante toda la partida.
 
 ## 13. Lo que queda en manos del constructor
 - Versión exacta de Unity 6 LTS, URP, UI Toolkit o uGUI, librería SQLite (p. ej. sqlite-net) y librería de animación por código.
