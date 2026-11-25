@@ -133,8 +133,9 @@ namespace ArenaDecision.Live
         private void OnPointsClicked()
         {
             if (_busy || PointsOpen || string.IsNullOrEmpty(dbPath)) return;
-            if (_points == null) { _points = new PointsModal(dbPath, null); _menu.Add(_points.Root); } // overlay above the panel
+            if (_points == null) { _points = new PointsModal(dbPath, Refresh); _menu.Add(_points.Root); } // overlay above the panel
             _points.Open();
+            Refresh(); // disabled elements cannot take focus: Tab stays inside the modal
         }
 
         private void OnRetryClicked()
@@ -207,8 +208,10 @@ namespace ArenaDecision.Live
 
         private void Refresh()
         {
-            _start.SetEnabled(!_busy);
-            _controls.SetEnabled(!_busy);
+            bool on = !_busy && !PointsOpen;
+            _start.SetEnabled(on);
+            _controls.SetEnabled(on);
+            _retry.SetEnabled(!PointsOpen);
             _retry.style.display = _canRetry ? DisplayStyle.Flex : DisplayStyle.None;
         }
 

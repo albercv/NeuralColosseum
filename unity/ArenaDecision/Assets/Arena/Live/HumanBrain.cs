@@ -12,8 +12,8 @@ namespace ArenaDecision.Live
     {
         public int FighterId;
         public DecisionQuestion Question;
-        public ArenaDecision.Core.Game.MatchState State;
-        public ArenaDecision.Core.Game.RulesConfig Rules; // the match's config (point values etc.) // read on the runner thread only (it is paused while the human chooses)
+        public ArenaDecision.Core.Game.MatchState State; // read on the runner thread only (it is paused while the human chooses)
+        public ArenaDecision.Core.Game.RulesConfig Rules; // the match's config (point values etc.)
         internal Task Done;
 
         /// <summary>True until this very request is answered or cancelled.</summary>
