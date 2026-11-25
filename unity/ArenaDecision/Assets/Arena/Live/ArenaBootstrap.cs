@@ -211,6 +211,7 @@ namespace ArenaDecision.Live
                 using (var store = new SqliteMatchStore(db))
                 {
                     long batch = store.BeginBatch("unity-live");
+                    feed.MatchRules = rules;
                     var runner = new MatchRunner(rules, store, feed, turnLimit);
                     runner.StateFactory = (names, rng) => feed.Capture(MatchEngine.NewLevel1(names, rng));
                     result = await runner.RunAsync(batch, s, brains, ct).ConfigureAwait(false);

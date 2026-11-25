@@ -34,6 +34,7 @@ namespace ArenaDecision.Live
         public Dictionary<PadSlot, string> Details; // cross buttons: destination cell + distance hint
         public List<Direction> MoveDirs; // directions with a legal move (null: unknown)
         public TrapSnap[] Traps; // Init and every Event item: trap state after the batch, with who detected what
+        public RulesConfig Rules; // Init: the match's rules (hint range, energy bonus)
         public int Gen; // match generation; items of an abandoned match are dropped
     }
 
@@ -43,6 +44,9 @@ namespace ArenaDecision.Live
         private readonly EventPlayer _p;
         private readonly int _gen;
         private MatchState _state;   // runner thread only
+        /// <summary>Set by ArenaBootstrap before the runner starts (the match's rules).</summary>
+        public RulesConfig MatchRules = RulesConfig.Default;
+        private bool[] _exhaustedNow; // runner thread: the fighter's current turn started with reduced AP
         private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
         private readonly string[] _display, _labels;
 
@@ -53,16 +57,24 @@ namespace ArenaDecision.Live
         public MatchState Capture(MatchState s)
         {
             _state = s;
+            _exhaustedNow = new bool[s.Fighters.Count];
             _names = _display != null && _display.Length == s.Fighters.Count ? _display : s.Fighters.Select(f => f.Name).ToArray();
             Q(new LiveItem
             {
                 Kind = ItemKind.Init, Map = s.Map, Names = _names, Labels = _labels,
-                Positions = s.Fighters.Select(f => f.Pos).ToArray(), Snap = Snap(), Traps = TrapSnaps(),
+                Positions = s.Fighters.Select(f => f.Pos).ToArray(), Snap = Snap(), Traps = TrapSnaps(s), Rules = MatchRules,
             });
             return s;
         }
 
-        public void OnTurnStarting(int fighterId) => Q(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = fighterId, Snap = Snap() });
+        public void OnTurnStarting(int fighterId)
+        {
+            if (_state != null && _exhaustedNow != null) _exhaustedNow[fighterId] = ReducedTurn(_state.Fighters[fighterId].Ap, MatchRules); // AP were set (and the counter decremented) just before this call
+            Q(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = fighterId, Snap = Snap() });
+        }
+
+        /// <summary>An exhausted turn starts with fewer AP than a normal one (even with the energy bonus on top).</summary>
+        public static bool ReducedTurn(int apAtTurnStart, RulesConfig c) => apAtTurnStart < c.ActionPoints;
 
         public void OnTurnStarted(int fighterId, TimeSpan load) =>
             Q(new LiveItem { Kind = ItemKind.TurnStarted, FighterId = fighterId, Seconds = (float)load.TotalSeconds });
@@ -117,7 +129,7 @@ namespace ArenaDecision.Live
         public void OnEvents(IReadOnlyList<GameEvent> events)
         {
             var snap = Snap(); // state after the whole batch; shown from its first event on
-            var traps = TrapSnaps();
+            var traps = TrapSnaps(_state);
             foreach (var e in events) Q(new LiveItem { Kind = ItemKind.Event, Event = e, Snap = snap, Traps = traps });
         }
 
@@ -129,15 +141,16 @@ namespace ArenaDecision.Live
 
         public void Fail(Exception e) => Q(new LiveItem { Kind = ItemKind.Failed, Text = e.GetType().Name + ": " + e.Message });
 
-        private TrapSnap[] TrapSnaps() => _state == null ? null : _state.Traps.Select(t =>
+        /// <summary>Runner thread: who knows which trap, as a bitmask per trap (bit = fighter id).</summary>
+        public static TrapSnap[] TrapSnaps(MatchState state) => state == null ? null : state.Traps.Select(t =>
         {
             int mask = 0;
-            foreach (var f in _state.Fighters) if (f.KnownTraps.Contains(t.Id)) mask |= 1 << f.Id;
+            foreach (var f in state.Fighters) if (f.KnownTraps.Contains(t.Id)) mask |= 1 << f.Id;
             return new TrapSnap { Id = t.Id, Pos = t.Pos, Hint = t.HintPos, Kind = t.Kind, Triggered = t.Triggered, KnownMask = mask };
         }).ToArray();
 
         private FighterSnap[] Snap() => _state == null ? null
-            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive, Pos = f.Pos, Poison = f.PoisonRoundsLeft, Exhausted = f.ExhaustedTurnsLeft, Bonus = f.BonusApNextTurn }).ToArray();
+            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive, Pos = f.Pos, Poison = f.PoisonRoundsLeft, Exhausted = _exhaustedNow != null && _exhaustedNow[f.Id] ? 1 : 0, Bonus = f.BonusApNextTurn }).ToArray();
     }
 
     /// <summary>
@@ -157,6 +170,8 @@ namespace ArenaDecision.Live
         private float _busyUntil;
         private PickupView _pickups;
         private ArenaMap _map;
+        private TrapSnap[] _trapsShown; // what the board shows now: a trap changes when its event plays, not when the batch state arrives
+        private RulesConfig _rules = RulesConfig.Default;
         private bool _aliveShown; // one «+N por seguir vivo» line per round
         private bool _choosing; // a human request is on screen: playback waits
         private HumanRequest _shown; // the request the panel belongs to
@@ -198,7 +213,7 @@ namespace ArenaDecision.Live
             _shots.Clear(); _quitAt = float.MaxValue;
             hud.Clear();
             view.Clear();
-            _map = null; _aliveShown = false;
+            _map = null; _aliveShown = false; _trapsShown = null; _rules = RulesConfig.Default;
             if (_pickups != null) _pickups.Reset();
         }
 
@@ -299,7 +314,7 @@ namespace ArenaDecision.Live
                 case ItemKind.Init:
                     view.Build(it.Map, it.Names, it.Positions, human != null);
                     if (_pickups == null) { _pickups = new GameObject("Pickups").AddComponent<PickupView>(); _pickups.transform.SetParent(transform, false); _pickups.Init(view); }
-                    _pickups.Reset(); _map = it.Map; ApplyTraps(it);
+                    _pickups.Reset(); _map = it.Map; _trapsShown = null; _rules = it.Rules ?? RulesConfig.Default; ApplyTraps(it);
                     _names = it.Names;
                     hud.Init(it.Names, it.Labels);
                     hud.SetFighters(it.Snap);
@@ -358,19 +373,28 @@ namespace ArenaDecision.Live
         private void ApplyTraps(LiveItem it)
         {
             if (_pickups == null || _map == null || it.Traps == null) return;
-            var pos = human != null && it.Snap != null && humanId < it.Snap.Length ? it.Snap[humanId].Pos : default(Coord);
-            _pickups.SetTraps(it.Traps, human != null ? humanId : -1, pos, _map);
+            _trapsShown = PickupView.Reveal(it.Traps, _trapsShown, it.Kind == ItemKind.Event ? it.Event : null);
+            var v = PickupView.Viewer(human != null, humanId, it.Snap);
+            _pickups.SetTraps(_trapsShown, v.Key, v.Value, _map, _rules.HintRange);
+        }
+
+        /// <summary>The HUD line for an event: RoundAlive is one line per round (`aliveShown` is reset by RoundStarted), the rest come from SpanishText.Notice.</summary>
+        public static string NoticeFor(GameEvent e, IReadOnlyList<string> names, RulesConfig c, ref bool aliveShown)
+        {
+            if (e.Kind == GameEventKind.RoundStarted) { aliveShown = false; return null; }
+            if (e.Kind != GameEventKind.RoundAlive) return SpanishText.Notice(e, names, c);
+            if (aliveShown) return null;
+            aliveShown = true;
+            return SpanishText.RoundAliveNotice(e.Amount ?? 0);
         }
 
         private float PlayEvent(GameEvent e)
         {
-            if (e.Kind == GameEventKind.RoundAlive) { if (!_aliveShown) { _aliveShown = true; hud.Notice(SpanishText.RoundAliveNotice(e.Amount ?? 0)); } }
-            else if (_names != null) hud.Notice(SpanishText.Notice(e, _names, RulesConfig.Default));
+            if (_names != null) hud.Notice(NoticeFor(e, _names, _rules, ref _aliveShown));
             switch (e.Kind)
             {
                 case GameEventKind.RoundStarted:
                     int round = e.Amount ?? 0;
-                    _aliveShown = false;
                     hud.SetRound(round);
                     if (round == 5) Shot("02-round5.png", 0.25f);
                     return 0;

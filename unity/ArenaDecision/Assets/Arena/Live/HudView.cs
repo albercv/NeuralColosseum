@@ -54,11 +54,11 @@ namespace ArenaDecision.Live
             _overlay = AddLabel(middle, "overlay", "");
             _end = AddLabel(middle, "end", "");
             _error = AddLabel(middle, "error", "");
-            _notes = Add(middle, "notes");
             _endButtons = Add(middle, "end-buttons");
             _rematch = AddButton(_endButtons, "end-btn", "Revancha", () => onRematch?.Invoke());
             AddButton(_endButtons, "end-btn", "Menú", () => onMenu?.Invoke());
             Show(_endButtons, false);
+            _notes = Add(middle, "notes"); // absolute: never moves the buttons above
             _choice = Add(middle, "choice");
             _choice.pickingMode = PickingMode.Position;
             Show(_overlay, false); Show(_end, false); Show(_error, false); Show(_choice, false);
