@@ -99,7 +99,7 @@ Lo marcado **[decisión mía]** es una propuesta del diseñador que el propietar
 - Un luchador eliminado deja de jugar y conserva sus puntos.
 
 ### 5.2 Objetivo y puntos [decisión mía; aprobado en conjunto por el propietario]
-Gana quien tenga más puntos al final del último nivel. En cada nivel se juega hasta el máximo de rondas (15 por defecto) o hasta que quede uno.
+Gana quien tenga más puntos al final del último nivel; a los modelos se les dice que el objetivo es ganar en cuantas menos rondas mejor, eliminando a todos los rivales (ver §12, punto 7). En cada nivel se juega hasta el máximo de rondas (15 por defecto) o hasta que quede uno.
 
 | Fuente | Puntos iniciales |
 |---|---|
@@ -115,7 +115,7 @@ Una partida son 5 niveles seguidos. La vida, los estados y las pociones se reini
 
 | Nivel | Arena | Novedad |
 |---|---|---|
-| 1 | 8×8 | Solo combate y eliminaciones. Sin trampas. |
+| 1 | 12×12 (hasta 16×16 con 8 jugadores) | Solo combate y eliminaciones. Sin trampas. |
 | 2 | 9×9 | Cristales; trampas de pinchos y veneno. |
 | 3 | 10×10 | Zona de control; jaula con puzzle; altares. |
 | 4 | 10×10 | Lava (pisarla o acabar en ella: −40); una zona segura que se va cerrando cada 3 rondas (quien acaba la ronda fuera pierde 10 de vida); niebla y agotamiento. |
@@ -320,6 +320,9 @@ El orden siguiente lo detalla el plan: trampas, puzzles y diplomacia; arte, anim
 | tev1 | `tev1:4b-nvfp4` | 3,1 GB |
 
 Para el primer hito bastan los pequeños (nimble-v3, pplx-decider-flash y tev1, unos 15 GB). Caben juntos en memoria, así que no hay recargas entre turnos.
+
+6. **Mapa del nivel 1 más grande (2026-11-25).** Tras la primera prueba a mano («el mapa es demasiado pequeño»): 12×12 con 2–4 jugadores y 12 + (jugadores − 4) de lado con más, hasta 16×16 con 8; muros = lado² / 8 (la misma densidad del 12,5 %). Puntos de salida, separación y conectividad no cambian. La versión de reglas pasa a `m1.1-2026-11-25`.
+7. **Frase de objetivo y pistas de movimiento (2026-11-25).** Con TEV1-0.8B eligiendo «End turn» 27 de 28 veces y PPLX-DECIDER-FLASH-4B yendo y viniendo entre g7 y h7, se vio que los modelos no distinguen qué movimiento los acerca a un rival, porque la opción solo nombraba la casilla destino. Medido en vivo con 3 modelos: solo la frase de objetivo los hacía alejarse con más seguridad; la frase **más** una nota en cada movimiento («closer to KEV: 10 -> 9 steps», «away from…», «same distance to…») hizo que los 3 eligieran uno que acerca. Reglas: la ficha dice «GOAL: win the match in as few rounds as possible…», la cabecera pone «R{n} of {máx}», la pregunta de acción pide «the action that gets you closest to winning soon», «Terminar turno» muestra los PA sin usar y el rival de la pista es el más cercano **por camino** (pasos rodeando muros, empate al id menor). Las distancias de flecha, bola de fuego y la tabla RIVAL siguen siendo Manhattan. El texto en español del panel humano lleva la misma pista (misma función del núcleo).
 
 ## 13. Lo que queda en manos del constructor
 - Versión exacta de Unity 6 LTS, URP, UI Toolkit o uGUI, librería SQLite (p. ej. sqlite-net) y librería de animación por código.
