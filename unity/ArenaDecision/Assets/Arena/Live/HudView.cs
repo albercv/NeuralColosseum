@@ -150,15 +150,17 @@ namespace ArenaDecision.Live
                 AddLabel(s.Box, "turn-position", TurnPositionText(turnPositions[i]));
                 var dot = AddLabel(s.Box, "dot", names[i].Substring(0, 1));
                 dot.style.backgroundColor = Palette.ForSeat(i);
-                AddLabel(s.Box, "name", names[i]);
+                // The strategy goes under the name: beside it, four seats no longer fit one row.
+                var id = Add(s.Box, "seat-id");
+                AddLabel(id, "name", names[i]);
+                s.Plan = Add(id, "seat-plan");
+                Add(s.Plan, "plan-dot");
+                s.PlanName = AddLabel(s.Plan, "plan-name", "");
+                Keep(s.Plan, false); // hidden but keeps its line: the scoreboard height never jumps
                 var hp = Add(s.Box, "hp");
                 s.Fill = Add(hp, "hp-fill");
                 s.Warn = AddLabel(s.Box, "warn", "");
                 s.Pts = AddLabel(s.Box, "pts", "");
-                s.Plan = Add(s.Box, "seat-plan");
-                Add(s.Plan, "plan-dot");
-                s.PlanName = AddLabel(s.Plan, "plan-name", "");
-                Show(s.Plan, false);
                 _seats.Add(s);
             }
         }
@@ -199,7 +201,7 @@ namespace ArenaDecision.Live
         {
             var seat = _seats[id];
             seat.PlanName.text = plan.HasValue ? SpanishText.PlanName(plan.Value.Strategy) : "";
-            Show(seat.Plan, plan.HasValue);
+            Keep(seat.Plan, plan.HasValue);
             _lastPlan[id] = plan.HasValue ? SpanishText.PlanCard(plan.Value) : "";
             if (id == _active) _plan.text = _lastPlan[id];
         }

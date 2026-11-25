@@ -30,9 +30,11 @@
 .hp-fill { height: 100%; border-radius: 3px; }
 .warn { color: rgb(229, 72, 77); font-size: 23px; width: 26px; -unity-text-align: middle-center; }
 .pts { color: rgb(201, 209, 217); font-size: 23px; min-width: 70px; }
-.seat-plan { flex-direction: row; align-items: center; flex-shrink: 0; margin-left: 8px; }
-.plan-dot { width: 7px; height: 7px; border-radius: 4px; background-color: #95d9f0; margin-right: 3px; }
+.seat-id { flex-direction: column; justify-content: center; flex-shrink: 1; min-width: 0; }
+.seat-plan { flex-direction: row; align-items: center; margin-top: -3px; }
+.plan-dot { width: 7px; height: 7px; border-radius: 4px; background-color: #95d9f0; margin-right: 4px; }
 .plan-name { color: #c3e8f5; font-size: 16px; margin: 0; padding: 0; }
+.seats--compact .plan-name { font-size: 14px; }
 
 .middle { flex-grow: 1; align-items: center; padding-top: 20px; }
 .overlay { font-size: 36px; color: rgb(255, 255, 255); background-color: rgba(12, 14, 18, 0.85); padding: 10px 22px; border-radius: 8px; }
