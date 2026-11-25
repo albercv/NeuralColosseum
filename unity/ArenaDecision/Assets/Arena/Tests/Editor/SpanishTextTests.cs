@@ -101,7 +101,7 @@ namespace ArenaDecision.EditorTests
         [Test]
         public void Long_Shove_KnownSpikesCounted_UnknownInvisible()
         {
-            Assert.AreEqual("Empujar a KEV hacia arriba (2 PA · cae en c5 · 19 de daño (4 empujón + 15 pinchos): KEV 100 → 81, +19 puntos)", Long(ShoveState(true), ActionKind.Shove, Direction.North, 1, 2));
+            Assert.AreEqual("Empujar a KEV hacia arriba (2 PA · cae en c5 · TRAMPA CONOCIDA: pinchos · 19 de daño (4 empujón + 15 pinchos): KEV 100 → 81, +19 puntos)", Long(ShoveState(true), ActionKind.Shove, Direction.North, 1, 2));
             Assert.AreEqual("Empujar a KEV hacia arriba (2 PA · cae en c5 · 4 de daño: KEV 100 → 96, +4 puntos)", Long(ShoveState(false), ActionKind.Shove, Direction.North, 1, 2));
             var k = ShoveState(false);
             k.Fighters[1].Hp = 3;

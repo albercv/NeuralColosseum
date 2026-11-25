@@ -95,10 +95,10 @@ namespace ArenaDecision.EditorTests
         [Test]
         public void Notices_TheSeatedHumansOwnEvents_AreSecondPerson()
         {
-            Assert.AreEqual("Coges la llave", SpanishText.Notice(Ev(GameEventKind.KeyTaken, 0), Names, C, you: 0));
-            Assert.AreEqual("Sueltas la llave", SpanishText.Notice(Ev(GameEventKind.KeyDropped, 0), Names, C, you: 0));
-            Assert.AreEqual("Abres el cofre: arma legendaria", SpanishText.Notice(Ev(GameEventKind.ChestOpened, 0, detail: "LegendaryWeapon"), Names, C, you: 0));
-            Assert.AreEqual("Flash coge la llave", SpanishText.Notice(Ev(GameEventKind.KeyTaken, 1), Names, C, you: 0)); // someone else
+            Assert.AreEqual("Coges la llave", SpanishText.Notice(Ev(GameEventKind.KeyTaken, 0), Names, C, humanId: 0));
+            Assert.AreEqual("Sueltas la llave", SpanishText.Notice(Ev(GameEventKind.KeyDropped, 0), Names, C, humanId: 0));
+            Assert.AreEqual("Abres el cofre: arma legendaria", SpanishText.Notice(Ev(GameEventKind.ChestOpened, 0, detail: "LegendaryWeapon"), Names, C, humanId: 0));
+            Assert.AreEqual("Flash coge la llave", SpanishText.Notice(Ev(GameEventKind.KeyTaken, 1), Names, C, humanId: 0)); // someone else
             Assert.AreEqual("TÚ coge la llave", SpanishText.Notice(Ev(GameEventKind.KeyTaken, 0), Names, C)); // no human seated: plain name
         }
 
