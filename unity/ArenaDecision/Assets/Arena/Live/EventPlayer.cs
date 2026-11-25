@@ -82,14 +82,20 @@ namespace ArenaDecision.Live
                 // The legal moves, not the question's options: a two-step question only has a kind-level «Moverse…».
                 foreach (var m in Rules.LegalActions(r.State, r.FighterId, RulesConfig.Default).Where(x => x.Kind == ActionKind.Move && x.Dir.HasValue))
                 {
-                    string text = SpanishText.Long(new DecisionOption(' ', "", m, ActionKind.Move), r.State, RulesConfig.Default);
-                    int i = text.IndexOf(" · ", StringComparison.Ordinal);
                     dirs.Add(m.Dir.Value);
-                    details[ActionPad.DirSlot(m.Dir.Value)] = r.State.Fighters[r.FighterId].Pos.Step(m.Dir.Value).Name + (i >= 0 ? "\n" + text.Substring(i + 3) : "");
+                    details[ActionPad.DirSlot(m.Dir.Value)] = MoveDetail(r.State, m, _names);
                 }
             }
             catch (Exception) { dirs = null; } // a missing hint must not abort the match: the pad falls back to the question's own options
             Q(new LiveItem { Kind = ItemKind.HumanChoice, FighterId = r.FighterId, Request = r, Choices = choices, Details = details, MoveDirs = dirs });
+        }
+
+        /// <summary>Cross-button second line: destination cell + the hint of the long text, with display names.</summary>
+        public static string MoveDetail(MatchState state, GameAction m, IReadOnlyList<string> names)
+        {
+            string text = SpanishText.Long(new DecisionOption(' ', "", m, ActionKind.Move), state, RulesConfig.Default, names);
+            int i = text.IndexOf(" · ", StringComparison.Ordinal);
+            return state.Fighters[m.ActorId].Pos.Step(m.Dir.Value).Name + (i >= 0 ? "\n" + text.Substring(i + 3) : "");
         }
 
         public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
@@ -243,7 +249,7 @@ namespace ArenaDecision.Live
         /// <summary>Second line of a pad button: the move's cell + hint, or the parenthesis of the action's Spanish text (AP cost and consequence).</summary>
         private string PadDetail(PadSlot s, Dictionary<PadSlot, string> moves)
         {
-            if (ActionPad.IsMove(s)) return moves != null && moves.TryGetValue(s, out var d) ? d : null;
+            if (ActionPad.IsMove(s)) return _pad.IsEnabled(s) && moves != null && moves.TryGetValue(s, out var d) ? d : null;
             if (!(_pad.Direct(s) is char l) || !_texts.TryGetValue(l, out var t)) return null;
             int a = t.IndexOf('('), b = t.LastIndexOf(')');
             return a >= 0 && b > a ? t.Substring(a + 1, b - a - 1) : null;

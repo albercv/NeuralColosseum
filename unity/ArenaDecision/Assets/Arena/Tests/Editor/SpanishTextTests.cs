@@ -188,5 +188,34 @@ namespace ArenaDecision.EditorTests
         [Test]
         public void Error_Anything_Else_IsUnexpectedWithDetail() =>
             Assert.AreEqual("error inesperado (boom)", SpanishText.Error(new System.InvalidOperationException("boom"), Url));
-    }
+    
+        [Test]
+        public void Long_ShoveWest_ReadsHaciaLaIzquierda_WithNickname()
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c2"), ("KEV", "b2"));
+            var o = new DecisionOption('A', "x", new GameAction(ActionKind.Shove, 0, Direction.West, 1, 2), ActionKind.Shove);
+            StringAssert.StartsWith("Empujar a Flash hacia la izquierda (2 PA", SpanishText.Long(o, s, RulesConfig.Default, new[] { "TÚ", "Flash" }));
+        }
+
+        [Test]
+        public void Long_FireballAlsoHits_UsesNicknames()
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "a1"), ("KEV", "c3"), ("ANA", "d4"));
+            var o = new DecisionOption('A', "x", new GameAction(ActionKind.Fireball, 0, null, 1, 5), ActionKind.Fireball);
+            Assert.AreEqual("Bola de fuego sobre Flash (5 PA · también alcanza a Azar)", SpanishText.Long(o, s, RulesConfig.Default, new[] { "TÚ", "Flash", "Azar" }));
+        }
+
+        [Test]
+        public void LegacyFont_HasNorthArrowGlyph() =>
+            Assert.IsTrue(UnityEngine.Resources.GetBuiltinResource<UnityEngine.Font>("LegacyRuntime.ttf").HasCharacter('↑'));
+
+        [Test]
+        public void PadMoveHint_UsesNicknames()
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c1"), ("KEV", "c3"));
+            string d = MatchFeed.MoveDetail(s, new GameAction(ActionKind.Move, 0, Direction.North, null, 1), new[] { "TÚ", "Flash" });
+            StringAssert.Contains("Flash", d);
+            StringAssert.DoesNotContain("KEV", d);
+        }
+}
 }

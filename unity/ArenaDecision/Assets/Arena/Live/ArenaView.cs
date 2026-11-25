@@ -186,7 +186,7 @@ namespace ArenaDecision.Live
             AddBar3D(new Vector3(cx, 0.06f, edge + 0.3f), new Vector3(0.1f, 0.04f, 0.6f), 0f, gold);                        // shaft, pointing +Z (north)
             AddBar3D(new Vector3(cx - 0.11f, 0.06f, edge + 0.49f), new Vector3(0.1f, 0.04f, 0.34f), 45f, gold);            // arrow head
             AddBar3D(new Vector3(cx + 0.11f, 0.06f, edge + 0.49f), new Vector3(0.1f, 0.04f, 0.34f), -45f, gold);
-            AddText(transform, "N", new Vector3(cx, 0.35f, edge + 1.05f), 0.126f, gold).fontStyle = FontStyle.Bold;
+            AddText(transform, "↑", new Vector3(cx, 0.35f, edge + 1.05f), 0.126f, gold).fontStyle = FontStyle.Bold;
         }
 
         private void AddBar3D(Vector3 pos, Vector3 scale, float yaw, Color c)
