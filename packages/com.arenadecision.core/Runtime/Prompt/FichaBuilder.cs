@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using ArenaDecision.Core.Game;
+using ArenaDecision.Core.Grid;
 
 namespace ArenaDecision.Core.Prompt
 {
@@ -15,9 +16,11 @@ namespace ArenaDecision.Core.Prompt
         {
             return "RULES\n"
                 + "You control one fighter in a grid arena, free-for-all.\n"
-                + "GOAL: win the match in as few rounds as possible: eliminate every rival. The match ends after round " + c.MaxRounds
-                + ". Every AP you leave unused and every move that does not bring you closer to a rival is wasted. Points: damage dealt "
-                + c.PointsPerDamage + " per hp, kill +" + c.KillPoints + ", last standing +" + c.LastStandingPoints + ".\n"
+                + "GOAL: have the most points when the match ends (after round " + c.MaxRounds
+                + ", or when only one fighter is left). Points: +" + c.RoundAlivePoints + " for every round you end alive, +" + c.CrystalPoints
+                + " per crystal you pick up, +" + c.PointsPerDamage + " per hp of damage you deal, +" + c.KillPoints
+                + " per rival you eliminate, +" + c.LastStandingPoints + " for being the last one standing. Hidden traps hurt you; staying alive matters. "
+                + "Unused AP are lost at the end of your turn.\n"
                 + "Each turn you have " + c.ActionPoints + " AP. Distances are Manhattan. Steps = shortest walking path around walls.\n"
                 + "Move " + c.MoveCost + " AP. Strike " + c.StrikeCost + " AP, " + c.StrikeDamage + " dmg, adjacent. Heavy strike " + c.HeavyStrikeCost + " AP, "
                 + c.HeavyStrikeDamage + " dmg, adjacent. Arrow " + c.ArrowCost + " AP, " + c.ArrowDamage + " dmg, distance " + c.ArrowMinRange + "-" + c.ArrowMaxRange
@@ -28,6 +31,11 @@ namespace ArenaDecision.Core.Prompt
                 + "Shove " + c.ShoveCost + " AP, " + c.ShoveDamage + " dmg, adjacent, pushes " + c.ShoveDistance + " cells; stops at walls, fighters and the edge.\n"
                 + "Defend " + c.DefendCost + " AP: halves damage until your next turn, except heavy strike.\n"
                 + "Heal " + c.HealCost + " AP: +" + c.HealAmount + " hp, uses a potion.\n"
+                + "Prizes are taken by stepping on them: crystal +" + c.CrystalPoints + " points, potion +1 potion (max " + c.MaxPotions + "), energy +" + c.EnergyBonusAp
+                + " AP next turn. Hidden traps trigger every time you step on them: spikes -" + c.SpikesDamage + " hp, poison -" + c.PoisonDamage + " hp per round for "
+                + c.PoisonRounds + " rounds (Heal cures it), exhaustion " + c.ExhaustedAp + " AP per turn for " + c.ExhaustedTurns
+                + " turns. A hint marks a hidden trap on a cell next to it (up, down, left or right). Detect traps " + c.DetectCost + " AP: reveals traps within "
+                + c.DetectRange + " cells, only to you.\n"
                 + "Table: dist = distance to rival; hit_you = damage that rival did to you; you_hit = damage you did to it.\n";
         }
 
@@ -43,7 +51,24 @@ namespace ArenaDecision.Core.Prompt
             if (me.Defending) st.Add("defending");
             if (me.BurnTurnsLeft > 0) st.Add("burning (" + me.BurnTurnsLeft + " turns left)");
             st.Add(s.Round >= me.FireballReadyRound ? "fireball ready" : "fireball ready in R" + me.FireballReadyRound);
+            if (me.PoisonRoundsLeft > 0) st.Add("poisoned (" + me.PoisonRoundsLeft + (me.PoisonRoundsLeft == 1 ? " round)" : " rounds)"));
+            if (me.ExhaustedTurnsLeft > 0) st.Add("exhausted (" + me.ExhaustedTurnsLeft + (me.ExhaustedTurnsLeft == 1 ? " more turn)" : " more turns)"));
+            if (me.BonusApNextTurn > 0) st.Add("+" + me.BonusApNextTurn + " AP next turn");
             head.Append("STATUS: ").Append(string.Join(", ", st)).Append('\n');
+
+            var dist = MapGenerator.Distances(s.Map, me.Pos);
+            int Steps(Coord x) => dist[x.X, x.Y];
+            var prizes = s.Prizes.Where(p => Steps(p.Pos) >= 0).OrderBy(p => Steps(p.Pos)).ThenBy(p => p.Pos.X).ThenBy(p => p.Pos.Y).Take(5)
+                .Select(p => p.Kind.ToString().ToLowerInvariant() + " " + p.Pos.Name + " (" + StepsText(Steps(p.Pos)) + ")").ToList();
+            head.Append("PRIZES: ").Append(prizes.Count == 0 ? "none" : string.Join(", ", prizes)).Append('\n');
+            var traps = s.Traps.Where(x => me.Knows(x) && Steps(x.Pos) >= 0).OrderBy(x => Steps(x.Pos)).ThenBy(x => x.Pos.X).ThenBy(x => x.Pos.Y).Take(5)
+                .Select(x => x.Kind.ToString().ToLowerInvariant() + " " + x.Pos.Name + " (" + StepsText(Steps(x.Pos)) + ")").ToList();
+            if (traps.Count > 0) head.Append("KNOWN TRAPS: ").Append(string.Join(", ", traps)).Append('\n');
+            // Ruled: hints of traps the fighter already knows add nothing, so they stay out of HINTS.
+            var hints = s.Traps.Where(x => !me.Knows(x) && Steps(x.HintPos) >= 0 && Steps(x.HintPos) <= c.HintRange)
+                .OrderBy(x => Steps(x.HintPos)).ThenBy(x => x.HintPos.X).ThenBy(x => x.HintPos.Y)
+                .Select(x => HintText(x.Kind) + " at " + x.HintPos.Name).ToList();
+            if (hints.Count > 0) head.Append("HINTS: ").Append(string.Join(", ", hints)).Append('\n');
 
             head.Append("RIVAL  pos  hp  dist  hit_you  you_hit  state\n");
             foreach (var r in s.Fighters.Where(f => f.Id != me.Id))
@@ -72,6 +97,11 @@ namespace ArenaDecision.Core.Prompt
             }
         }
 
+        private static string StepsText(int n) => n + (n == 1 ? " step" : " steps");
+
+        private static string HintText(TrapKind k) =>
+            k == TrapKind.Spikes ? "cracked floor" : k == TrapKind.Poison ? "smell of sulphur" : "heavy air";
+
         private static string? Line(MatchState s, int me, GameEvent e)
         {
             string Who(int? id) => id == me ? "you" : id.HasValue && id.Value >= 0 && id.Value < s.Fighters.Count ? s.Fighters[id.Value].Name : "fire";
@@ -84,6 +114,10 @@ namespace ArenaDecision.Core.Prompt
                 case GameEventKind.Defended: return r + Who(e.ActorId) + " defended";
                 case GameEventKind.Healed: return r + Who(e.ActorId) + " healed +" + e.Amount;
                 case GameEventKind.Burned: return r + Who(e.ActorId) + " burned " + Who(e.TargetId);
+                case GameEventKind.TrapsDetected:
+                    return e.ActorId == me ? r + "you detected " + (e.Amount > 0 ? e.Amount + (e.Amount == 1 ? " trap" : " traps") : "no traps") : null;
+                case GameEventKind.PrizeTaken:
+                    return e.ActorId == me ? r + "you picked up " + (e.Detail == "Crystal" ? "a crystal (+" + e.Amount + ")" : e.Detail == "Potion" ? "a potion" : "an energy boost") : null;
                 case GameEventKind.Eliminated: return r + Who(e.TargetId) + " eliminated by " + Who(e.ActorId);
                 default: return null;
             }

@@ -25,7 +25,7 @@ namespace ArenaDecision.Tests.Core
             var plan = QuestionBuilder.ForActions(s, legal, C, new SeededRng(7));
             Assert.False(plan.IsTwoStep);
             Assert.Equal("action", plan.First.Name);
-            Assert.Equal("Pick the action that gets you closest to winning soon.", plan.First.Instructions);
+            Assert.Equal("Pick the action that earns you the most points over the whole match.", plan.First.Instructions);
             Assert.Equal(legal.Count, plan.First.Options.Count);
             Assert.Equal(Enumerable.Range(0, legal.Count).Select(i => (char)('A' + i)), plan.First.Options.Select(o => o.Letter));
             Assert.All(plan.First.Options, o => { Assert.NotNull(o.Action); Assert.Equal(o.Action!.Describe(s, C), o.Text); });
@@ -52,7 +52,7 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(33, legal.Count);
             var plan = QuestionBuilder.ForActions(s, legal, C, new SeededRng(3));
             Assert.True(plan.IsTwoStep);
-            Assert.Equal("Pick the action that gets you closest to winning soon.", plan.First.Instructions);
+            Assert.Equal("Pick the action that earns you the most points over the whole match.", plan.First.Instructions);
             Assert.InRange(plan.First.Options.Count, 2, 11);
             Assert.All(plan.First.Options, o => Assert.NotNull(o.Kind));
             Assert.All(plan.First.Options.Where(o => o.Kind == ActionKind.Strike), o => Assert.Null(o.Action));
