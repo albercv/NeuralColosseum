@@ -38,6 +38,7 @@ namespace ArenaDecision.Live
         public TrapSnap[] Traps; // Init and every Event item: trap state after the batch, with who detected what
         public RulesConfig Rules; // Init: the match's rules (hint range, energy bonus)
         public bool More; // a fireball's hit with later hits in the same batch: playback does not wait, all victims react together
+        public int Aim = -1; // Event items: fighter a fireball was aimed at (the chosen action's target), else -1
         public int Gen; // match generation; items of an abandoned match are dropped
     }
 
@@ -57,6 +58,7 @@ namespace ArenaDecision.Live
         private int[] _exhLeft;      // runner thread: ExhaustedTurnsLeft as of the last snapshot (before the turn-start decrement)
         private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
         private readonly string[] _display, _labels;
+        private int _aim = -1; // runner thread: target of the fireball just chosen, stamped on the next batch
 
         internal MatchFeed(EventPlayer p, int gen, string[] display = null, string[] labels = null) { _p = p; _gen = gen; _display = display; _labels = labels; }
 
@@ -129,6 +131,7 @@ namespace ArenaDecision.Live
 
         public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
         {
+            _aim = EffectsMap.AimOf(q, c.Letter);
             // Never throw here: an observer exception aborts the match (R14).
             var top = c.Probabilities.OrderByDescending(p => p.Value)
                 .Select(p => new { Opt = q.Options.FirstOrDefault(o => o.Letter == p.Key), P = p.Value })
@@ -175,7 +178,8 @@ namespace ArenaDecision.Live
             var snap = Snap(); // state after the whole batch; shown from its first event on
             var traps = TrapSnaps(_state);
             var more = AnimationMap.Concurrent(events);
-            for (int i = 0; i < events.Count; i++) Q(new LiveItem { Kind = ItemKind.Event, Event = events[i], Snap = snap, Traps = traps, More = more[i] });
+            for (int i = 0; i < events.Count; i++) Q(new LiveItem { Kind = ItemKind.Event, Event = events[i], Snap = snap, Traps = traps, More = more[i], Aim = _aim });
+            _aim = -1;
         }
 
         public void Finish(MatchResult r)
@@ -405,7 +409,7 @@ namespace ArenaDecision.Live
                     if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return 0.3f;
                 case ItemKind.Event:
-                    { ApplyTraps(it); float w = PlayEvent(it.Event); return it.More ? 0 : w; }
+                    { ApplyTraps(it); float w = PlayEvent(it.Event, it.More, it.Aim); return it.More ? 0 : w; }
                 case ItemKind.HumanChoice:
                     if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
                     _choosing = true; _shown = it.Request; _targets = null;
@@ -452,8 +456,9 @@ namespace ArenaDecision.Live
             return SpanishText.SurviveEndNotice(e.Amount ?? 0);
         }
 
-        private float PlayEvent(GameEvent e)
+        private float PlayEvent(GameEvent e, bool more, int aim)
         {
+            view.Effect(e, more, aim);
             if (_names != null) hud.Notice(NoticeFor(e, _names, _rules, ref _surviveShown, human != null ? humanId : -1));
             switch (e.Kind)
             {
