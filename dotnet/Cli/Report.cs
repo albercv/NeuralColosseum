@@ -43,9 +43,11 @@ namespace ArenaDecision.Cli
 
         public static bool IsBot(string name) => System.Text.RegularExpressions.Regex.IsMatch(name, "^(RANDOM|SIMPLE)(-[0-9]+)?$");
 
-        public static string Render(IReadOnlyList<ResultRow> rows)
+        public static string Render(IReadOnlyList<ResultRow> rows, IReadOnlyList<MatchRow>? matches = null)
         {
             var sb = new StringBuilder();
+            // no match info (old callers) keeps the milestone-1 verdict
+            bool m1 = matches == null || matches.All(m => m.RulesVersion.StartsWith("m1", StringComparison.Ordinal));
             string F(double d) => d.ToString("F1", Inv);
             sb.AppendLine("cerebro".PadRight(26) + "partidas  pts_medios  victorias  ms_por_decisión  seguridad  fallos");
             var names = rows.Select(x => x.Name).Distinct().ToList();
@@ -62,10 +64,13 @@ namespace ArenaDecision.Cli
                 sb.AppendLine(name.PadRight(26) + perMatch.Count.ToString(Inv).PadRight(10) + F(pts).PadRight(12) + wins.ToString(Inv).PadRight(11)
                     + F(ms).PadRight(17) + (F(sec) + "%").PadRight(11) + fails.ToString(Inv));
             }
+            if (matches != null && matches.Select(m => m.PointsConfig ?? "").Distinct().Count() > 1)
+                sb.AppendLine("aviso: el lote mezcla puntos distintos");
             foreach (var name in names.Where(x => !IsBot(x)))
             {
                 int failed = rows.Where(x => x.Name == name).Sum(x => x.Failures);
                 if (failed > 0) { sb.AppendLine(name + ": SIN VEREDICTO (" + failed + " turnos fallidos)"); continue; }
+                if (!m1) { sb.AppendLine(name + ": sin veredicto: el umbral es del hito 1"); continue; }
                 if (names.Contains("RANDOM") && names.Contains("SIMPLE"))
                 {
                     var v = GoNoGo(rows, name);

@@ -38,7 +38,7 @@ namespace ArenaDecision.Core.Running
             var shuffleRng = gameRng.Fork(1);
             var state = StateFactory(names, gameRng);
             var engine = new MatchEngine(state, _rules, gameRng);
-            long matchId = _store.BeginMatch(batchId, seed, RulesVersion, names);
+            long matchId = _store.BeginMatch(batchId, seed, RulesVersion, names, _rules.PointsText());
             int cursor = 0;
             var failures = new int[seats.Count];
             var thinkMs = seats.Select(_ => new List<double>()).ToList();

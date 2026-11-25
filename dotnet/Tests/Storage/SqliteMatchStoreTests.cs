@@ -65,6 +65,96 @@ namespace ArenaDecision.Tests.Storage
             finally { Cleanup(path); }
         }
 
+        [Fact]
+        public void Settings_RoundTripAcrossReopen_AndBadValuesFallBackPerKey()
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                using (var s = new SqliteSettings(path))
+                {
+                    Assert.Null(s.Get("x"));
+                    var c = RulesConfig.Default; c.RoundAlivePoints = 7; c.CrystalPoints = 0; c.PointsPerDamage = 1000; c.KillPoints = 3; c.LastStandingPoints = 9;
+                    PointsSettings.Save(s, c);
+                    s.Set("x", "1"); s.Set("x", "2");
+                }
+                using (var s = new SqliteSettings(path))
+                {
+                    Assert.Equal("2", s.Get("x"));
+                    var c = PointsSettings.Load(s);
+                    Assert.Equal("roundAlive=7;crystal=0;damage=1000;kill=3;lastStanding=9", c.PointsText());
+                    s.Set("points.roundAlive", "-1"); s.Set("points.crystal", "abc"); s.Set("points.damage", "1001");
+                    s.Set("points.kill", "12.5"); // lastStanding stays valid
+                    Assert.Equal("roundAlive=10;crystal=50;damage=1;kill=50;lastStanding=9", PointsSettings.Load(s).PointsText());
+                }
+                using (var s = new SqliteSettings(path + ".none"))
+                    Assert.Equal(RulesConfig.Default.PointsText(), PointsSettings.Load(s).PointsText());
+            }
+            finally { Cleanup(path); Cleanup(path + ".none"); }
+        }
+
+        [Fact]
+        public async Task Match_StoresPointsConfig()
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                var cfg = RulesConfig.Default; cfg.CrystalPoints = 77;
+                using (var store = new SqliteMatchStore(path))
+                    await new MatchRunner(cfg, store, null, TimeSpan.FromSeconds(5)).RunAsync(store.BeginBatch("b"), 5UL, Bots(), CancellationToken.None);
+                using var db = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly);
+                Assert.Equal("roundAlive=10;crystal=77;damage=1;kill=50;lastStanding=50", db.ExecuteScalar<string>("select points_config from matches"));
+            }
+            finally { Cleanup(path); }
+        }
+
+        [Fact]
+        public void Settings_CreatesMissingDirectory()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "sub");
+            var path = Path.Combine(dir, "a.db");
+            try { using var s = new SqliteSettings(path); s.Set("k", "v"); Assert.Equal("v", s.Get("k")); }
+            finally { Directory.Delete(Path.GetDirectoryName(dir)!, true); }
+        }
+
+        [Fact]
+        public void Settings_Save_RejectsOutOfRange()
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                using var s = new SqliteSettings(path);
+                foreach (var bad in new[] { -1, 1001 })
+                {
+                    var c = RulesConfig.Default; c.KillPoints = bad;
+                    Assert.Throws<ArgumentOutOfRangeException>(() => PointsSettings.Save(s, c));
+                }
+            }
+            finally { Cleanup(path); }
+        }
+
+        [Fact]
+        public void OldDb_WithoutPointsConfig_IsMigrated()
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                using (var raw = new SQLiteConnection(path))
+                {
+                    raw.Execute("create table batches (id integer primary key autoincrement, label text, created_at text)");
+                    raw.Execute("create table matches (id integer primary key autoincrement, batch_id integer, seed text, rules_version text, started_at text, ended_at text, event_hash text)");
+                    raw.Execute("insert into matches (batch_id, seed, rules_version, started_at) values (1, '1', 'm1-old', 'x')");
+                }
+                using var store = new SqliteMatchStore(path);
+                long b = store.BeginBatch("n");
+                store.BeginMatch(b, 2UL, "m2", new[] { "A" }, "roundAlive=1");
+                var ms = store.Matches(b);
+                Assert.Equal("roundAlive=1", ms.Single(m => m.RulesVersion == "m2").PointsConfig);
+                Assert.Null(ms.Single(m => m.RulesVersion == "m1-old").PointsConfig);
+            }
+            finally { Cleanup(path); }
+        }
+
         private static void Cleanup(string path)
         {
             foreach (var f in new[] { path, path + "-wal", path + "-shm" }) if (File.Exists(f)) File.Delete(f);

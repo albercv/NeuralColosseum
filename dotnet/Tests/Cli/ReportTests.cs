@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using ArenaDecision.Cli;
 using ArenaDecision.Storage;
 using Xunit;
@@ -64,6 +65,41 @@ namespace ArenaDecision.Tests.Cli
             foreach (var r in rows.FindAll(x => x.Name == "RANDOM")) { r.Points = (k < 7 ? 9 : 40); k++; }
             var v = Report.GoNoGo(rows, "M");
             Assert.Equal(7, v.BeatsRandom); Assert.False(v.Pass);
+        }
+
+        static List<MatchRow> Ms(string version, params string[] points)
+        {
+            var l = new List<MatchRow>();
+            for (int i = 0; i < points.Length; i++) l.Add(new MatchRow { Id = i + 1, RulesVersion = version, PointsConfig = points[i] });
+            return l;
+        }
+
+        [Fact]
+        public void Render_MixedPoints_Warns_AndSamePointsDoNot()
+        {
+            var rows = Sums("M", 2, 2, 100, 0, 100);
+            Assert.Contains("aviso: el lote mezcla puntos distintos", Report.Render(rows, Ms("m1-x", "a", "b")));
+            Assert.DoesNotContain("aviso", Report.Render(rows, Ms("m1-x", "a", "a")));
+        }
+
+        [Fact]
+        public void Render_NullPointsNextToText_Warns()
+        {
+            var rows = Sums("M", 2, 2, 100, 0, 100);
+            Assert.Contains("aviso: el lote mezcla puntos distintos", Report.Render(rows, Ms("m1-x", null!, "a")));
+        }
+
+        [Fact]
+        public void Render_Verdict_OnlyForM1()
+        {
+            var rows = Sums("M", 2, 2, 100, 0, 100);
+            Assert.Contains("M: PASA", Report.Render(rows, Ms("m1-x", "a", "a")));
+            var text = Report.Render(rows, Ms("m2-2026-11-25", "a", "a"));
+            Assert.Contains("M: sin veredicto: el umbral es del hito 1", text);
+            Assert.DoesNotContain("PASA", text);
+            var mixed = Report.Render(rows, Ms("m1-x", "a", "a").Concat(Ms("m2", "a")).ToList());
+            Assert.Contains("M: sin veredicto: el umbral es del hito 1", mixed);
+            Assert.DoesNotContain("PASA", mixed);
         }
 
         [Fact]
