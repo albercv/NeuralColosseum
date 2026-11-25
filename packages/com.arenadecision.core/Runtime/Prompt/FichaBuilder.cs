@@ -48,6 +48,9 @@ namespace ArenaDecision.Core.Prompt
                 .Append(" · potions ").Append(me.Potions).Append('\n');
 
             var st = new List<string>();
+            if (me.Hp * 100 < c.MaxHp * 30) st.Add("LOW HP");
+            int reach = Outcome.Danger(s, me, me.Pos, c);
+            if (reach > 0) st.Add("in reach of " + reach + (reach == 1 ? " rival" : " rivals"));
             if (me.Defending) st.Add("defending");
             if (me.BurnTurnsLeft > 0) st.Add("burning (" + me.BurnTurnsLeft + " turns left)");
             st.Add(s.Round >= me.FireballReadyRound ? "fireball ready" : "fireball ready in R" + me.FireballReadyRound);

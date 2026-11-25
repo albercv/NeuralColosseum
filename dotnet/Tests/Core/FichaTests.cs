@@ -45,7 +45,7 @@ namespace ArenaDecision.Tests.Core
         {
             var f = FichaBuilder.Build(S(), 0, RulesConfig.Default);
             Assert.Contains("R1 of 15 · you are A at c1 · hp 100 · AP 10/10 · potions 1", f);
-            Assert.Contains("STATUS: fireball ready", f);
+            Assert.Contains("STATUS: in reach of 1 rival, fireball ready", f);
             Assert.Matches(@"B\s+c3\s+100\s+2\s+0\s+0", f);
             Assert.EndsWith("LAST: none", f);
             _out.WriteLine(f);
@@ -58,7 +58,7 @@ namespace ArenaDecision.Tests.Core
             s.Fighters[1].Defending = true; s.Fighters[1].BurnTurnsLeft = 1;
             s.Fighters[1].DamageDealtTo[0] = 12; s.Fighters[0].DamageTakenFrom[1] = 12; s.Fighters[0].DamageDealtTo[1] = 9;
             var f = FichaBuilder.Build(s, 0, RulesConfig.Default);
-            Assert.Contains("STATUS: defending, burning (2 turns left), fireball ready in R4", f);
+            Assert.Contains("STATUS: in reach of 1 rival, defending, burning (2 turns left), fireball ready in R4", f);
             Assert.Contains("B  c3  100  2  12  9  DEFENDING,BURNING", f);
         }
 
@@ -136,7 +136,7 @@ namespace ArenaDecision.Tests.Core
         {
             var s = S();
             s.Fighters[0].PoisonRoundsLeft = 2; s.Fighters[0].ExhaustedTurnsLeft = 1; s.Fighters[0].BonusApNextTurn = 3;
-            Assert.Contains("STATUS: fireball ready, poisoned (2 rounds), exhausted (1 more turn), +3 AP next turn\n", FichaBuilder.Build(s, 0, RulesConfig.Default));
+            Assert.Contains("STATUS: in reach of 1 rival, fireball ready, poisoned (2 rounds), exhausted (1 more turn), +3 AP next turn\n", FichaBuilder.Build(s, 0, RulesConfig.Default));
         }
 
         [Fact] public void Ficha_RulesLine_ExplainsPrizesTrapsDetect()

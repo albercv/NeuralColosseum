@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Linq;
 using ArenaDecision.Core.Grid;
 
@@ -31,31 +32,31 @@ namespace ArenaDecision.Core.Game
             switch (Kind)
             {
                 case ActionKind.Move:
-                    return "Move " + d + " (to " + actor.Pos.Step(Dir!.Value).Name + ")" + MoveHints(s, actor) + TrapWarning(s, actor, actor.Pos.Step(Dir!.Value));
+                    return "Move " + d + " (to " + actor.Pos.Step(Dir!.Value).Name + ")" + MoveHints(s, actor, c) + TrapWarning(s, actor, actor.Pos.Step(Dir!.Value));
                 case ActionKind.Strike:
-                    return "Strike " + t!.Name + " (" + Cost + " AP)"
-                        + (t.Defending ? " - " + t.Name + " is defending, half damage" : "");
+                    return "Strike " + t!.Name + " (" + Cost + " AP"
+                        + (t.Defending ? " - " + t.Name + " is defending, half damage" : "") + HitText(s, c) + ")";
                 case ActionKind.HeavyStrike:
-                    return "Heavy strike " + t!.Name + " (" + Cost + " AP, ignores defense)";
+                    return "Heavy strike " + t!.Name + " (" + Cost + " AP, ignores defense" + HitText(s, c) + ")";
                 case ActionKind.Shove:
                 {
                     var land = Rules.ShoveLanding(s, t!, Dir!.Value, c);
-                    return "Shove " + t!.Name + " " + d + " (" + Cost + " AP, lands on " + land.Name + (land != t.Pos ? TrapWarning(s, actor, land) : "") + ")";
+                    return "Shove " + t!.Name + " " + d + " (" + Cost + " AP, lands on " + land.Name + (land != t.Pos ? TrapWarning(s, actor, land) : "") + HitText(s, c) + ")";
                 }
                 case ActionKind.Arrow:
-                    return "Arrow at " + t!.Name + " (" + Cost + " AP, distance " + actor.Pos.Manhattan(t.Pos) + ")";
+                    return "Arrow at " + t!.Name + " (" + Cost + " AP, distance " + actor.Pos.Manhattan(t.Pos) + HitText(s, c) + ")";
                 case ActionKind.Fireball:
                 {
                     var also = s.Alive.Where(f => f.Id != t!.Id && f.Pos.Chebyshev(t.Pos) <= 1)
                         .OrderBy(f => f.Id != actor.Id).ThenBy(f => f.Id)
                         .Select(f => f.Id == actor.Id ? "you" : f.Name).ToList();
                     return "Fireball centered on " + t!.Name + " (" + Cost + " AP"
-                        + (also.Count > 0 ? ", also hits: " + string.Join(", ", also) : "") + ")";
+                        + (also.Count > 0 ? ", also hits: " + string.Join(", ", also) : "") + FireballText(s, c) + ")";
                 }
                 case ActionKind.Defend:
                     return "Defend (" + Cost + " AP, half damage until your next turn)";
                 case ActionKind.Heal:
-                    return "Heal (" + Cost + " AP" + (actor.Hp < c.MaxHp || actor.PoisonRoundsLeft == 0 ? ", +" + c.HealAmount + " hp" : "") + (actor.PoisonRoundsLeft > 0 ? ", cures poison" : "") + ", potions left " + (actor.Potions - 1) + ")";
+                    return "Heal (" + Cost + " AP" + (Math.Min(c.HealAmount, c.MaxHp - actor.Hp) > 0 ? ", +" + Math.Min(c.HealAmount, c.MaxHp - actor.Hp) + " hp" : "") + (actor.PoisonRoundsLeft > 0 ? ", cures poison" : "") + ", potions left " + (actor.Potions - 1) + ")";
                 case ActionKind.Detect:
                     return "Detect traps (" + Cost + " AP, reveals traps within " + c.DetectRange + " cells)";
                 default:
@@ -70,7 +71,25 @@ namespace ArenaDecision.Core.Game
             return tr == null ? "" : " - KNOWN TRAP: " + tr.Kind.ToString().ToLowerInvariant();
         }
 
-        private string MoveHints(MatchState s, Fighter actor)
+        // ": 6 dmg, KEV hp 30 -> 24, +6 points" (kill: "hp 6 -> 0, ELIMINATES KEV, +56 points").
+        private string HitText(MatchState s, RulesConfig c)
+        {
+            var h = Outcome.Single(this, s, c)!;
+            return ": " + h.Dmg + " dmg, " + h.Target.Name + " hp " + h.Before + " -> " + h.After
+                + (h.Kills ? ", ELIMINATES " + h.Target.Name : "") + ", +" + h.Points(ActorId, c) + " points";
+        }
+
+        // ": KEV -14 (hp 30 -> 16), you -14 (hp 61 -> 47), +14 points, burns 2 rounds"
+        private string FireballText(MatchState s, RulesConfig c)
+        {
+            var hits = Outcome.Fireball(this, s, c);
+            var parts = hits.Select(h => (h.Target.Id == ActorId ? "you" : h.Target.Name) + " -" + h.Dmg + " (hp " + h.Before + " -> " + h.After
+                + (h.Kills ? ", ELIMINATES " + (h.Target.Id == ActorId ? "you" : h.Target.Name) : "") + ")");
+            return ": " + string.Join(", ", parts) + ", +" + hits.Sum(h => h.Points(ActorId, c)) + " points"
+                + (hits.Any(h => !h.Kills) ? ", burns " + c.BurnTurns + (c.BurnTurns == 1 ? " round" : " rounds") : "");
+        }
+
+        private string MoveHints(MatchState s, Fighter actor, RulesConfig c)
         {
             var parts = new System.Collections.Generic.List<string>();
             if (MoveHint.For(s, this) is MoveHint h) parts.Add(HintText(h.Rival.Name, h.Before, h.After));
@@ -86,7 +105,9 @@ namespace ArenaDecision.Core.Game
                     if (after >= 0) parts.Add(HintText(p.Kind.ToString().ToLowerInvariant() + " at " + p.Pos.Name, from[p.Pos.X, p.Pos.Y], after));
                 }
             }
-            return parts.Count == 0 ? "" : " - " + string.Join("; ", parts);
+            int danger = Outcome.Danger(s, actor, dest, c);
+            parts.Add(danger == 0 ? "no rival can reach you there" : danger + (danger == 1 ? " rival" : " rivals") + " can attack you there");
+            return " - " + string.Join("; ", parts);
         }
 
         private static string HintText(string what, int before, int after) =>

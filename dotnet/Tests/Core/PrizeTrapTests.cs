@@ -29,7 +29,7 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal("roundAlive=10;crystal=50;damage=1;kill=50;lastStanding=50", C.PointsText());
             var c = new RulesConfig { RoundAlivePoints = 7, CrystalPoints = 3, PointsPerDamage = 2, KillPoints = 0, LastStandingPoints = 9 };
             Assert.Equal("roundAlive=7;crystal=3;damage=2;kill=0;lastStanding=9", c.PointsText());
-            Assert.Equal("m2-2026-11-25", ArenaDecision.Core.Running.MatchRunner.RulesVersion);
+            Assert.Equal("m2.1-2026-11-25", ArenaDecision.Core.Running.MatchRunner.RulesVersion);
         }
 
         // ---- prizes ----

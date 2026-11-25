@@ -52,16 +52,18 @@ namespace ArenaDecision.Live
                 {
                     string head = "Mover " + Dir(a.Dir.Value) + " (a " + actor.Pos.Step(a.Dir.Value).Name + ")";
                     var h = MoveHint.For(s, a); // same core helper as the English text
-                    if (h == null) return head;
+                    int danger = Outcome.Danger(s, actor, actor.Pos.Step(a.Dir.Value), c);
+                    string risk = danger == 0 ? " · ningún rival te alcanza" : danger == 1 ? " · te puede atacar 1 rival" : " · te pueden atacar " + danger + " rivales";
+                    if (h == null) return head + risk;
                     string to = h.Before + " → " + h.After + " pasos";
                     return head + (h.After < h.Before ? " · te acercas a " + N(h.Rival) + ": " + to
                         : h.After > h.Before ? " · te alejas de " + N(h.Rival) + ": " + to
-                        : " · misma distancia a " + N(h.Rival) + ": " + h.Before + " pasos");
+                        : " · misma distancia a " + N(h.Rival) + ": " + h.Before + " pasos") + risk;
                 }
-                case ActionKind.Strike: return "Golpe a " + N(t) + " (" + pa + (t.Defending ? " · se defiende: mitad de daño" : "") + ")";
-                case ActionKind.HeavyStrike: return "Golpe pesado a " + N(t) + " (" + pa + " · atraviesa la defensa)";
-                case ActionKind.Shove: return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + " · cae en " + Rules.ShoveLanding(s, t, a.Dir.Value, c).Name + ")";
-                case ActionKind.Arrow: return "Flecha a " + N(t) + " (" + pa + " · distancia " + actor.Pos.Manhattan(t.Pos) + ")";
+                case ActionKind.Strike: return "Golpe a " + N(t) + " (" + pa + (t.Defending ? " · se defiende: mitad de daño" : "") + HitText(a, s, c, N) + ")";
+                case ActionKind.HeavyStrike: return "Golpe pesado a " + N(t) + " (" + pa + " · atraviesa la defensa" + HitText(a, s, c, N) + ")";
+                case ActionKind.Shove: return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + " · cae en " + Rules.ShoveLanding(s, t, a.Dir.Value, c).Name + HitText(a, s, c, N) + ")";
+                case ActionKind.Arrow: return "Flecha a " + N(t) + " (" + pa + " · distancia " + actor.Pos.Manhattan(t.Pos) + HitText(a, s, c, N) + ")";
                 case ActionKind.Fireball:
                 {
                     var hit = s.Alive.Where(f => f.Id != t.Id && f.Pos.Chebyshev(t.Pos) <= 1).ToList();
@@ -69,13 +71,31 @@ namespace ArenaDecision.Live
                     bool self = hit.Any(f => f.Id == actor.Id);
                     string also = others.Count == 0 ? (self ? " · también te alcanza a ti" : "")
                         : " · también alcanza a " + string.Join(", ", others) + (self ? " y a ti" : "");
-                    return "Bola de fuego sobre " + N(t) + " (" + pa + also + ")";
+                    return "Bola de fuego sobre " + N(t) + " (" + pa + also + FireballText(a, s, c, N) + ")";
                 }
                 case ActionKind.Defend: return "Defenderse (" + pa + ")";
-                case ActionKind.Heal: return "Curarse (" + pa + (actor.Hp < c.MaxHp || actor.PoisonRoundsLeft == 0 ? " · +" + c.HealAmount + " vida" : "") + (actor.PoisonRoundsLeft > 0 ? " · cura el veneno" : "") + ")";
+                case ActionKind.Heal: return "Curarse (" + pa + (Math.Min(c.HealAmount, c.MaxHp - actor.Hp) > 0 ? " · +" + Math.Min(c.HealAmount, c.MaxHp - actor.Hp) + " vida" : "") + (actor.PoisonRoundsLeft > 0 ? " · cura el veneno" : "") + ")";
                 case ActionKind.Detect: return "Detectar trampas (" + pa + " · descubre las trampas a " + c.DetectRange + " casillas o menos)";
                 default: return actor.Ap > 0 ? "Terminar turno (te quedan " + actor.Ap + " PA sin usar)" : "Terminar turno";
             }
+        }
+
+        // " · 12 de daño: Flash 30 → 18, +12 puntos" / "… Flash 12 → 0, ELIMINA a Flash, +62 puntos"
+        private static string HitText(GameAction a, MatchState s, RulesConfig c, Func<Fighter, string> N)
+        {
+            var h = Outcome.Single(a, s, c);
+            return " · " + h.Dmg + " de daño: " + N(h.Target) + " " + h.Before + " → " + h.After
+                + (h.Kills ? ", ELIMINA a " + N(h.Target) : "") + ", +" + h.Points(a.ActorId, c) + " puntos";
+        }
+
+        // " · Flash −14 (30 → 16), tú −14 (61 → 47), +14 puntos, quema 2 rondas"
+        private static string FireballText(GameAction a, MatchState s, RulesConfig c, Func<Fighter, string> N)
+        {
+            var hits = Outcome.Fireball(a, s, c);
+            string Who(Fighter f) => f.Id == a.ActorId ? "tú" : N(f);
+            var parts = hits.Select(h => Who(h.Target) + " −" + h.Dmg + " (" + h.Before + " → " + h.After + (h.Kills ? ", ELIMINA a " + Who(h.Target) : "") + ")");
+            return " · " + string.Join(", ", parts) + ", +" + hits.Sum(h => h.Points(a.ActorId, c)) + " puntos"
+                + (hits.Any(h => !h.Kills) ? ", quema " + c.BurnTurns + (c.BurnTurns == 1 ? " ronda" : " rondas") : "");
         }
 
         public static string Hint(TrapKind k) => k == TrapKind.Spikes ? "suelo agrietado" : k == TrapKind.Poison ? "olor a azufre" : "aire pesado";
