@@ -78,6 +78,43 @@ namespace ArenaDecision.Live
             }
         }
 
+        public static string Hint(TrapKind k) => k == TrapKind.Spikes ? "suelo agrietado" : k == TrapKind.Poison ? "olor a azufre" : "aire pesado";
+
+        private static string TrapName(TrapKind k) => k == TrapKind.Spikes ? "pinchos" : k == TrapKind.Poison ? "veneno" : "agotamiento";
+
+        /// <summary>HUD line for an event (display names), or null when the event has none. RoundAlive is one line per round: the caller shows it once (see RoundAliveNotice).</summary>
+        public static string Notice(GameEvent e, IReadOnlyList<string> names, RulesConfig c)
+        {
+            string N(int? id) => id is int i && i >= 0 && i < names.Count ? names[i] : "?";
+            switch (e.Kind)
+            {
+                case GameEventKind.PrizeTaken:
+                    return N(e.ActorId) + (e.Detail == "Crystal" ? " recoge un cristal (+" + (e.Amount ?? 0) + ")"
+                        : e.Detail == "Potion" ? " recoge un frasco" : " recoge energía (+" + c.EnergyBonusAp + " PA)");
+                case GameEventKind.TrapTriggered:
+                {
+                    bool shoved = e.TargetId.HasValue && e.TargetId != e.ActorId;
+                    var k = Enum.TryParse(e.Detail, out TrapKind tk) ? tk : TrapKind.Spikes;
+                    return N(e.TargetId) + (shoved ? " cae en " : " pisa ") + TrapName(k) + (k == TrapKind.Spikes ? " (−" + (e.Amount ?? 0) + ")" : "");
+                }
+                case GameEventKind.TrapsDetected:
+                    return N(e.ActorId) + ((e.Amount ?? 0) == 0 ? " no detecta trampas nuevas" : " detecta " + e.Amount + (e.Amount == 1 ? " trampa" : " trampas"));
+                default: return null;
+            }
+        }
+
+        public static string RoundAliveNotice(int points) => points > 0 ? "+" + points + " por seguir vivo" : null;
+
+        /// <summary>Active effects of the card: «Veneno 2 rondas · Agotado · +3 PA» (empty when none).</summary>
+        public static string Effects(int poisonRounds, int exhaustedTurns, int bonusAp)
+        {
+            var l = new List<string>();
+            if (poisonRounds > 0) l.Add("Veneno " + poisonRounds + (poisonRounds == 1 ? " ronda" : " rondas"));
+            if (exhaustedTurns > 0) l.Add("Agotado");
+            if (bonusAp > 0) l.Add("+" + bonusAp + " PA");
+            return string.Join(" · ", l);
+        }
+
         /// <summary>Letter + Long text for every option of a question; falls back to the short text if anything is odd.</summary>
         public static List<KeyValuePair<char, string>> Options(DecisionQuestion q, MatchState s, RulesConfig c, IReadOnlyList<string> display = null)
         {

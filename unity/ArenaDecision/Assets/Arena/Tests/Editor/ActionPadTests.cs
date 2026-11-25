@@ -37,6 +37,23 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
+        public void Detect_HasItsOwnSlot_KeyV_AndIsEnabledOnlyWhenOffered()
+        {
+            Assert.AreEqual("V", ActionPad.KeyLabel(PadSlot.Detect));
+            Assert.AreEqual(1, ActionPad.Keys.Count(k => k.Key == UnityEngine.KeyCode.V));
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("B", "e5"));
+            var q = Plan(s, 4).First;
+            var pad = ActionPad.From(q);
+            Assert.IsTrue(pad.IsEnabled(PadSlot.Detect));
+            Assert.AreEqual(LetterOf(q, ActionKind.Detect), pad.Direct(PadSlot.Detect));
+            Assert.AreEqual(LetterOf(q, ActionKind.EndTurn), pad.Direct(PadSlot.EndTurn)); // no longer shares «Terminar turno»
+            s.Fighters[0].Ap = 2; // below DetectCost (3): not offered
+            var poor = ActionPad.From(Plan(s, 4).First);
+            Assert.IsFalse(poor.IsEnabled(PadSlot.Detect));
+            Assert.IsTrue(poor.IsEnabled(PadSlot.EndTurn));
+        }
+
+        [Test]
         public void IllegalMove_SlotIsDisabled()
         {
             var s = MatchState.ForTest(Open(5), ("A", "a1"), ("B", "c3")); // corner: no south, no west
@@ -156,7 +173,7 @@ namespace ArenaDecision.EditorTests
             {
                 (UnityEngine.KeyCode.UpArrow, PadSlot.Up), (UnityEngine.KeyCode.DownArrow, PadSlot.Down), (UnityEngine.KeyCode.LeftArrow, PadSlot.Left), (UnityEngine.KeyCode.RightArrow, PadSlot.Right),
                 (UnityEngine.KeyCode.G, PadSlot.Strike), (UnityEngine.KeyCode.P, PadSlot.HeavyStrike), (UnityEngine.KeyCode.E, PadSlot.Shove), (UnityEngine.KeyCode.F, PadSlot.Arrow),
-                (UnityEngine.KeyCode.B, PadSlot.Fireball), (UnityEngine.KeyCode.D, PadSlot.Defend), (UnityEngine.KeyCode.C, PadSlot.Heal), (UnityEngine.KeyCode.T, PadSlot.EndTurn),
+                (UnityEngine.KeyCode.B, PadSlot.Fireball), (UnityEngine.KeyCode.D, PadSlot.Defend), (UnityEngine.KeyCode.C, PadSlot.Heal), (UnityEngine.KeyCode.V, PadSlot.Detect), (UnityEngine.KeyCode.T, PadSlot.EndTurn),
             };
             CollectionAssert.AreEquivalent(expected, ActionPad.Keys.Select(k => (k.Key, k.Value)).ToArray());
             Assert.AreEqual("G", ActionPad.KeyLabel(PadSlot.Strike));

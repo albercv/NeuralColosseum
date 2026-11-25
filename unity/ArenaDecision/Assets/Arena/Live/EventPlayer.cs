@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace ArenaDecision.Live
 {
-    public struct FighterSnap { public int Hp, Ap, Points; public bool Alive; }
+    public struct FighterSnap { public int Hp, Ap, Points, Poison, Exhausted, Bonus; public bool Alive; public Coord Pos; }
 
     public enum ItemKind { Init, TurnStarting, TurnStarted, TurnFailed, Decision, Event, Result, Failed, HumanChoice }
 
@@ -33,6 +33,7 @@ namespace ArenaDecision.Live
         public List<KeyValuePair<char, string>> Choices;
         public Dictionary<PadSlot, string> Details; // cross buttons: destination cell + distance hint
         public List<Direction> MoveDirs; // directions with a legal move (null: unknown)
+        public TrapSnap[] Traps; // Init and every Event item: trap state after the batch, with who detected what
         public int Gen; // match generation; items of an abandoned match are dropped
     }
 
@@ -56,7 +57,7 @@ namespace ArenaDecision.Live
             Q(new LiveItem
             {
                 Kind = ItemKind.Init, Map = s.Map, Names = _names, Labels = _labels,
-                Positions = s.Fighters.Select(f => f.Pos).ToArray(), Snap = Snap(),
+                Positions = s.Fighters.Select(f => f.Pos).ToArray(), Snap = Snap(), Traps = TrapSnaps(),
             });
             return s;
         }
@@ -116,7 +117,8 @@ namespace ArenaDecision.Live
         public void OnEvents(IReadOnlyList<GameEvent> events)
         {
             var snap = Snap(); // state after the whole batch; shown from its first event on
-            foreach (var e in events) Q(new LiveItem { Kind = ItemKind.Event, Event = e, Snap = snap });
+            var traps = TrapSnaps();
+            foreach (var e in events) Q(new LiveItem { Kind = ItemKind.Event, Event = e, Snap = snap, Traps = traps });
         }
 
         public void Finish(MatchResult r)
@@ -127,8 +129,15 @@ namespace ArenaDecision.Live
 
         public void Fail(Exception e) => Q(new LiveItem { Kind = ItemKind.Failed, Text = e.GetType().Name + ": " + e.Message });
 
+        private TrapSnap[] TrapSnaps() => _state == null ? null : _state.Traps.Select(t =>
+        {
+            int mask = 0;
+            foreach (var f in _state.Fighters) if (f.KnownTraps.Contains(t.Id)) mask |= 1 << f.Id;
+            return new TrapSnap { Id = t.Id, Pos = t.Pos, Hint = t.HintPos, Kind = t.Kind, Triggered = t.Triggered, KnownMask = mask };
+        }).ToArray();
+
         private FighterSnap[] Snap() => _state == null ? null
-            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive }).ToArray();
+            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive, Pos = f.Pos, Poison = f.PoisonRoundsLeft, Exhausted = f.ExhaustedTurnsLeft, Bonus = f.BonusApNextTurn }).ToArray();
     }
 
     /// <summary>
@@ -146,6 +155,9 @@ namespace ArenaDecision.Live
         private int _gen;
         private string[] _names;
         private float _busyUntil;
+        private PickupView _pickups;
+        private ArenaMap _map;
+        private bool _aliveShown; // one «+N por seguir vivo» line per round
         private bool _choosing; // a human request is on screen: playback waits
         private HumanRequest _shown; // the request the panel belongs to
         private ActionPad _pad;
@@ -186,6 +198,8 @@ namespace ArenaDecision.Live
             _shots.Clear(); _quitAt = float.MaxValue;
             hud.Clear();
             view.Clear();
+            _map = null; _aliveShown = false;
+            if (_pickups != null) _pickups.Reset();
         }
 
         public void QuitSoon() { if (_quitAtEnd) _quitAt = Time.time + 2f; }
@@ -284,6 +298,8 @@ namespace ArenaDecision.Live
             {
                 case ItemKind.Init:
                     view.Build(it.Map, it.Names, it.Positions, human != null);
+                    if (_pickups == null) { _pickups = new GameObject("Pickups").AddComponent<PickupView>(); _pickups.transform.SetParent(transform, false); _pickups.Init(view); }
+                    _pickups.Reset(); _map = it.Map; ApplyTraps(it);
                     _names = it.Names;
                     hud.Init(it.Names, it.Labels);
                     hud.SetFighters(it.Snap);
@@ -308,6 +324,7 @@ namespace ArenaDecision.Live
                     if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return 0.3f;
                 case ItemKind.Event:
+                    ApplyTraps(it);
                     return PlayEvent(it.Event);
                 case ItemKind.HumanChoice:
                     if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
@@ -337,12 +354,23 @@ namespace ArenaDecision.Live
             return 0;
         }
 
+        /// <summary>Traps and hints as the human (or the spectator, with no human) may see them; the human's position comes from the same snapshot.</summary>
+        private void ApplyTraps(LiveItem it)
+        {
+            if (_pickups == null || _map == null || it.Traps == null) return;
+            var pos = human != null && it.Snap != null && humanId < it.Snap.Length ? it.Snap[humanId].Pos : default(Coord);
+            _pickups.SetTraps(it.Traps, human != null ? humanId : -1, pos, _map);
+        }
+
         private float PlayEvent(GameEvent e)
         {
+            if (e.Kind == GameEventKind.RoundAlive) { if (!_aliveShown) { _aliveShown = true; hud.Notice(SpanishText.RoundAliveNotice(e.Amount ?? 0)); } }
+            else if (_names != null) hud.Notice(SpanishText.Notice(e, _names, RulesConfig.Default));
             switch (e.Kind)
             {
                 case GameEventKind.RoundStarted:
                     int round = e.Amount ?? 0;
+                    _aliveShown = false;
                     hud.SetRound(round);
                     if (round == 5) Shot("02-round5.png", 0.25f);
                     return 0;
@@ -355,6 +383,12 @@ namespace ArenaDecision.Live
                 case GameEventKind.Damaged:
                     view.Damage(e.TargetId.Value, e.Amount ?? 0);
                     return 0.4f;
+                case GameEventKind.PrizeSpawned:
+                    if (_pickups != null && Enum.TryParse(e.Detail, out PrizeKind pk)) _pickups.SpawnPrize(e.To.Value, pk);
+                    return 0;
+                case GameEventKind.PrizeTaken:
+                    if (_pickups != null) _pickups.TakePrize(e.To.Value);
+                    return 0.2f;
                 case GameEventKind.Eliminated:
                     view.Eliminate(e.TargetId.Value);
                     if (e.TargetId == humanId) view.SetOverview();

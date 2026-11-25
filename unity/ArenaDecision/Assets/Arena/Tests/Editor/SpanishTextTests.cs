@@ -250,5 +250,53 @@ namespace ArenaDecision.EditorTests
             CollectionAssert.AreEquivalent(new[] { PadSlot.Up, PadSlot.Down }, item.Details.Keys);
             Assert.IsTrue(item.Details.Values.Any(d => d.Contains("e6")));
         }
+
+        [Test]
+        public void Hints_AreTheSpanishHintTexts()
+        {
+            Assert.AreEqual("suelo agrietado", SpanishText.Hint(TrapKind.Spikes));
+            Assert.AreEqual("olor a azufre", SpanishText.Hint(TrapKind.Poison));
+            Assert.AreEqual("aire pesado", SpanishText.Hint(TrapKind.Exhaustion));
+        }
+
+        private static GameEvent Ev(GameEventKind k, int actor, int? target = null, int? amount = null, string detail = "") =>
+            new GameEvent(k, 1, actor, target, null, null, amount, detail);
+
+        [Test]
+        public void Notices_UseDisplayNames()
+        {
+            var n = new[] { "Flash", "Tevo", "Tevito" };
+            var c = RulesConfig.Default;
+            Assert.AreEqual("Flash recoge un cristal (+50)", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 0, amount: 50, detail: "Crystal"), n, c));
+            Assert.AreEqual("Flash recoge un frasco", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 0, amount: 0, detail: "Potion"), n, c));
+            Assert.AreEqual("Flash recoge energía (+3 PA)", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 0, amount: 0, detail: "Energy"), n, c));
+            Assert.AreEqual("Tevo pisa pinchos (−15)", SpanishText.Notice(Ev(GameEventKind.TrapTriggered, 1, 1, 15, "Spikes"), n, c));
+            Assert.AreEqual("Tevo pisa veneno", SpanishText.Notice(Ev(GameEventKind.TrapTriggered, 1, 1, 0, "Poison"), n, c));
+            Assert.AreEqual("Tevo cae en agotamiento", SpanishText.Notice(Ev(GameEventKind.TrapTriggered, 0, 1, 0, "Exhaustion"), n, c)); // shoved by Flash
+            Assert.AreEqual("Tevito detecta 2 trampas", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 2, amount: 2), n, c));
+            Assert.AreEqual("Tevito detecta 1 trampa", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 2, amount: 1), n, c));
+            Assert.AreEqual("Tevito no detecta trampas nuevas", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 2, amount: 0), n, c));
+            Assert.IsNull(SpanishText.Notice(Ev(GameEventKind.Moved, 0), n, c));
+        }
+
+        [Test]
+        public void RoundAliveNotice_UsesTheConfiguredValue_AndHidesAtZero()
+        {
+            Assert.AreEqual("+10 por seguir vivo", SpanishText.RoundAliveNotice(10));
+            Assert.AreEqual("+7 por seguir vivo", SpanishText.RoundAliveNotice(7));
+            Assert.IsNull(SpanishText.RoundAliveNotice(0));
+        }
+
+        [Test]
+        public void Effects_ShowPoisonExhaustionAndBonusAp()
+        {
+            Assert.AreEqual("", SpanishText.Effects(0, 0, 0));
+            Assert.AreEqual("Veneno 2 rondas · Agotado · +3 PA", SpanishText.Effects(2, 1, 3));
+            Assert.AreEqual("Veneno 1 ronda", SpanishText.Effects(1, 0, 0));
+        }
+
+        [Test]
+        public void Long_Detect_HasCostAndRange() =>
+            Assert.AreEqual("Detectar trampas (3 PA · descubre las trampas a 2 casillas o menos)", Long(State(), ActionKind.Detect, null, null, 3));
     }
 }

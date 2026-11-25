@@ -7,7 +7,7 @@ using ArenaDecision.Core.Prompt;
 
 namespace ArenaDecision.Live
 {
-    public enum PadSlot { Up, Down, Left, Right, Strike, HeavyStrike, Shove, Arrow, Fireball, Defend, Heal, EndTurn }
+    public enum PadSlot { Up, Down, Left, Right, Strike, HeavyStrike, Shove, Arrow, Fireball, Defend, Heal, Detect, EndTurn }
 
     /// <summary>An option behind a pad slot that needs a target pick (Dir: Shove only, so «Empujón» can tell directions apart).</summary>
     public sealed class PadTarget { public char Letter; public int TargetId; public Direction? Dir; }
@@ -32,11 +32,12 @@ namespace ArenaDecision.Live
                 case ActionKind.Fireball: return PadSlot.Fireball;
                 case ActionKind.Defend: return PadSlot.Defend;
                 case ActionKind.Heal: return PadSlot.Heal;
+                case ActionKind.Detect: return PadSlot.Detect;
                 default: return PadSlot.EndTurn;
             }
         }
 
-        /// <summary>One table for the buttons' key labels and the input: arrows = move; G golpe, P golpe pesado, E empujón, F flecha, B bola de fuego, D defenderse, C curarse, T terminar turno.</summary>
+        /// <summary>One table for the buttons' key labels and the input: arrows = move; G golpe, P golpe pesado, E empujón, F flecha, B bola de fuego, D defenderse, C curarse, V detectar, T terminar turno.</summary>
         public static readonly KeyValuePair<KeyCode, PadSlot>[] Keys =
         {
             new KeyValuePair<KeyCode, PadSlot>(KeyCode.UpArrow, PadSlot.Up), new KeyValuePair<KeyCode, PadSlot>(KeyCode.DownArrow, PadSlot.Down),
@@ -44,7 +45,7 @@ namespace ArenaDecision.Live
             new KeyValuePair<KeyCode, PadSlot>(KeyCode.G, PadSlot.Strike), new KeyValuePair<KeyCode, PadSlot>(KeyCode.P, PadSlot.HeavyStrike),
             new KeyValuePair<KeyCode, PadSlot>(KeyCode.E, PadSlot.Shove), new KeyValuePair<KeyCode, PadSlot>(KeyCode.F, PadSlot.Arrow),
             new KeyValuePair<KeyCode, PadSlot>(KeyCode.B, PadSlot.Fireball), new KeyValuePair<KeyCode, PadSlot>(KeyCode.D, PadSlot.Defend),
-            new KeyValuePair<KeyCode, PadSlot>(KeyCode.C, PadSlot.Heal), new KeyValuePair<KeyCode, PadSlot>(KeyCode.T, PadSlot.EndTurn),
+            new KeyValuePair<KeyCode, PadSlot>(KeyCode.C, PadSlot.Heal), new KeyValuePair<KeyCode, PadSlot>(KeyCode.V, PadSlot.Detect), new KeyValuePair<KeyCode, PadSlot>(KeyCode.T, PadSlot.EndTurn),
         };
 
         /// <summary>Target keys 1-7 (top row and keypad).</summary>
@@ -73,7 +74,6 @@ namespace ArenaDecision.Live
             {
                 var kind = o.Kind ?? o.Action?.Kind;
                 if (kind == null) continue;
-                if (kind == ActionKind.Detect) continue; // no pad slot yet (Task D2 adds PadSlot.Detect); it must not share «Terminar turno»'s slot
                 if (kind != ActionKind.Move) p.Add(KindSlot(kind.Value), o);
                 else if (o.Action?.Dir is Direction d) p.Add(DirSlot(d), o);
                 else foreach (var d2 in moveDirs ?? new[] { Direction.North, Direction.South, Direction.West, Direction.East }) p.Add(DirSlot(d2), o); // «Moverse…»: the direction comes with the next question

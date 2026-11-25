@@ -24,7 +24,9 @@ namespace ArenaDecision.Live
         public Func<bool> canRematch; // false when there is nothing to replay (the match never started)
 
         private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _padTargets, _abandon, _endButtons, _rematch;
-        private Label _cardDot, _round, _overlay, _end, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
+        private VisualElement _notes;
+        private readonly List<KeyValuePair<float, Label>> _noteList = new List<KeyValuePair<float, Label>>();
+        private Label _fx, _cardDot, _round, _overlay, _end, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
         private readonly List<Label> _optLabel = new List<Label>();
@@ -52,6 +54,7 @@ namespace ArenaDecision.Live
             _overlay = AddLabel(middle, "overlay", "");
             _end = AddLabel(middle, "end", "");
             _error = AddLabel(middle, "error", "");
+            _notes = Add(middle, "notes");
             _endButtons = Add(middle, "end-buttons");
             _rematch = AddButton(_endButtons, "end-btn", "Revancha", () => onRematch?.Invoke());
             AddButton(_endButtons, "end-btn", "Menú", () => onMenu?.Invoke());
@@ -72,6 +75,7 @@ namespace ArenaDecision.Live
             _pips = Add(apRow, "pips");
             for (int i = 0; i < MaxAp; i++) Add(_pips, "pip");
             _think = AddLabel(left, "stat", "");
+            _fx = AddLabel(left, "stat", ""); _fx.AddToClassList("fx");
 
             var right = Add(card, "card-right");
             _optTitle = AddLabel(right, "opt-title", "Opciones más probables de su última decisión");
@@ -183,7 +187,7 @@ namespace ArenaDecision.Live
             _top.panel?.focusController?.IgnoreEvent(e);
         }
 
-        private static readonly string[] SlotName = { "↑", "↓", "←", "→", "Golpe", "Golpe pesado", "Empujón", "Flecha", "Bola de fuego", "Defenderse", "Curarse", "Terminar turno" };
+        private static readonly string[] SlotName = { "↑", "↓", "←", "→", "Golpe", "Golpe pesado", "Empujón", "Flecha", "Bola de fuego", "Defenderse", "Curarse", "Detectar", "Terminar turno" };
 
         /// <summary>Human turn: «Tu turno», a cross for the moves (`detail(slot)`: destination cell + hint) and a fixed row of actions with their keys; disabled when the question has no such option.</summary>
         public void ShowPad(ActionPad pad, Func<PadSlot, string> detail, Action<PadSlot> onSlot)
@@ -254,19 +258,30 @@ namespace ArenaDecision.Live
             _seats.Clear();
             _names = null; _labels = null; _snap = null; _lastTop = null; _active = -1;
             _loadingSince = -1; _overlayHideAt = float.MaxValue;
+            _notes.Clear(); _noteList.Clear();
             _round.text = "Ronda 1";
             foreach (var e in new[] { _overlay, _end, _error }) { e.text = ""; Show(e, false); }
             HideChoice();
             _top.panel?.focusController?.focusedElement?.Blur(); // a focused «Revancha»/«Abandonar» must not react to Enter/Space once hidden
             Show(_endButtons, false); Show(_abandon, true);
-            _cardName.text = _cardModel.text = _cardDot.text = _hp.text = _ap.text = _think.text = "";
+            _cardName.text = _cardModel.text = _cardDot.text = _hp.text = _ap.text = _think.text = _fx.text = "";
             _cardDot.style.backgroundColor = StyleKeyword.Null;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", false);
             ShowOptions(null);
         }
 
+        /// <summary>One line in the notice stack under the overlay; fades out after a few seconds, at most five at a time.</summary>
+        public void Notice(string text)
+        {
+            if (string.IsNullOrEmpty(text) || _notes == null) return;
+            _noteList.Add(new KeyValuePair<float, Label>(Time.time + 4f, AddLabel(_notes, "note", text)));
+            while (_noteList.Count > 5) { _noteList[0].Value.RemoveFromHierarchy(); _noteList.RemoveAt(0); }
+        }
+
         public void Tick()
         {
+            for (int i = _noteList.Count - 1; i >= 0; i--)
+                if (Time.time >= _noteList[i].Key) { _noteList[i].Value.RemoveFromHierarchy(); _noteList.RemoveAt(i); }
             if (_loadingSince >= 0)
                 _overlay.text = "Turno de " + _names[_active] + " · cargando… " + (Time.time - _loadingSince).ToString("F0", Es) + " s";
             if (Time.time >= _overlayHideAt) { _overlayHideAt = float.MaxValue; Show(_overlay, false); }
@@ -282,6 +297,7 @@ namespace ArenaDecision.Live
             _cardModel.text = _labels != null && _active < _labels.Length ? _labels[_active] : "";
             _hp.text = "Vida " + f.Hp + (Palette.HpWarning(f.Hp, MaxHp) ? " " + Warning : "");
             _hp.style.color = Palette.HpBar(f.Hp, MaxHp);
+            _fx.text = SpanishText.Effects(f.Poison, f.Exhausted, f.Bonus);
             _ap.text = "Acciones " + f.Ap + "/" + MaxAp;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", i < f.Ap);
         }
