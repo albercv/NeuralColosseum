@@ -52,6 +52,7 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(32, legal.Count);
             var plan = QuestionBuilder.ForActions(s, legal, C, new SeededRng(3));
             Assert.True(plan.IsTwoStep);
+            Assert.Equal("Pick the action that gets you closest to winning soon.", plan.First.Instructions);
             Assert.InRange(plan.First.Options.Count, 2, 11);
             Assert.All(plan.First.Options, o => Assert.NotNull(o.Kind));
             Assert.All(plan.First.Options.Where(o => o.Kind == ActionKind.Strike), o => Assert.Null(o.Action));

@@ -51,29 +51,35 @@ namespace ArenaDecision.Core.Grid
             for (int x = 0; x < map.Size; x++)
                 for (int y = 0; y < map.Height; y++)
                     if (!map.IsWall(new Coord(x, y))) floor++;
-            return Reach(map, map.Spawns[0]).Count == floor;
+            var dist = Distances(map, map.Spawns[0]);
+            int reached = 0;
+            foreach (int d in dist) if (d >= 0) reached++;
+            return reached == floor;
         }
 
         /// <summary>Shortest walking path in steps (walls block, fighters do not; 4-neighbour); -1 when unreachable.</summary>
-        public static int PathSteps(ArenaMap map, Coord from, Coord to)
-        {
-            if (from.Equals(to)) return 0;
-            var dist = Reach(map, from);
-            return dist.TryGetValue(to, out int d) ? d : -1;
-        }
+        public static int PathSteps(ArenaMap map, Coord from, Coord to) =>
+            map.InBounds(to) ? Distances(map, from)[to.X, to.Y] : -1;
 
-        private static Dictionary<Coord, int> Reach(ArenaMap map, Coord from)
+        private static readonly Direction[] Dirs = { Direction.North, Direction.East, Direction.South, Direction.West };
+
+        /// <summary>BFS steps from `from` to every cell, indexed [x, y]; -1 for walls and unreachable cells. One BFS serves every target.</summary>
+        public static int[,] Distances(ArenaMap map, Coord from)
         {
-            var dist = new Dictionary<Coord, int> { { from, 0 } };
+            var dist = new int[map.Size, map.Height];
+            for (int x = 0; x < map.Size; x++)
+                for (int y = 0; y < map.Height; y++) dist[x, y] = -1;
+            if (!map.InBounds(from) || map.IsWall(from)) return dist;
+            dist[from.X, from.Y] = 0;
             var queue = new Queue<Coord>();
             queue.Enqueue(from);
             while (queue.Count > 0)
             {
                 var c = queue.Dequeue();
-                foreach (Direction d in new[] { Direction.North, Direction.East, Direction.South, Direction.West })
+                foreach (Direction d in Dirs)
                 {
                     var n = c.Step(d);
-                    if (map.InBounds(n) && !map.IsWall(n) && !dist.ContainsKey(n)) { dist[n] = dist[c] + 1; queue.Enqueue(n); }
+                    if (map.InBounds(n) && !map.IsWall(n) && dist[n.X, n.Y] < 0) { dist[n.X, n.Y] = dist[c.X, c.Y] + 1; queue.Enqueue(n); }
                 }
             }
             return dist;

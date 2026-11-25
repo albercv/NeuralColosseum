@@ -33,7 +33,7 @@ namespace ArenaDecision.Tests.Core
             var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
             Assert.Contains("GOAL: win the match in as few rounds as possible: eliminate every rival. The match ends after round 15. "
                 + "Every AP you leave unused and every move that does not bring you closer to a rival is wasted. "
-                + "Points: damage dealt 1 per hp, kill +", p);
+                + "Points: damage dealt 1 per hp, kill +100, last standing +50.\n", p);
             Assert.Contains("Distances are Manhattan. Steps = shortest walking path around walls.", p);
         }
 

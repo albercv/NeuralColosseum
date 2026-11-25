@@ -75,15 +75,18 @@ namespace ArenaDecision.Core.Game
         {
             if (move.Kind != ActionKind.Move || !move.Dir.HasValue) return null;
             var actor = s.Fighters[move.ActorId];
+            var fromActor = MapGenerator.Distances(s.Map, actor.Pos); // one BFS ranks every rival
             Fighter? best = null; int bestSteps = 0;
             foreach (var r in s.Fighters)
             {
                 if (r.Id == actor.Id || !r.Alive) continue;
-                int d = MapGenerator.PathSteps(s.Map, actor.Pos, r.Pos);
+                int d = fromActor[r.Pos.X, r.Pos.Y];
                 if (d >= 0 && (best == null || d < bestSteps)) { best = r; bestSteps = d; }
             }
             if (best == null) return null;
-            int after = MapGenerator.PathSteps(s.Map, actor.Pos.Step(move.Dir.Value), best.Pos);
+            var dest = actor.Pos.Step(move.Dir.Value);
+            if (!s.Map.InBounds(dest)) return null;
+            int after = MapGenerator.Distances(s.Map, best.Pos)[dest.X, dest.Y]; // steps from the rival: symmetric
             return after < 0 ? null : new MoveHint(best, bestSteps, after);
         }
     }

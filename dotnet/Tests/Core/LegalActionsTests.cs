@@ -153,6 +153,22 @@ namespace ArenaDecision.Tests.Core
         }
 
         [Fact]
+        public void Describe_MoveHint_TieGoesToLowerId()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("KEV", "c5"), ("CLEF", "c1")); // both 2 steps away
+            Assert.Equal("Move north (to c4) - closer to KEV: 2 -> 1 steps", Move(s, Direction.North));
+            Assert.Equal("Move south (to c2) - away from KEV: 2 -> 3 steps", Move(s, Direction.South));
+        }
+
+        [Fact]
+        public void Describe_MoveHint_NearestRivalIsByPathNotManhattan()
+        {
+            // WALL is Manhattan 2 away but 6 steps by path; OPEN is Manhattan 3 and 3 steps: the hint must name OPEN.
+            var s = MatchState.ForTest(ArenaMap.FromAscii("..#..", "..#..", "..#..", "..#..", "....."), ("A", "b3"), ("WALL", "d3"), ("OPEN", "a5"));
+            Assert.Equal("Move north (to b4) - closer to OPEN: 3 -> 2 steps", Move(s, Direction.North));
+        }
+
+        [Fact]
         public void Describe_EndTurn_ShowsUnusedAp_OnlyWhenAny()
         {
             var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "c3"));
