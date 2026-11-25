@@ -44,7 +44,8 @@ namespace ArenaDecision.Core.Game
                     bool dies = Outcome.HitOn(t!, Rules.Weapon(actor, c.ShoveDamage), false).Kills; // a target killed by the shove itself is not pushed
                     var prize = land != t!.Pos ? s.Prizes.FirstOrDefault(x => x.Pos == land) : null;
                     return "Shove " + t!.Name + " " + d + " (" + Cost + " AP" + (dies ? "" : ", lands on " + land.Name + (land != t.Pos ? TrapWarning(s, actor, land) : "")
-                        + (prize != null ? " - " + t.Name + " takes the " + prize.Kind.ToString().ToLowerInvariant() : "")) + HitText(s, c) + ")";
+                        + (prize != null ? " - " + t.Name + " takes the " + prize.Kind.ToString().ToLowerInvariant() : "")
+                        + (land != t.Pos && s.KeyPos == land ? " - " + t.Name + " takes the key" : "")) + HitText(s, c) + ")";
                 }
                 case ActionKind.Arrow:
                     return "Arrow at " + t!.Name + " (" + Cost + " AP, distance " + actor.Pos.Manhattan(t.Pos) + HitText(s, c) + ")";
