@@ -31,7 +31,12 @@ namespace ArenaDecision.Core.Game
         public int PointsPerDamage { get; set; } = 1;
         public int KillPoints { get; set; } = 50;
         public int LastStandingPoints { get; set; } = 50;
-        public int RoundAlivePoints { get; set; } = 10;
+        /// <summary>Paid once, at the end of the match, to every fighter still alive (before LastStanding).</summary>
+        public int SurviveEndPoints { get; set; } = 50;
+        public int ChestTreasurePoints { get; set; } = 150;
+        public int OpenChestCost { get; set; } = 2;
+        /// <summary>The key spawns at least this many walking steps from the chest.</summary>
+        public int ChestKeyMinSteps { get; set; } = 6;
         public int CrystalPoints { get; set; } = 50;
         public int DetectCost { get; set; } = 3;
         public int DetectRange { get; set; } = 2;
@@ -48,8 +53,9 @@ namespace ArenaDecision.Core.Game
 
         /// <summary>Per-match points text stored with the match.</summary>
         public string PointsText() =>
-            "roundAlive=" + RoundAlivePoints + ";crystal=" + CrystalPoints + ";damage=" + PointsPerDamage
-            + ";kill=" + KillPoints + ";lastStanding=" + LastStandingPoints;
+            "surviveEnd=" + SurviveEndPoints + ";crystal=" + CrystalPoints + ";damage=" + PointsPerDamage
+            + ";kill=" + KillPoints + ";lastStanding=" + LastStandingPoints
+            + ";chestTreasure=" + ChestTreasurePoints + ";rounds=" + MaxRounds;
 
         public static RulesConfig Default => new RulesConfig();
     }

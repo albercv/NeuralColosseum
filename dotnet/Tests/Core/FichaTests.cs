@@ -24,20 +24,33 @@ namespace ArenaDecision.Tests.Core
         {
             var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
             Assert.StartsWith("RULES", p);
-            Assert.True(p.Length <= 1550, p.Length.ToString());
+            Assert.True(p.Length <= 2300, p.Length.ToString());
             Assert.Equal(p, FichaBuilder.RulesPrefix(RulesConfig.Default));
             Assert.StartsWith(p, FichaBuilder.Build(S(), 0, RulesConfig.Default));
+        }
+
+        [Fact] public void Ficha_RulesLine_ShowsCanonicalNamesInFixedOrder()
+        {
+            var s = MatchState.ForTest(Open(5), ("Flash", "c1"), ("Flash-2", "c3"), ("Kev", "a1"));
+            var engine = new MatchEngine(s, RulesConfig.Default, new SeededRng(7));
+            var names = engine.TurnOrder.Select(id => s.Fighters[id].Name);
+            var expected = "Turn order is fixed for the whole match: " + string.Join(", ", names) + ".";
+            s.Round = 2;
+            s.Fighters[engine.TurnOrder[0]].Alive = false;
+            var ficha = FichaBuilder.Build(s, engine.TurnOrder[1], RulesConfig.Default);
+            var prefix = ficha.Split("\nR2 of", StringSplitOptions.None)[0];
+            Assert.Contains(expected, prefix.Split('\n'));
         }
 
         [Fact] public void Ficha_HasGoalAndStepsLines()
         {
             var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
             Assert.Contains("GOAL: have the most points when the match ends (after round 15, or when only one fighter is left). "
-                + "Points: +10 for every round you end alive, +50 per crystal you pick up, +1 per hp of damage you deal, +50 per rival you eliminate, "
-                + "+50 for being the last one standing. Hidden traps hurt you; staying alive matters. Unused AP are lost at the end of your turn.\n", p);
-            var c = new RulesConfig { MaxRounds = 9, RoundAlivePoints = 3, CrystalPoints = 7, PointsPerDamage = 2, KillPoints = 11, LastStandingPoints = 13 };
-            Assert.Contains("(after round 9, or when only one fighter is left). Points: +3 for every round you end alive, +7 per crystal you pick up, "
-                + "+2 per hp of damage you deal, +11 per rival you eliminate, +13 for being the last one standing.", FichaBuilder.RulesPrefix(c));
+                + "Points: +50 if you are alive at the end, +50 per crystal, +1 per hp of damage you deal, +50 per rival you eliminate, "
+                + "+50 for being the last one standing, +150 for opening a treasure chest. Hidden traps hurt you; staying alive matters. Unused AP are lost at the end of your turn.\n", p);
+            var c = new RulesConfig { MaxRounds = 9, SurviveEndPoints = 3, CrystalPoints = 7, PointsPerDamage = 2, KillPoints = 11, LastStandingPoints = 13, ChestTreasurePoints = 17 };
+            Assert.Contains("(after round 9, or when only one fighter is left). Points: +3 if you are alive at the end, +7 per crystal, "
+                + "+2 per hp of damage you deal, +11 per rival you eliminate, +13 for being the last one standing, +17 for opening a treasure chest. Hidden traps", FichaBuilder.RulesPrefix(c));
             Assert.Contains("Distances are Manhattan. Steps = shortest walking path around walls.", p);
         }
 
@@ -45,7 +58,7 @@ namespace ArenaDecision.Tests.Core
         {
             var f = FichaBuilder.Build(S(), 0, RulesConfig.Default);
             Assert.Contains("R1 of 15 · you are A at c1 · hp 100 · AP 10/10 · potions 1", f);
-            Assert.Contains("STATUS: fireball ready", f);
+            Assert.Contains("STATUS: in reach of 1 rival, fireball ready", f);
             Assert.Matches(@"B\s+c3\s+100\s+2\s+0\s+0", f);
             Assert.EndsWith("LAST: none", f);
             _out.WriteLine(f);
@@ -58,7 +71,7 @@ namespace ArenaDecision.Tests.Core
             s.Fighters[1].Defending = true; s.Fighters[1].BurnTurnsLeft = 1;
             s.Fighters[1].DamageDealtTo[0] = 12; s.Fighters[0].DamageTakenFrom[1] = 12; s.Fighters[0].DamageDealtTo[1] = 9;
             var f = FichaBuilder.Build(s, 0, RulesConfig.Default);
-            Assert.Contains("STATUS: defending, burning (2 turns left), fireball ready in R4", f);
+            Assert.Contains("STATUS: in reach of 1 rival, defending, burning (2 turns left), fireball ready in R4", f);
             Assert.Contains("B  c3  100  2  12  9  DEFENDING,BURNING", f);
         }
 
@@ -97,6 +110,18 @@ namespace ArenaDecision.Tests.Core
             Assert.InRange(n, 1, 5);
         }
 
+        [Fact] public void Ficha_Last_ChestEvents_OnlyForTheirActor()
+        {
+            var s = S();
+            s.Events.Add(new GameEvent(GameEventKind.KeyTaken, 5, 0));
+            s.Events.Add(new GameEvent(GameEventKind.KeyDropped, 5, 0));
+            s.Events.Add(new GameEvent(GameEventKind.KeyTaken, 5, 1));
+            s.Events.Add(new GameEvent(GameEventKind.ChestOpened, 6, 0, detail: "LegendaryWeapon"));
+            Assert.Equal(new[] { "R5 you took the key", "R5 you dropped the key", "R6 you opened the chest: legendary weapon" },
+                LastLines(FichaBuilder.Build(s, 0, RulesConfig.Default)));
+            Assert.Equal(new[] { "R5 you took the key" }, LastLines(FichaBuilder.Build(s, 1, RulesConfig.Default)));
+        }
+
         private static MatchState Prizey()
         {
             var s = S(); // A c1, B c3 on 5x5
@@ -121,7 +146,7 @@ namespace ArenaDecision.Tests.Core
             Assert.Contains("HINTS: cracked floor at d2\n", f);
             Assert.DoesNotContain("c2", f.Substring(f.IndexOf("PRIZES", StringComparison.Ordinal)));
             Assert.DoesNotContain("e5", f.Substring(f.IndexOf("PRIZES", StringComparison.Ordinal)));
-            Assert.DoesNotContain("sulphur", f);
+            Assert.DoesNotContain("sulphur at", f);
             s.Fighters[0].KnownTraps.Add(0);
             s.Traps[1].Triggered = true; // triggered traps are known to all
             f = FichaBuilder.Build(s, 0, RulesConfig.Default);
@@ -136,7 +161,7 @@ namespace ArenaDecision.Tests.Core
         {
             var s = S();
             s.Fighters[0].PoisonRoundsLeft = 2; s.Fighters[0].ExhaustedTurnsLeft = 1; s.Fighters[0].BonusApNextTurn = 3;
-            Assert.Contains("STATUS: fireball ready, poisoned (2 rounds), exhausted (1 more turn), +3 AP next turn\n", FichaBuilder.Build(s, 0, RulesConfig.Default));
+            Assert.Contains("STATUS: in reach of 1 rival, fireball ready, poisoned (2 rounds), exhausted (1 more turn), +3 AP next turn\n", FichaBuilder.Build(s, 0, RulesConfig.Default));
         }
 
         [Fact] public void Ficha_RulesLine_ExplainsPrizesTrapsDetect()
@@ -154,7 +179,7 @@ namespace ArenaDecision.Tests.Core
             s.Traps.Add(new Trap(1, Coord.Parse("b5"), TrapKind.Poison, Coord.Parse("c5")));  // 4 steps
             var f = FichaBuilder.Build(s, 0, RulesConfig.Default);
             Assert.Contains("HINTS: cracked floor at c4\n", f);
-            Assert.DoesNotContain("sulphur", f);
+            Assert.DoesNotContain("sulphur at", f);
         }
 
         [Fact] public void Ficha_Last_DetectWithOnlyKnownTraps_SaysNoNew()
@@ -193,7 +218,9 @@ namespace ArenaDecision.Tests.Core
         [Fact] public void Ficha_Budget_20x20_8Players_CapsAndLastHold()
         {
             var names = Enumerable.Range(0, 8).Select(i => "P" + i).ToList();
-            var s = MatchEngine.NewLevel1(names, new SeededRng(7));
+            var rng = new SeededRng(7);
+            var s = MatchEngine.NewLevel1(names, rng);
+            _ = new MatchEngine(s, RulesConfig.Default, rng);
             Assert.Equal(20, s.Map.Size);
             Assert.Equal(16, s.Traps.Count);
             for (int i = 0; i < 5; i++) s.Fighters[0].KnownTraps.Add(s.Traps[i].Id);

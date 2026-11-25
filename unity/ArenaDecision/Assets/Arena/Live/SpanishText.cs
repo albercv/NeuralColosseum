@@ -32,6 +32,7 @@ namespace ArenaDecision.Live
                 case ActionKind.Defend: return "Defenderse";
                 case ActionKind.Heal: return "Curarse";
                 case ActionKind.Detect: return "Detectar trampas";
+                case ActionKind.OpenChest: return "Abrir cofre";
                 case ActionKind.EndTurn: return "Terminar turno";
                 default: return o.Text;
             }
@@ -53,20 +54,24 @@ namespace ArenaDecision.Live
                     string head = "Mover " + Dir(a.Dir.Value) + " (a " + actor.Pos.Step(a.Dir.Value).Name + ")";
                     string warn = KnownTrap(s, actor, actor.Pos.Step(a.Dir.Value));
                     var h = MoveHint.For(s, a); // same core helper as the English text
-                    if (h == null) return head + warn;
-                    string to = h.Before + " → " + h.After + " pasos";
-                    return head + (h.After < h.Before ? " · te acercas a " + N(h.Rival) + ": " + to
-                        : h.After > h.Before ? " · te alejas de " + N(h.Rival) + ": " + to
-                        : " · misma distancia a " + N(h.Rival) + ": " + h.Before + " pasos") + warn;
+                    int danger = Outcome.Danger(s, actor, actor.Pos.Step(a.Dir.Value), c);
+                    string risk = danger == 0 ? " · ningún rival te alcanza" : danger == 1 ? " · te puede atacar 1 rival" : " · te pueden atacar " + danger + " rivales";
+                    string rival = h == null ? "" : DistanceHint("a " + N(h.Rival), "de " + N(h.Rival), h.Before, h.After);
+                    string chest = ChestHint.For(s, a) is ChestHint ch
+                        ? DistanceHint(ch.Carrying ? "al cofre" : "a la llave", ch.Carrying ? "del cofre" : "de la llave", ch.Before, ch.After) : "";
+                    return head + rival + chest + risk + warn;
                 }
-                case ActionKind.Strike: return "Golpe a " + N(t) + " (" + pa + (t.Defending ? " · se defiende: mitad de daño" : "") + ")";
-                case ActionKind.HeavyStrike: return "Golpe pesado a " + N(t) + " (" + pa + " · atraviesa la defensa)";
+                case ActionKind.Strike: return "Golpe a " + N(t) + " (" + pa + (t.Defending ? " · se defiende: mitad de daño" : "") + HitText(a, s, c, N) + ")";
+                case ActionKind.HeavyStrike: return "Golpe pesado a " + N(t) + " (" + pa + " · atraviesa la defensa" + HitText(a, s, c, N) + ")";
                 case ActionKind.Shove:
                 {
                     var land = Rules.ShoveLanding(s, t, a.Dir.Value, c);
-                    return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + " · cae en " + land.Name + (land != t.Pos ? KnownTrap(s, actor, land) : "") + ")";
+                    var prize = land != t.Pos ? s.Prizes.FirstOrDefault(x => x.Pos == land) : null;
+                    string takes = prize == null ? "" : " · " + N(t) + (prize.Kind == PrizeKind.Crystal ? " coge el cristal" : prize.Kind == PrizeKind.Potion ? " coge el frasco" : " coge energía");
+                    bool dies = Outcome.HitOn(t, Rules.Weapon(actor, c.ShoveDamage), false).Kills; // a target killed by the shove itself is not pushed
+                    return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + (dies ? "" : " · cae en " + land.Name + takes + (land != t.Pos && s.KeyPos == land ? " · " + N(t) + " coge la llave" : "") + (land != t.Pos ? KnownTrap(s, actor, land) : "")) + HitText(a, s, c, N) + ")";
                 }
-                case ActionKind.Arrow: return "Flecha a " + N(t) + " (" + pa + " · distancia " + actor.Pos.Manhattan(t.Pos) + ")";
+                case ActionKind.Arrow: return "Flecha a " + N(t) + " (" + pa + " · distancia " + actor.Pos.Manhattan(t.Pos) + HitText(a, s, c, N) + ")";
                 case ActionKind.Fireball:
                 {
                     var hit = s.Alive.Where(f => f.Id != t.Id && f.Pos.Chebyshev(t.Pos) <= 1).ToList();
@@ -74,16 +79,137 @@ namespace ArenaDecision.Live
                     bool self = hit.Any(f => f.Id == actor.Id);
                     string also = others.Count == 0 ? (self ? " · también te alcanza a ti" : "")
                         : " · también alcanza a " + string.Join(", ", others) + (self ? " y a ti" : "");
-                    return "Bola de fuego sobre " + N(t) + " (" + pa + also + ")";
+                    return "Bola de fuego sobre " + N(t) + " (" + pa + also + FireballText(a, s, c, N) + ")";
                 }
                 case ActionKind.Defend: return "Defenderse (" + pa + ")";
-                case ActionKind.Heal: return "Curarse (" + pa + (actor.Hp < c.MaxHp || actor.PoisonRoundsLeft == 0 ? " · +" + c.HealAmount + " vida" : "") + (actor.PoisonRoundsLeft > 0 ? " · cura el veneno" : "") + ")";
+                case ActionKind.Heal: return "Curarse (" + pa + (Math.Min(c.HealAmount, c.MaxHp - actor.Hp) > 0 ? " · +" + Math.Min(c.HealAmount, c.MaxHp - actor.Hp) + " vida" : "") + (actor.PoisonRoundsLeft > 0 ? " · cura el veneno" : "") + ")";
                 case ActionKind.Detect: return "Detectar trampas (" + pa + " · descubre las trampas a " + c.DetectRange + " casillas o menos)";
+                case ActionKind.OpenChest:
+                    return "Abrir cofre (" + pa + ")" + (s.Chest != null ? ": " + ChestOption(s.Chest.Contents, c, actor) : "");
                 default: return actor.Ap > 0 ? "Terminar turno (te quedan " + actor.Ap + " PA sin usar)" : "Terminar turno";
             }
         }
 
-        public static string Hint(TrapKind k) => k == TrapKind.Spikes ? "suelo agrietado" : k == TrapKind.Poison ? "olor a azufre" : "aire pesado";
+        private static string DistanceHint(string to, string from, int before, int after) =>
+            after < before ? " · te acercas " + to + ": " + before + " → " + after + " pasos"
+            : after > before ? " · te alejas " + from + ": " + before + " → " + after + " pasos"
+            : " · misma distancia " + to + ": " + before + " pasos";
+
+        // " · 12 de daño: Flash 30 → 18, +12 puntos" / "… Flash 12 → 0, ELIMINA a Flash, +62 puntos"
+        private static string HitText(GameAction a, MatchState s, RulesConfig c, Func<Fighter, string> N)
+        {
+            var h = Outcome.Single(a, s, c);
+            return " · " + h.Dmg + " de daño" + (h.SpikesDmg > 0 ? " (" + (h.Dmg - h.SpikesDmg) + " empujón + " + h.SpikesDmg + " pinchos)" : "") + ": " + N(h.Target) + " " + h.Before + " → " + h.After
+                + (h.Kills ? ", ELIMINA a " + N(h.Target) : "") + ", +" + h.Points(a.ActorId, c) + " puntos"
+                + (h.Poisons ? ", luego envenenado (−" + c.PoisonDamage + " por ronda, " + c.PoisonRounds + " rondas)" : "");
+        }
+
+        // " · Flash −14 (30 → 16), tú −14 (61 → 47), +14 puntos, quema 2 rondas"
+        private static string FireballText(GameAction a, MatchState s, RulesConfig c, Func<Fighter, string> N)
+        {
+            var hits = Outcome.Fireball(a, s, c);
+            string Who(Fighter f) => f.Id == a.ActorId ? "tú" : N(f);
+            var parts = hits.Select(h => Who(h.Target) + " −" + h.Dmg + " (" + h.Before + " → " + h.After + (h.Kills ? (h.Target.Id == a.ActorId ? ", mueres" : ", ELIMINA a " + N(h.Target)) : "") + ")");
+            return " · " + string.Join(", ", parts) + ", +" + hits.Sum(h => h.Points(a.ActorId, c)) + " puntos"
+                + (hits.Any(h => !h.Kills) ? ", quema " + c.BurnTurns + (c.BurnTurns == 1 ? " ronda" : " rondas") : "");
+        }
+
+        public static string ChestName(ChestContent k) => k == ChestContent.Treasure ? "tesoro" : k == ChestContent.LegendaryWeapon ? "arma legendaria" : "elixir";
+
+        public static string ChestLine(ChestState state, IReadOnlyList<string> names, int humanId = -1)
+        {
+            if (!state.Chest.HasValue) return null;
+            string text = "Cofre: " + ChestName(state.Contents);
+            if (state.KeyCell is Coord cell) return text + " · llave en " + cell.Name;
+            if (state.Carrier < 0) return text;
+            return text + (state.Carrier == humanId ? " · la llevas tú" : " · la lleva " + names[state.Carrier]);
+        }
+
+        public static string EndBanner(string winner, int? points, IReadOnlyCollection<int> survivors, int humanId = -1)
+        {
+            string text = "Fin del nivel · gana " + winner;
+            if (!points.HasValue) return text;
+            return text + " · +" + points.Value + (humanId >= 0 && survivors.Contains(humanId) ? " por seguir vivo" : " a los supervivientes");
+        }
+
+        // Same data as ChestText.Option, in Spanish: «arma legendaria» / «tesoro, +150 puntos» / «elixir (vida 40 → 100, +2 frascos)».
+        private static string ChestOption(ChestContent k, RulesConfig c, Fighter actor)
+        {
+            if (k == ChestContent.Treasure) return "tesoro, +" + c.ChestTreasurePoints + " puntos";
+            if (k == ChestContent.LegendaryWeapon) return "arma legendaria";
+            int gain = Math.Min(c.MaxPotions, actor.Potions + Rules.ElixirPotions) - actor.Potions;
+            var parts = new List<string>();
+            if (actor.Hp < c.MaxHp) parts.Add("vida " + actor.Hp + " → " + c.MaxHp);
+            if (gain > 0) parts.Add("+" + gain + (gain == 1 ? " frasco" : " frascos"));
+            return "elixir (" + (parts.Count == 0 ? "sin efecto ahora" : string.Join(", ", parts)) + ")";
+        }
+
+        // ---- «Por qué» and play tally (facts come from IntentMap) ----
+
+        private static string PrizeTo(PrizeKind k) => k == PrizeKind.Crystal ? "al cristal" : k == PrizeKind.Potion ? "al frasco" : "a la energía";
+
+        public static string IntentName(Intent i) =>
+            i == Intent.Atacar ? "ataque" : i == Intent.Premio ? "premios" : i == Intent.Huir ? "huida" : i == Intent.Curarse ? "curación"
+            : i == Intent.Detectar ? "detección" : i == Intent.Defenderse ? "defensa" : i == Intent.Acercarse ? "acercamiento" : i == Intent.Cofre ? "cofre" : "espera";
+
+        /// <summary>«premios 55 % · ataque 30 % · huida 15 %» (empty when no decision yet).</summary>
+        public static string Strategy(int[] counts) =>
+            string.Join(" · ", IntentMap.Distribution(counts).Select(p => IntentName(p.Key) + " " + p.Value + " %"));
+
+        /// <summary>One sentence for the chosen action from precomputed facts. `you`: second person (the human's own card). `safety`: the model's chosen probability, null for bots and humans (no suffix).</summary>
+        public static string Why(WhyFacts f, IReadOnlyList<string> names, double? safety, bool you = false)
+        {
+            if (f == null) return null;
+            string N(int id) => id >= 0 && id < names.Count ? names[id] : "otro luchador";
+            string V(string third, string second) => you ? second : third; // verb forms
+            string s;
+            switch (f.Kind)
+            {
+                case ActionKind.Move:
+                {
+                    bool fewer = f.Intent == Intent.Huir && f.RivalAfter <= f.RivalBefore; // flight by danger only
+                    string why = f.Intent == Intent.Premio ? V("se acerca ", "te acercas ") + PrizeTo(f.Prize.Value) + " (" + f.PrizeBefore + " → " + f.PrizeAfter + ")"
+                        : f.Intent == Intent.Cofre ? V("va a por ", "vas a por ") + (f.CarryingKey ? "el cofre" : "la llave") + " (" + f.ChestBefore + " → " + f.ChestAfter + ")"
+                        : f.Intent == Intent.Acercarse ? V("se acerca a ", "te acercas a ") + N(f.RivalId) + " (" + f.RivalBefore + " → " + f.RivalAfter + ")"
+                        : f.Intent == Intent.Huir && !fewer ? V("se aleja de ", "te alejas de ") + N(f.RivalId) + " (" + f.RivalBefore + " → " + f.RivalAfter + ")"
+                        : fewer ? "le pueden atacar menos rivales (" + f.DangerBefore + " → " + f.DangerAfter + ")"
+                        : V("no se acerca a nada", "no te acercas a nada");
+                    if (fewer && you) why = "te pueden atacar menos rivales (" + f.DangerBefore + " → " + f.DangerAfter + ")";
+                    string risk = f.DangerAfter == 0 ? V(" y ningún rival le alcanza allí", " y ningún rival te alcanza allí")
+                        : f.DangerAfter == 1 ? V(", pero 1 rival puede atacarle allí", ", pero 1 rival puede atacarte allí")
+                        : ", pero " + f.DangerAfter + V(" rivales pueden atacarle allí", " rivales pueden atacarte allí");
+                    s = V("Se mueve a ", "Te mueves a ") + f.Dest + ": " + why + (fewer && f.DangerAfter > 0 ? "" : risk);
+                    break;
+                }
+                case ActionKind.Heal:
+                {
+                    string cure = f.CuresPoison ? V(" y quita el veneno", " y quitas el veneno") : "";
+                    s = f.Heal > 0 ? V("Se cura: +", "Te curas: +") + f.Heal + " de vida (" + V("estaba", "estabas") + " en " + f.Hp + ")" + cure
+                        : f.CuresPoison ? V("Se cura el veneno", "Te curas el veneno") : V("Se cura sin ganar vida", "Te curas sin ganar vida");
+                    break;
+                }
+                case ActionKind.OpenChest: s = V("Abre", "Abres") + " el cofre" + (f.Opens.HasValue ? ": " + ChestName(f.Opens.Value) : ""); break;
+                case ActionKind.Defend: s = V("Se defiende: recibe", "Te defiendes: recibes") + " la mitad de daño hasta " + V("su", "tu") + " próximo turno"; break;
+                case ActionKind.Detect: s = V("Detecta", "Detectas") + " trampas cerca"; break;
+                case ActionKind.EndTurn: s = V("Termina", "Terminas") + " el turno" + (f.Ap > 0 ? " con " + f.Ap + " PA sin usar" : ""); break;
+                case ActionKind.Strike: case ActionKind.HeavyStrike: case ActionKind.Arrow: case ActionKind.Shove: case ActionKind.Fireball:
+                {
+                    string verb = f.Kind == ActionKind.Strike ? V("Golpea a ", "Golpeas a ") : f.Kind == ActionKind.HeavyStrike ? "Golpe pesado a " : f.Kind == ActionKind.Arrow ? V("Dispara a ", "Disparas a ")
+                        : f.Kind == ActionKind.Shove ? V("Empuja a ", "Empujas a ") : "Bola de fuego sobre ";
+                    string tail = f.Kills ? V("lo elimina", "lo eliminas") : f.Dmg + " de daño (" + N(f.TargetId) + " " + f.HpBefore + " → " + f.HpAfter + ")";
+                    s = verb + N(f.TargetId) + ": " + tail + ", +" + f.Points + " puntos";
+                    if (f.Others > 0) s += ", alcanza a " + f.Others + (f.Others == 1 ? " rival más" : " rivales más");
+                    if (f.SelfKills) s += V(" y se elimina a sí mismo", " y te eliminas a ti mismo");
+                    else if (f.SelfDmg > 0) s += V(" y se quema a sí mismo (−", " y te quemas (−") + f.SelfDmg + ")";
+                    break;
+                }
+                default: s = V("Usa ", "Usas ") + f.Kind.ToString(); break; // an action kind added later: safe generic sentence
+            }
+            return safety.HasValue ? s + " · seguridad " + (int)Math.Round(safety.Value * 100, MidpointRounding.AwayFromZero) + " %" : s;
+        }
+
+        public const string HintLegend = "Indicios: grieta = pinchos · humo verde = veneno · remolino = agotamiento";
+
 
         private static string TrapName(TrapKind k) => k == TrapKind.Spikes ? "pinchos" : k == TrapKind.Poison ? "veneno" : "una trampa de agotamiento";
 
@@ -94,7 +220,7 @@ namespace ArenaDecision.Live
             return tr == null ? "" : " · TRAMPA CONOCIDA: " + (tr.Kind == TrapKind.Exhaustion ? "agotamiento" : TrapName(tr.Kind));
         }
 
-        /// <summary>HUD line for an event (display names), or null when the event has none. RoundAlive is one line per round: the caller shows it once (see RoundAliveNotice).</summary>
+        /// <summary>HUD line for an event (display names), or null when the event has none. `humanId` = the seated human's fighter id: its own events read in second person.</summary>
         public static string Notice(GameEvent e, IReadOnlyList<string> names, RulesConfig c, int humanId = -1)
         {
             bool me(int? id) => humanId >= 0 && id == humanId; // the seated human reads their own notices in second person
@@ -122,16 +248,28 @@ namespace ArenaDecision.Live
                     string neg = (e.Amount ?? 0) == 0 ? "no " : "";
                     return me(e.ActorId) ? (neg == "" ? "Detectas " : "No detectas ") + found : N(e.ActorId) + " " + neg + "detecta " + found;
                 }
+                case GameEventKind.ChestSpawned:
+                    return "¡Ha aparecido un cofre! Contiene: " + ChestName(Enum.TryParse(e.Detail, out ChestContent cc) ? cc : ChestContent.Treasure)
+                        + (e.From.HasValue ? " · la llave está en " + e.From.Value.Name : "");
+                case GameEventKind.KeyTaken:
+                    return me(e.ActorId) ? "Coges la llave" : N(e.ActorId) + " coge la llave";
+                case GameEventKind.KeyDropped:
+                    return me(e.ActorId) ? "Sueltas la llave" : N(e.ActorId) + " suelta la llave";
+                case GameEventKind.ChestOpened:
+                {
+                    string what = Enum.TryParse(e.Detail, out ChestContent oc) ? ChestName(oc) + (oc == ChestContent.Treasure ? " (+" + (e.Amount ?? 0) + ")" : "") : "";
+                    return (me(e.ActorId) ? "Abres el cofre: " : N(e.ActorId) + " abre el cofre: ") + what;
+                }
                 default: return null;
             }
         }
 
-        public static string RoundAliveNotice(int points) => points > 0 ? "+" + points + " por seguir vivo" : null;
-
         /// <summary>Active effects of the card: «Veneno 2 rondas · Agotado · +3 PA» (empty when none).</summary>
-        public static string Effects(int poisonRounds, int exhaustedTurns, int bonusAp)
+        public static string Effects(int poisonRounds, int exhaustedTurns, int bonusAp, bool hasKey = false, bool legendary = false)
         {
             var l = new List<string>();
+            if (hasKey) l.Add("Lleva la llave");
+            if (legendary) l.Add("Arma legendaria");
             if (poisonRounds > 0) l.Add("Veneno " + poisonRounds + (poisonRounds == 1 ? " ronda" : " rondas"));
             if (exhaustedTurns > 0) l.Add("Agotado");
             if (bonusAp > 0) l.Add("+" + bonusAp + " PA");

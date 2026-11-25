@@ -25,16 +25,35 @@ namespace ArenaDecision.Live
 
         private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _padTargets, _abandon, _endButtons, _rematch;
         private VisualElement _notes;
+        private Label _legend, _chestLine;
         private readonly List<KeyValuePair<float, Label>> _noteList = new List<KeyValuePair<float, Label>>();
-        private Label _fx, _cardDot, _round, _overlay, _end, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
+        private Label _why, _strategy, _fx, _cardDot, _round, _overlay, _end, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
         private readonly List<Label> _optLabel = new List<Label>();
+        private int _maxRounds = RulesConfig.Default.MaxRounds; // the match's limit, set by Init
         private string[] _names, _labels; // display names (nicknames) and the model line shown under the card name
         private FighterSnap[] _snap;
         private List<KeyValuePair<string, double>>[] _lastTop;
+        private string[] _lastWhy, _lastStrategy;
         private int _active = -1;
         private float _loadingSince = -1, _overlayHideAt = float.MaxValue;
+
+        public void BindAudio(AudioView audio)
+        {
+            var root = GetComponent<UIDocument>().rootVisualElement;
+            root.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (e.button == 0) PlayButton(e.target);
+            }, TrickleDown.TrickleDown);
+            root.RegisterCallback<NavigationSubmitEvent>(e => PlayButton(e.target), TrickleDown.TrickleDown);
+
+            void PlayButton(IEventHandler target)
+            {
+                for (var element = target as VisualElement; element != null; element = element.parent)
+                    if (element is Button button && button.enabledInHierarchy) { audio.Play(AudioMap.UiClick); return; }
+            }
+        }
 
         private void Start()
         {
@@ -59,6 +78,9 @@ namespace ArenaDecision.Live
             AddButton(_endButtons, "end-btn", "Menú", () => onMenu?.Invoke());
             Show(_endButtons, false);
             _notes = Add(middle, "notes"); // absolute: never moves the buttons above
+            var legends = Add(middle, "legends");
+            _legend = AddLabel(legends, "legend", SpanishText.HintLegend); Show(_legend, false);
+            _chestLine = AddLabel(legends, "legend", ""); Show(_chestLine, false);
             _choice = Add(middle, "choice");
             _choice.pickingMode = PickingMode.Position;
             Show(_overlay, false); Show(_end, false); Show(_error, false); Show(_choice, false);
@@ -85,7 +107,10 @@ namespace ArenaDecision.Live
                 _optFill.Add(Add(row, "opt-fill"));
                 _optLabel.Add(AddLabel(row, "opt-label", ""));
             }
+            _why = AddLabel(right, "why", "");
+            _strategy = AddLabel(right, "strategy", "");
             ShowOptions(null);
+            ShowWhy(null, null);
             foreach (var e in new[] { root, _top, card }) e.RegisterCallback<GeometryChangedEvent>(_ => ReportLayout());
         }
 
@@ -101,14 +126,16 @@ namespace ArenaDecision.Live
             onLayout(float.IsNaN(top) ? 0 : top, float.IsNaN(bottom) ? 0 : bottom, ChoiceRefWidth / w);
         }
 
-        public void Init(string[] names, string[] labels = null)
+        public void Init(string[] names, int[] turnPositions, string[] labels = null, int maxRounds = MatchConfig.DefaultRounds)
         {
-            _names = names; _labels = labels;
+            _maxRounds = maxRounds; _names = names; _labels = labels;
             _lastTop = new List<KeyValuePair<string, double>>[names.Length];
+            _lastWhy = new string[names.Length]; _lastStrategy = new string[names.Length];
             _seatBox.EnableInClassList("seats--compact", names.Length > 4); // two compact rows of up to 4 for 5–8 seats
             for (int i = 0; i < names.Length; i++)
             {
                 var s = new Seat { Box = Add(_seatBox, "seat") };
+                AddLabel(s.Box, "turn-position", TurnPositionText(turnPositions[i]));
                 var dot = AddLabel(s.Box, "dot", names[i].Substring(0, 1));
                 dot.style.backgroundColor = Palette.ForSeat(i);
                 AddLabel(s.Box, "name", names[i]);
@@ -120,7 +147,9 @@ namespace ArenaDecision.Live
             }
         }
 
-        public void SetRound(int round) => _round.text = "Ronda " + round + "/" + RulesConfig.Default.MaxRounds;
+        public static string TurnPositionText(int position) => position.ToString(Es) + "º";
+
+        public void SetRound(int round) => _round.text = "Ronda " + round + "/" + _maxRounds;
 
         public void SetFighters(FighterSnap[] snap)
         {
@@ -144,14 +173,27 @@ namespace ArenaDecision.Live
             _active = id;
             SetFighters(_snap);
             ShowOptions(_lastTop[id]);
+            ShowWhy(_lastWhy[id], _lastStrategy[id]);
         }
 
         public void SetThink(float seconds) => _think.text = "Pensando " + seconds.ToString("F1", Es) + " s";
 
-        public void ShowDecision(int id, List<KeyValuePair<string, double>> top)
+        public void ShowDecision(int id, List<KeyValuePair<string, double>> top, string why = null, string strategy = null, bool keepWhy = false)
         {
             _lastTop[id] = top;
-            if (id == _active) ShowOptions(top);
+            if (!keepWhy) { _lastWhy[id] = why; _lastStrategy[id] = strategy; }
+            if (id != _active) return;
+            ShowOptions(top);
+            if (!keepWhy) ShowWhy(why, strategy);
+        }
+
+        private void ShowWhy(string why, string strategy)
+        {
+            _why.text = string.IsNullOrEmpty(why) ? "" : "Por qué: " + why;
+            _strategy.text = string.IsNullOrEmpty(strategy) ? "" : "Juego: " + strategy; // «Estrategia» is reserved for the plan the model declares
+            // Fixed-height lines (Hud.uss): hiding must not change the card height, or the camera refits and the board jumps.
+            _why.style.visibility = _why.text.Length > 0 ? Visibility.Visible : Visibility.Hidden;
+            _strategy.style.visibility = _strategy.text.Length > 0 ? Visibility.Visible : Visibility.Hidden;
         }
 
         public void ShowLoading(int id)
@@ -187,7 +229,7 @@ namespace ArenaDecision.Live
             _top.panel?.focusController?.IgnoreEvent(e);
         }
 
-        private static readonly string[] SlotName = { "↑", "↓", "←", "→", "Golpe", "Golpe pesado", "Empujón", "Flecha", "Bola de fuego", "Defenderse", "Curarse", "Detectar", "Terminar turno" };
+        private static readonly string[] SlotName = { "↑", "↓", "←", "→", "Golpe", "Golpe pesado", "Empujón", "Flecha", "Bola de fuego", "Defenderse", "Curarse", "Detectar", "Abrir cofre", "Terminar turno" };
 
         /// <summary>Human turn: «Tu turno», a cross for the moves (`detail(slot)`: destination cell + hint) and a fixed row of actions with their keys; disabled when the question has no such option.</summary>
         public void ShowPad(ActionPad pad, Func<PadSlot, string> detail, Action<PadSlot> onSlot)
@@ -256,9 +298,9 @@ namespace ArenaDecision.Live
         {
             foreach (var s in _seats) s.Box.RemoveFromHierarchy();
             _seats.Clear();
-            _names = null; _labels = null; _snap = null; _lastTop = null; _active = -1;
+            _names = null; _labels = null; _snap = null; _lastTop = null; _lastWhy = _lastStrategy = null; _active = -1;
             _loadingSince = -1; _overlayHideAt = float.MaxValue;
-            _notes.Clear(); _noteList.Clear();
+            _notes.Clear(); _noteList.Clear(); Show(_legend, false); ShowChest(null);
             _round.text = "Ronda 1";
             foreach (var e in new[] { _overlay, _end, _error }) { e.text = ""; Show(e, false); }
             HideChoice();
@@ -268,7 +310,11 @@ namespace ArenaDecision.Live
             _cardDot.style.backgroundColor = StyleKeyword.Null;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", false);
             ShowOptions(null);
+            ShowWhy(null, null);
         }
+
+        public void ShowLegend(bool on) { if (_legend != null) Show(_legend, on); }
+        public void ShowChest(string text) { _chestLine.text = text ?? ""; Show(_chestLine, text != null); }
 
         /// <summary>One line in the notice stack under the overlay; fades out after a few seconds, at most five at a time.</summary>
         public void Notice(string text)
@@ -299,7 +345,7 @@ namespace ArenaDecision.Live
             _cardModel.text = _labels != null && _active < _labels.Length ? _labels[_active] : "";
             _hp.text = "Vida " + f.Hp + (Palette.HpWarning(f.Hp, MaxHp) ? " " + Warning : "");
             _hp.style.color = Palette.HpBar(f.Hp, MaxHp);
-            _fx.text = SpanishText.Effects(f.Poison, f.Exhausted, f.Bonus);
+            _fx.text = SpanishText.Effects(f.Poison, f.Exhausted, f.Bonus, f.HasKey, f.Legendary);
             _ap.text = "Acciones " + f.Ap + "/" + MaxAp;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", i < f.Ap);
         }

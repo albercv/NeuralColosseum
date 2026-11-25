@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace ArenaDecision.Live
 {
-    public struct FighterSnap { public int Hp, Ap, Points, Poison, Exhausted, Bonus; public bool Alive; public Coord Pos; }
+    public struct FighterSnap { public int Hp, Ap, Points, Poison, Exhausted, Bonus; public bool Alive, HasKey, Legendary; public Coord Pos; }
 
     public enum ItemKind { Init, TurnStarting, TurnStarted, TurnFailed, Decision, Event, Result, Failed, HumanChoice }
 
@@ -28,7 +28,11 @@ namespace ArenaDecision.Live
         public ArenaMap Map;
         public string[] Names, Labels; // Names: display names (nicknames) when the match has them
         public Coord[] Positions;
+        public int[] TurnPositions; // Init: 1-based turn position indexed by fighter ID
         public string Text;
+        public bool KeepWhy; // Decision: a kind-level step, the card keeps the previous sentence and tally
+        public ActionKind? Action; // Decision: the concrete action, if chosen
+        public string Why, Strategy; // Decision: sentence for the chosen option and the fighter's intent split so far (built on the runner thread; null when unknown)
         public HumanRequest Request;
         public List<KeyValuePair<char, string>> Choices;
         public Dictionary<PadSlot, string> Details; // cross buttons: destination cell + distance hint
@@ -36,6 +40,7 @@ namespace ArenaDecision.Live
         public TrapSnap[] Traps; // Init and every Event item: trap state after the batch, with who detected what
         public RulesConfig Rules; // Init: the match's rules (hint range, energy bonus)
         public bool More; // a fireball's hit with later hits in the same batch: playback does not wait, all victims react together
+        public int Aim = -1; // Event items: fighter a fireball was aimed at (the chosen action's target), else -1
         public int Gen; // match generation; items of an abandoned match are dropped
     }
 
@@ -48,29 +53,38 @@ namespace ArenaDecision.Live
         /// <summary>Set by ArenaBootstrap before the runner starts (the match's rules).</summary>
         public RulesConfig MatchRules = RulesConfig.Default;
         private bool[] _exhaustedNow; // runner thread: the fighter's current turn started exhausted
-        private int[] _exhLeft;       // runner thread: ExhaustedTurnsLeft as of the last snapshot (before the turn-start decrement)
+        /// <summary>Set by ArenaBootstrap before the runner starts: which seats are Ollama models (only they show «seguridad») and which one is the human (second person).</summary>
+        public bool[] IsModel; public int HumanId = -1;
+        private double[] _stepProb;   // runner thread: chosen probability of a pending kind-level step (1 when none)
+        private int[][] _intents;   // runner thread: per fighter, how many chosen actions of each Intent so far
+        private int[] _exhLeft;      // runner thread: ExhaustedTurnsLeft as of the last snapshot (before the turn-start decrement)
         private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
         private readonly string[] _display, _labels;
+        private int _aim = -1; // runner thread: target of the fireball just chosen, stamped on the next batch
 
         internal MatchFeed(EventPlayer p, int gen, string[] display = null, string[] labels = null) { _p = p; _gen = gen; _display = display; _labels = labels; }
 
         private void Q(LiveItem it) { it.Gen = _gen; _p.Enqueue(it); }
 
-        public MatchState Capture(MatchState s)
+        public void Capture(MatchState s)
         {
             _state = s;
             _exhaustedNow = new bool[s.Fighters.Count]; _exhLeft = new int[s.Fighters.Count];
+            _stepProb = s.Fighters.Select(_ => 1.0).ToArray();
+            _intents = s.Fighters.Select(_ => new int[Enum.GetValues(typeof(Intent)).Length]).ToArray();
             _names = _display != null && _display.Length == s.Fighters.Count ? _display : s.Fighters.Select(f => f.Name).ToArray();
+            var turnPositions = new int[s.Fighters.Count];
+            for (int i = 0; i < s.TurnOrder.Count; i++) turnPositions[s.TurnOrder[i]] = i + 1;
             Q(new LiveItem
             {
-                Kind = ItemKind.Init, Map = s.Map, Names = _names, Labels = _labels,
+                Kind = ItemKind.Init, TurnPositions = turnPositions, Map = s.Map, Names = _names, Labels = _labels,
                 Positions = s.Fighters.Select(f => f.Pos).ToArray(), Snap = Snap(), Traps = TrapSnaps(s), Rules = MatchRules,
             });
-            return s;
         }
 
         public void OnTurnStarting(int fighterId)
         {
+            if (_stepProb != null && fighterId >= 0 && fighterId < _stepProb.Length) _stepProb[fighterId] = 1; // a failed step 2 must not leak its step-1 probability into the next decision
             Q(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = fighterId, Snap = Snap() });
         }
 
@@ -113,18 +127,47 @@ namespace ArenaDecision.Live
         {
             string text = SpanishText.Long(new DecisionOption(' ', "", m, ActionKind.Move), state, rules ?? RulesConfig.Default, names);
             int i = text.IndexOf(" · ", StringComparison.Ordinal);
-            return state.Fighters[m.ActorId].Pos.Step(m.Dir.Value).Name + (i >= 0 ? "\n" + text.Substring(i + 3) : "");
+            // Short risk wording on the button; the full text stays in the question.
+            string rest = i >= 0 ? text.Substring(i).Replace(" · ningún rival te alcanza", " · nadie te alcanza").Replace(" · te puede atacar 1 rival", " · 1 rival te ataca") : "";
+            rest = System.Text.RegularExpressions.Regex.Replace(rest, @" · te pueden atacar (\d+) rivales", " · $1 rivales te atacan").Substring(Math.Min(3, rest.Length));
+            return state.Fighters[m.ActorId].Pos.Step(m.Dir.Value).Name + (rest.Length > 0 ? "\n" + rest : "");
         }
 
         public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
         {
+            _aim = EffectsMap.AimOf(q, c.Letter);
             // Never throw here: an observer exception aborts the match (R14).
             var top = c.Probabilities.OrderByDescending(p => p.Value)
                 .Select(p => new { Opt = q.Options.FirstOrDefault(o => o.Letter == p.Key), P = p.Value })
                 .Where(x => x.Opt != null).Take(3)
                 .Select(x => new KeyValuePair<string, double>(SpanishText.Short(x.Opt, _names), x.P))
                 .ToList();
-            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap() });
+            string why = null, strategy = null; bool keep = false;
+            ActionKind? kind = null;
+            try // the chosen option explained from the state as it is now (runner paused here); any oddity just drops the sentence
+            {
+                bool model = IsModel != null && fighterId < IsModel.Length && IsModel[fighterId];
+                var action = q.Options.FirstOrDefault(o => o.Letter == c.Letter)?.Action;
+                kind = action?.Kind;
+                if (action == null) // kind-level step of a two-step question: keep the previous sentence, remember its probability for the concrete step
+                {
+                    _stepProb[fighterId] = c.ChosenProbability; keep = true;
+                }
+                else
+                {
+                    double? safety = model ? c.ChosenProbability * _stepProb[fighterId] : (double?)null; // _stepProb is 1 unless a kind-level step came first
+                    _stepProb[fighterId] = 1;
+                    var f = IntentMap.Analyze(_state, action, MatchRules);
+                    if (f != null)
+                    {
+                        _intents[fighterId][(int)f.Intent]++;
+                        why = SpanishText.Why(f, _names, safety, fighterId == HumanId);
+                    }
+                    strategy = SpanishText.Strategy(_intents[fighterId]);
+                }
+            }
+            catch (Exception) { why = null; keep = false; }
+            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap(), Why = why, Strategy = strategy, KeepWhy = keep, Action = kind });
         }
 
         /// <summary>A TurnStarted batch arrives after the counter was lowered: `exhLeft` still holds the previous snapshot, so a fighter whose counter was above 0 plays a reduced turn.</summary>
@@ -141,7 +184,8 @@ namespace ArenaDecision.Live
             var snap = Snap(); // state after the whole batch; shown from its first event on
             var traps = TrapSnaps(_state);
             var more = AnimationMap.Concurrent(events);
-            for (int i = 0; i < events.Count; i++) Q(new LiveItem { Kind = ItemKind.Event, Event = events[i], Snap = snap, Traps = traps, More = more[i] });
+            for (int i = 0; i < events.Count; i++) Q(new LiveItem { Kind = ItemKind.Event, Event = events[i], Snap = snap, Traps = traps, More = more[i], Aim = _aim });
+            _aim = -1;
         }
 
         public void Finish(MatchResult r)
@@ -167,7 +211,7 @@ namespace ArenaDecision.Live
         }
 
         private FighterSnap[] Snap0() => _state == null ? null
-            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive, Pos = f.Pos, Poison = f.PoisonRoundsLeft, Exhausted = ShowExhausted(_exhaustedNow != null && _exhaustedNow[f.Id], f.ExhaustedTurnsLeft) ? 1 : 0, Bonus = f.BonusApNextTurn }).ToArray();
+            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive, Pos = f.Pos, Poison = f.PoisonRoundsLeft, Exhausted = ShowExhausted(_exhaustedNow != null && _exhaustedNow[f.Id], f.ExhaustedTurnsLeft) ? 1 : 0, Bonus = f.BonusApNextTurn, HasKey = _state.KeyCarrierId == f.Id, Legendary = f.HasLegendaryWeapon }).ToArray();
     }
 
     /// <summary>
@@ -176,8 +220,10 @@ namespace ArenaDecision.Live
     /// </summary>
     public sealed class EventPlayer : MonoBehaviour
     {
+        private const float DecisionWait = 0.3f;
         public ArenaView view;
         public HudView hud;
+        [NonSerialized] public AudioView audioView;
         [System.NonSerialized] public HumanBrain human; // set by ArenaBootstrap when a human is seated
         [System.NonSerialized] public int humanId = -1; // that human's fighter id (camera)
 
@@ -186,11 +232,15 @@ namespace ArenaDecision.Live
         private string[] _names;
         private float _busyUntil;
         private PickupView _pickups;
+        private ChestView _chest;
         private ArenaMap _map;
         private TrapSnap[] _trapsShown; // what the board shows now: a trap changes when its event plays, not when the batch state arrives
         private RulesConfig _rules = RulesConfig.Default;
-        private bool _aliveShown; // one «+N por seguir vivo» line per round
+        private int? _survivePoints;
+        private readonly HashSet<int> _survivors = new HashSet<int>();
+        private int ViewerId => human != null ? humanId : -1;
         private bool _choosing; // a human request is on screen: playback waits
+        private bool _turnChimed;
         private HumanRequest _shown; // the request the panel belongs to
         private ActionPad _pad;
         private Dictionary<char, string> _texts = new Dictionary<char, string>(); // Spanish Long text of the shown request's options
@@ -225,13 +275,15 @@ namespace ArenaDecision.Live
         {
             _gen++;
             while (_queue.TryDequeue(out _)) { }
-            _choosing = false; _shown = null; human = null; humanId = -1; _pending = null;
+            _choosing = false; _shown = null; human = null; humanId = -1; _pending = null; _turnChimed = false;
+            audioView?.ClearMatchSounds();
             _busyUntil = 0; _think = 0; _firstDecisionShot = false; _names = null;
             _shots.Clear(); _quitAt = float.MaxValue;
             hud.Clear();
             view.Clear();
-            _map = null; _aliveShown = false; _trapsShown = null; _rules = RulesConfig.Default;
+            _map = null; _survivePoints = null; _survivors.Clear(); _trapsShown = null; _rules = RulesConfig.Default;
             if (_pickups != null) _pickups.Reset();
+            if (_chest != null) _chest.Reset();
         }
 
         public void QuitSoon() { if (_quitAtEnd) _quitAt = Time.time + 2f; }
@@ -307,10 +359,21 @@ namespace ArenaDecision.Live
         /// <summary>«Flecha a Flash (3 PA · distancia 9)» → «a Flash · 3 PA · distancia 9»: the target (and shove direction) first, then the parenthesis.</summary>
         public static string ActionDetail(string text)
         {
+            if (text.StartsWith("Abrir cofre (", StringComparison.Ordinal) && text.IndexOf("): ", StringComparison.Ordinal) is int oc && oc > 0)
+                return text.Substring(13, oc - 13) + " · " + text.Substring(oc + 3); // «2 PA · arma legendaria»: the contents sit after the parenthesis
             int a = text.IndexOf('('), b = text.LastIndexOf(')');
             if (a < 0 || b <= a) return null;
             string inner = text.Substring(a + 1, b - a - 1), head = text.Substring(0, a).TrimEnd();
             int i = new[] { head.IndexOf(" a ", StringComparison.Ordinal), head.IndexOf(" sobre ", StringComparison.Ordinal) }.Where(x => x >= 0).DefaultIfEmpty(-1).Min();
+            // Compact for the pad button: the target list keeps the full text.
+            inner = System.Text.RegularExpressions.Regex.Replace(inner, @"(\d+ de daño(?: \([^)]*\))?): [^,]*? \d+ → (\d+)", "$1 → $2");
+            // The human's own damage («tú», «mueres») and any kill must survive: a single target is picked straight from this line.
+            inner = System.Text.RegularExpressions.Regex.Replace(inner, @" · (?:[^·(),]+ −\d+ \([^)]*\)(?:, )?)+", m =>
+            {
+                var keep = System.Text.RegularExpressions.Regex.Matches(m.Value, @"[^·(),]+ −\d+ \([^)]*\)")
+                    .Cast<System.Text.RegularExpressions.Match>().Select(x => x.Value.Trim()).Where(x => x.StartsWith("tú ") || x.Contains("ELIMINA")).ToList();
+                return " · " + (keep.Count > 0 ? string.Join(", ", keep) + ", " : "");
+            });
             return i >= 0 ? head.Substring(i + 1) + " · " + inner : inner;
         }
 
@@ -331,13 +394,15 @@ namespace ArenaDecision.Live
                 case ItemKind.Init:
                     view.Build(it.Map, it.Names, it.Positions, human != null, humanId);
                     if (_pickups == null) { _pickups = new GameObject("Pickups").AddComponent<PickupView>(); _pickups.Init(view); } // scene root (not a child of the Bootstrap): ArenaView.Clear() wipes its children
-                    _pickups.Reset(); _map = it.Map; _trapsShown = null; _rules = it.Rules ?? RulesConfig.Default; ApplyTraps(it);
+                    if (_chest == null) { _chest = new GameObject("Chest").AddComponent<ChestView>(); _chest.Init(view); }
+                    _pickups.Reset(); _chest.Reset(); _map = it.Map; _trapsShown = null; _rules = it.Rules ?? RulesConfig.Default; ApplyTraps(it);
                     _names = it.Names;
-                    hud.Init(it.Names, it.Labels);
+                    hud.Init(it.Names, it.TurnPositions, it.Labels, _rules.MaxRounds);
                     hud.SetFighters(it.Snap);
                     return 0;
                 case ItemKind.TurnStarting:
                     _think = 0;
+                    _turnChimed = false;
                     hud.SetActive(it.FighterId);
                     view.SetActive(it.FighterId);
                     hud.SetThink(0);
@@ -351,13 +416,15 @@ namespace ArenaDecision.Live
                     hud.ShowTurnFailed(_names[it.FighterId], it.Text); // text already Spanish (SpanishText.Failure)
                     return 3f; // hold playback so the next turn's overlay can't replace the message at once
                 case ItemKind.Decision:
+                    audioView?.Play(AudioMap.ForDecision(it.Action), DecisionWait +
+                        (it.Action == ActionKind.Arrow ? AnimationMap.ArrowReleaseAt : AnimationMap.FireballLaunchAt));
                     _think += it.Seconds;
                     hud.SetThink(_think);
-                    hud.ShowDecision(it.FighterId, it.Top);
+                    hud.ShowDecision(it.FighterId, it.Top, it.Why, it.Strategy, it.KeepWhy);
                     if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
-                    return 0.3f;
+                    return DecisionWait;
                 case ItemKind.Event:
-                    { ApplyTraps(it); float w = PlayEvent(it.Event); return it.More ? 0 : w; }
+                    { float w = PlayEvent(it.Event, it.More, it.Aim); ApplyTraps(it); return it.More ? 0 : w; }
                 case ItemKind.HumanChoice:
                     if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
                     _choosing = true; _shown = it.Request; _targets = null;
@@ -367,17 +434,20 @@ namespace ArenaDecision.Live
                     var again = ActionPad.FollowUp(_pending, req.Question); _pending = null;
                     // Second question of a two-step turn: the direction already chosen answers it, an attack kind goes straight to its targets.
                     if (again.Submit is char dl && Pick(dl, req)) return 0;
+                    if (!_turnChimed) { audioView?.Play(AudioMap.YourTurn); _turnChimed = true; }
                     var details = it.Details;
                     hud.ShowPad(_pad, s => PadDetail(s, details), s => Press(s, req));
                     if (again.Open is PadSlot open) OpenTargets(open);
                     return 0;
                 case ItemKind.Result:
-                    hud.ShowEnd("Fin del nivel · gana " + it.Text);
+                    audioView?.FinishMatch(true);
+                    hud.ShowEnd(SpanishText.EndBanner(it.Text, _survivePoints, _survivors, ViewerId));
                     view.SetOverview();
                     Shot("03-end.png", 0.5f);
                     if (_quitAtEnd) _quitAt = Time.time + 2.5f;
                     return 0;
                 case ItemKind.Failed:
+                    audioView?.FinishMatch(false);
                     hud.ShowError("Error: " + it.Text);
                     view.SetOverview();
                     if (_quitAtEnd) _quitAt = Time.time + 2f;
@@ -392,22 +462,29 @@ namespace ArenaDecision.Live
             if (_pickups == null || _map == null || it.Traps == null) return;
             _trapsShown = PickupView.Reveal(it.Traps, _trapsShown, it.Kind == ItemKind.Event ? it.Event : null);
             var v = PickupView.Viewer(human != null, humanId, it.Snap);
-            _pickups.SetTraps(_trapsShown, v.Key, v.Value, _map, _rules.HintRange);
+            hud.ShowLegend(_pickups.SetTraps(_trapsShown, v.Key, v.Value, _map, _rules.HintRange, _chest?.State.Chest) > 0);
         }
 
-        /// <summary>The HUD line for an event: RoundAlive is one line per round (`aliveShown` is reset by RoundStarted), the rest come from SpanishText.Notice.</summary>
-        public static string NoticeFor(GameEvent e, IReadOnlyList<string> names, RulesConfig c, ref bool aliveShown, int humanId = -1)
+        private float PlayEvent(GameEvent e, bool more, int aim)
         {
-            if (e.Kind == GameEventKind.RoundStarted) { aliveShown = false; return null; }
-            if (e.Kind != GameEventKind.RoundAlive) return SpanishText.Notice(e, names, c, humanId);
-            if (aliveShown) return null;
-            aliveShown = true;
-            return SpanishText.RoundAliveNotice(e.Amount ?? 0);
-        }
-
-        private float PlayEvent(GameEvent e)
-        {
-            if (_names != null) hud.Notice(NoticeFor(e, _names, _rules, ref _aliveShown, human != null ? humanId : -1));
+            view.Effect(e, more, aim);
+            if (audioView != null)
+            {
+                var cue = AudioMap.ForEvent(e.Kind, e.Detail);
+                if (!(more && cue.Clip == AudioClipId.Explosion))
+                {
+                    float delay = e.Kind == GameEventKind.Damaged ? AnimationMap.ImpactAt(e.Detail) :
+                        e.Kind == GameEventKind.Eliminated && more ? AnimationMap.ImpactAt(e.Detail) + 0.1f : 0f;
+                    audioView.Play(cue, delay);
+                    if (e.Kind == GameEventKind.Damaged && delay > 0f) audioView.Play(AudioMap.Hurt, delay);
+                }
+            }
+            if (_names != null) hud.Notice(SpanishText.Notice(e, _names, _rules, ViewerId));
+            if (_chest != null && ChestState.IsChestEvent(e.Kind))
+            {
+                _chest.Apply(e);
+                hud.ShowChest(SpanishText.ChestLine(_chest.State, _names, ViewerId));
+            }
             switch (e.Kind)
             {
                 case GameEventKind.RoundStarted:
@@ -431,6 +508,12 @@ namespace ArenaDecision.Live
                     return view.PlayPickup(e.ActorId);
                 case GameEventKind.TrapTriggered:
                     return e.Detail == "Spikes" ? 0 : view.Flinch(e.TargetId.Value); // spikes: the Damaged event that follows plays the hit
+                case GameEventKind.KeyTaken:
+                case GameEventKind.ChestOpened:
+                    return view.PlayPickup(e.ActorId);
+                case GameEventKind.SurviveEnd:
+                    _survivePoints = e.Amount; _survivors.Add(e.ActorId);
+                    return 0;
                 case GameEventKind.TurnStarted:
                     view.SetActive(e.ActorId); // a guard ends before a burn tick of this turn shows
                     return 0;

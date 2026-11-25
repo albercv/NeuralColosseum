@@ -8,18 +8,19 @@ using UnityEngine.UIElements;
 
 namespace ArenaDecision.Live
 {
-    /// <summary>«Puntos…» overlay: five integer fields (0–1000) saved in the SQLite settings table. Built in code; styles in Hud.uss.</summary>
+    /// <summary>«Puntos…» overlay: six integer fields (0–1000) saved in the SQLite settings table. Built in code; styles in Hud.uss.</summary>
     public sealed class PointsModal
     {
         public readonly VisualElement Root = new VisualElement();
-        public readonly TextField[] Fields = new TextField[5];
+        public readonly TextField[] Fields = new TextField[6];
         public readonly Button Save, Reset, Cancel;
         private readonly Label _msg = new Label();
         public bool IsOpen => Root.style.display == DisplayStyle.Flex;
         public string Message => _msg.text;
         private readonly string _db;
         private readonly Action _onClose;
-        private static readonly string[] Labels = { "Ronda viva", "Cristal", "Daño (por punto de vida)", "Eliminar a un rival", "Último en pie" };
+        private RulesConfig _loaded = RulesConfig.Default; // what Open() read: Guardar changes only the six fields, nothing else is reset
+        private static readonly string[] Labels = { "Seguir vivo al final", "Cristal", "Daño (por punto de vida)", "Eliminar a un rival", "Último en pie", "Cofre: tesoro" };
 
         public PointsModal(string dbPath, Action onClose)
         {
@@ -30,7 +31,7 @@ namespace ArenaDecision.Live
             Root.Add(box);
             var title = new Label("Puntos"); title.AddToClassList("menu-title");
             box.Add(title);
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < Fields.Length; i++)
             {
                 var row = new VisualElement(); row.AddToClassList("menu-row");
                 var l = new Label(Labels[i]); l.AddToClassList("points-label"); row.Add(l);
@@ -55,6 +56,7 @@ namespace ArenaDecision.Live
             RulesConfig c;
             try { c = WithStore(PointsSettings.Load); }
             catch (Exception e) { c = RulesConfig.Default; _msg.text = "No se pudieron leer los puntos guardados: " + e.Message; }
+            _loaded = c;
             Fill(c);
             Root.style.display = DisplayStyle.Flex;
             Fields[0].Focus(); // keyboard stays inside the modal
@@ -72,8 +74,8 @@ namespace ArenaDecision.Live
         public void DoSave()
         {
             if (!Validate()) return;
-            var c = RulesConfig.Default;
-            c.RoundAlivePoints = V(0); c.CrystalPoints = V(1); c.PointsPerDamage = V(2); c.KillPoints = V(3); c.LastStandingPoints = V(4);
+            var c = _loaded;
+            c.SurviveEndPoints = V(0); c.CrystalPoints = V(1); c.PointsPerDamage = V(2); c.KillPoints = V(3); c.LastStandingPoints = V(4); c.ChestTreasurePoints = V(5);
             try { WithStore(s => { PointsSettings.Save(s, c); return c; }); }
             catch (Exception e) { _msg.text = "No se pudieron guardar: " + e.Message; return; } // stay open: nothing is lost
             DoCancel();
@@ -81,8 +83,8 @@ namespace ArenaDecision.Live
 
         private void Fill(RulesConfig c)
         {
-            int[] v = { c.RoundAlivePoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints };
-            for (int i = 0; i < 5; i++) Fields[i].SetValueWithoutNotify(v[i].ToString(CultureInfo.InvariantCulture));
+            int[] v = { c.SurviveEndPoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints, c.ChestTreasurePoints };
+            for (int i = 0; i < v.Length; i++) Fields[i].SetValueWithoutNotify(v[i].ToString(CultureInfo.InvariantCulture));
             Validate();
         }
 

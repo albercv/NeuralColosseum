@@ -4,6 +4,7 @@ using ArenaDecision.Core.Game;
 using ArenaDecision.Live;
 using ArenaDecision.Storage;
 using NUnit.Framework;
+using UnityEngine.UIElements;
 
 namespace ArenaDecision.EditorTests
 {
@@ -21,7 +22,7 @@ namespace ArenaDecision.EditorTests
         public void Opens_WithDefaults_SaveEnabled()
         {
             var m = Open();
-            CollectionAssert.AreEqual(new[] { "10", "50", "1", "50", "50" }, Array.ConvertAll(m.Fields, f => f.value));
+            CollectionAssert.AreEqual(new[] { "50", "50", "1", "50", "50", "150" }, Array.ConvertAll(m.Fields, f => f.value));
             Assert.IsTrue(m.Save.enabledSelf);
         }
 
@@ -43,9 +44,9 @@ namespace ArenaDecision.EditorTests
             var m = Open();
             m.Fields[0].value = "7"; m.Fields[1].value = "x";
             m.DoReset();
-            Assert.AreEqual("10", m.Fields[0].value);
+            Assert.AreEqual("50", m.Fields[0].value);
             Assert.IsTrue(m.Save.enabledSelf);
-            Assert.IsNull(Raw("points.roundAlive"));
+            Assert.IsNull(Raw("points.surviveEnd"));
         }
 
         [Test]
@@ -53,11 +54,40 @@ namespace ArenaDecision.EditorTests
         {
             int closed = 0;
             var m = Open(() => closed++);
-            for (int i = 0; i < 5; i++) m.Fields[i].value = (i + 3).ToString();
+            for (int i = 0; i < 6; i++) m.Fields[i].value = (i + 3).ToString();
             m.DoSave();
             Assert.AreEqual(1, closed);
-            CollectionAssert.AreEqual(new[] { "3", "4", "5", "6", "7" }, Array.ConvertAll(Open().Fields, f => f.value));
-            Assert.AreEqual("3", Raw("points.roundAlive"));
+            CollectionAssert.AreEqual(new[] { "3", "4", "5", "6", "7", "8" }, Array.ConvertAll(Open().Fields, f => f.value));
+            Assert.AreEqual("3", Raw("points.surviveEnd"));
+            Assert.AreEqual("8", Raw("points.chestTreasure"));
+        }
+
+        [Test]
+        public void TreasureRow_IsLast_Labelled_AndRangeChecked()
+        {
+            var m = Open();
+            Assert.AreEqual(6, m.Fields.Length);
+            m.Fields[5].value = "1000"; m.Validate();
+            Assert.IsTrue(m.Save.enabledSelf);
+            m.Fields[5].value = "1001"; m.Validate();
+            Assert.IsTrue(m.Fields[5].ClassListContains("points-bad"));
+            Assert.IsFalse(m.Save.enabledSelf);
+            var labels = m.Root.Query<UnityEngine.UIElements.Label>(className: "points-label").ToList();
+            Assert.AreEqual("Cofre: tesoro", labels[5].text);
+            Assert.AreEqual("Seguir vivo al final", labels[0].text);
+        }
+
+        [Test]
+        public void Save_StartsFromTheLoadedConfig_NothingElseIsReset()
+        {
+            using (var st = new SqliteSettings(_db)) { st.Set("points.crystal", "77"); st.Set("points.chestTreasure", "400"); }
+            var m = Open();
+            m.Fields[0].value = "9"; // only this one is edited
+            m.DoSave();
+            Assert.AreEqual("9", Raw("points.surviveEnd"));
+            Assert.AreEqual("77", Raw("points.crystal"));
+            Assert.AreEqual("400", Raw("points.chestTreasure"));
+            Assert.AreEqual("50", Raw("points.kill"));
         }
 
         [Test]
@@ -68,7 +98,7 @@ namespace ArenaDecision.EditorTests
             m.Fields[0].value = "999";
             m.DoCancel();
             Assert.AreEqual(1, closed);
-            Assert.AreEqual("10", Open().Fields[0].value);
+            Assert.AreEqual("50", Open().Fields[0].value);
         }
 
         [Test]
@@ -108,7 +138,7 @@ namespace ArenaDecision.EditorTests
             var m = new PointsModal(Path.GetTempPath(), null); // a directory is not a database file
             m.Open();
             StringAssert.StartsWith("No se pudieron leer", m.Message);
-            Assert.AreEqual("10", m.Fields[0].value);
+            Assert.AreEqual("50", m.Fields[0].value);
             m.DoSave();
             StringAssert.StartsWith("No se pudieron guardar", m.Message);
             Assert.IsTrue(m.IsOpen);

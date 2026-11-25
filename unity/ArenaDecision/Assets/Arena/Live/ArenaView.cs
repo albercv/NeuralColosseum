@@ -17,6 +17,7 @@ namespace ArenaDecision.Live
         private BoardView _board;
         private FighterView _fighters;
         private CameraRig _rig;
+        private EffectsView _effects;
 
         // Lazy: the scene assigns cam/lit/sprite/font after construction.
         private void Init()
@@ -26,9 +27,10 @@ namespace ArenaDecision.Live
             _board = new BoardView(_kit);
             _fighters = new FighterView(_kit);
             _rig = new CameraRig(_kit, _fighters);
+            _effects = new EffectsView(_kit, _fighters, _rig);
         }
 
-        private void OnDestroy() { _kit?.DestroyMaterials(); }
+        private void OnDestroy() { _effects?.Dispose(); _kit?.DestroyMaterials(); }
 
         /// <summary>Column letter / row number of a board edge label: the same convention as Coord.Name.</summary>
         public static string ColumnLabel(int x) => new Coord(x, 0).Name.Substring(0, 1);
@@ -59,7 +61,7 @@ namespace ArenaDecision.Live
         {
             Init();
             foreach (Transform t in transform) Object.Destroy(t.gameObject);
-            _fighters.Clear(); _rig.Clear(); _kit.Faces.Clear();
+            _fighters.Clear(); _rig.Clear(); _effects.Clear(); _kit.Faces.Clear();
         }
 
         public void SetHp(FighterSnap[] snap) { Init(); _fighters.SetHp(snap); }
@@ -68,10 +70,17 @@ namespace ArenaDecision.Live
         /// <summary>An attack hit: the attacker plays its clip, the victim reacts. Returns the playback wait.</summary>
         public float Strike(int actor, int target, int amount, string detail) { Init(); return _fighters.Strike(actor, target, amount, detail); }
         public float Act(GameEventKind kind, int actor) { Init(); return _fighters.Act(kind, actor); }
-        public void SetActive(int id) { Init(); _fighters.SetActive(id); }
+        public void SetActive(int id) { Init(); _fighters.SetActive(id); _effects.EndGuard(id, Time.time); }
+        /// <summary>Particles for an event (fire-and-forget, no wait). `more`: a fireball hit with later hits in its batch.</summary>
+        public void Effect(GameEvent e, bool more, int aim = -1) { Init(); _effects.OnEvent(e, more, aim, Time.time); }
+        /// <summary>One-shot particle effect at a world point, optionally tinted (pickup and trap art reuse the pool).</summary>
+        public void PlayEffect(Fx fx, Vector3 at, Color? tint = null) { Init(); _effects.Play(fx, at, tint, Time.time); }
         public float PlayPickup(int id) { Init(); return _fighters.PlayPickup(id); }
         public float Flinch(int id) { Init(); return _fighters.Flinch(id); }
         public void Eliminate(int id) { Init(); _fighters.Eliminate(id); }
+        /// <summary>World position of a fighter's feet (the key floats over its carrier).</summary>
+        public Vector3 FighterPosition(int id) { Init(); return id >= 0 && id < _fighters.Count ? _fighters.PositionOf(id) : Vector3.zero; }
+        public bool HasEliminatedBody(Coord cell) { Init(); return _fighters.HasEliminatedBody(cell); }
 
         // After the bodies' slide: the camera follows the fighter's position of this very frame.
         private void LateUpdate()
@@ -81,6 +90,6 @@ namespace ArenaDecision.Live
             _kit.Billboard();
         }
 
-        private void Update() { if (_kit != null) _fighters.Tick(); }
+        private void Update() { if (_kit != null) { _fighters.Tick(); _effects.Tick(Time.time); } }
     }
 }

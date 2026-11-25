@@ -26,12 +26,12 @@ namespace ArenaDecision.Core.Game
                     Enter(s, me, me.Id, c);
                     break;
                 }
-                case ActionKind.Strike: DealDamage(s, me.Id, t!, c.StrikeDamage, false, c, "strike"); break;
-                case ActionKind.HeavyStrike: DealDamage(s, me.Id, t!, c.HeavyStrikeDamage, true, c, "heavy"); break;
-                case ActionKind.Arrow: DealDamage(s, me.Id, t!, c.ArrowDamage, false, c, "arrow"); break;
+                case ActionKind.Strike: DealDamage(s, me.Id, t!, Weapon(me, c.StrikeDamage), false, c, "strike"); break;
+                case ActionKind.HeavyStrike: DealDamage(s, me.Id, t!, Weapon(me, c.HeavyStrikeDamage), true, c, "heavy"); break;
+                case ActionKind.Arrow: DealDamage(s, me.Id, t!, Weapon(me, c.ArrowDamage), false, c, "arrow"); break;
                 case ActionKind.Shove:
                 {
-                    DealDamage(s, me.Id, t!, c.ShoveDamage, false, c, "shove");
+                    DealDamage(s, me.Id, t!, Weapon(me, c.ShoveDamage), false, c, "shove");
                     if (t!.Alive)
                     {
                         var from = t.Pos;
@@ -69,6 +69,17 @@ namespace ArenaDecision.Core.Game
                     s.Events.Add(new GameEvent(GameEventKind.Healed, s.Round, me.Id, amount: healed));
                     break;
                 }
+                case ActionKind.OpenChest:
+                {
+                    var chest = s.Chest!;
+                    int pts = 0;
+                    if (chest.Contents == ChestContent.Treasure) { pts = c.ChestTreasurePoints; me.Points += pts; }
+                    else if (chest.Contents == ChestContent.LegendaryWeapon) me.HasLegendaryWeapon = true;
+                    else { me.Hp = c.MaxHp; me.Potions = Math.Min(c.MaxPotions, me.Potions + ElixirPotions); }
+                    s.Chest = null; s.KeyCarrierId = -1; // chest and key vanish
+                    s.Events.Add(new GameEvent(GameEventKind.ChestOpened, s.Round, me.Id, null, null, chest.Pos, pts, chest.Contents.ToString()));
+                    break;
+                }
                 case ActionKind.Detect:
                 {
                     int found = 0;
@@ -82,7 +93,7 @@ namespace ArenaDecision.Core.Game
             return ev;
         }
 
-        /// <summary>`f` has just entered its cell (own move or shove landing): takes the prize there and/or triggers the trap, credited to `sourceId`.</summary>
+        /// <summary>`f` has just entered its cell (own move or shove landing): takes the prize and/or key there and/or triggers the trap, credited to `sourceId`.</summary>
         private static void Enter(MatchState s, Fighter f, int sourceId, RulesConfig c)
         {
             var prize = s.Prizes.FirstOrDefault(p => p.Pos == f.Pos);
@@ -94,6 +105,11 @@ namespace ArenaDecision.Core.Game
                 else if (prize.Kind == PrizeKind.Potion) f.Potions = Math.Min(c.MaxPotions, f.Potions + 1);
                 else f.BonusApNextTurn += c.EnergyBonusAp;
                 s.Events.Add(new GameEvent(GameEventKind.PrizeTaken, s.Round, f.Id, null, null, f.Pos, pts, prize.Kind.ToString()));
+            }
+            if (s.KeyPos == f.Pos)
+            {
+                s.KeyPos = null; s.KeyCarrierId = f.Id;
+                s.Events.Add(new GameEvent(GameEventKind.KeyTaken, s.Round, f.Id, null, null, f.Pos));
             }
             var trap = s.Traps.FirstOrDefault(t => t.Pos == f.Pos);
             if (trap == null) return;
@@ -128,6 +144,11 @@ namespace ArenaDecision.Core.Game
                 int pts = other ? c.KillPoints : 0;
                 if (other) s.Fighters[sourceId].Points += pts;
                 s.Events.Add(new GameEvent(GameEventKind.Eliminated, s.Round, sourceId, target.Id, amount: pts, detail: detail));
+                if (s.KeyCarrierId == target.Id)
+                {
+                    s.KeyCarrierId = -1; s.KeyPos = target.Pos;
+                    s.Events.Add(new GameEvent(GameEventKind.KeyDropped, s.Round, target.Id, null, null, target.Pos));
+                }
             }
             return dmg;
         }

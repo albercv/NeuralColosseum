@@ -135,18 +135,12 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
-        public void RoundAliveNotice_OncePerRound_ResetByRoundStarted()
+        public void SurvivalPoints_AreNotTransientNotices()
         {
             var names = new[] { "A", "B" };
             var c = RulesConfig.Default;
-            bool shown = false;
-            var alive = new GameEvent(GameEventKind.RoundAlive, 1, 0, null, null, null, 10, "");
-            Assert.AreEqual("+10 por seguir vivo", EventPlayer.NoticeFor(alive, names, c, ref shown));
-            Assert.IsNull(EventPlayer.NoticeFor(new GameEvent(GameEventKind.RoundAlive, 1, 1, null, null, null, 10, ""), names, c, ref shown));
-            Assert.IsNull(EventPlayer.NoticeFor(new GameEvent(GameEventKind.RoundStarted, 2, -1, null, null, null, 2, ""), names, c, ref shown));
-            Assert.AreEqual("+10 por seguir vivo", EventPlayer.NoticeFor(alive, names, c, ref shown));
-            shown = false;
-            Assert.IsNull(EventPlayer.NoticeFor(new GameEvent(GameEventKind.RoundAlive, 1, 0, null, null, null, 0, ""), names, c, ref shown)); // 0 points: no line
+            Assert.IsNull(SpanishText.Notice(new GameEvent(GameEventKind.SurviveEnd, 15, 0, amount: 50), names, c));
+            Assert.IsNull(SpanishText.Notice(new GameEvent(GameEventKind.RoundAlive, 1, 0, amount: 10), names, c));
         }
 
         [Test]
@@ -169,6 +163,21 @@ namespace ArenaDecision.EditorTests
             Assert.IsTrue(MatchFeed.ShowExhausted(false, 2));  // trap just triggered, turn not yet reduced
             Assert.IsTrue(MatchFeed.ShowExhausted(true, 0));   // last reduced turn (counter already 0)
             Assert.IsFalse(MatchFeed.ShowExhausted(false, 0)); // normal turn
+        }
+
+        [Test]
+        public void ArtMap_CoversEveryPrizeAndTrapKind_WithDistinctArt()
+        {
+            var prizes = System.Enum.GetValues(typeof(PrizeKind)).Cast<PrizeKind>().Select(PickupView.PrizeModel).ToArray();
+            CollectionAssert.AreEquivalent(new[] { "gem", "bottle_A_green", "bottle_B_green" }, prizes);
+            var kinds = System.Enum.GetValues(typeof(TrapKind)).Cast<TrapKind>().ToArray();
+            CollectionAssert.AreEquivalent(new[] { "crack", "puff", "swirl" }, kinds.Select(PickupView.HintIcon).ToArray());
+        }
+
+        [Test]
+        public void HintLegend_NamesEveryHintIcon()
+        {
+            foreach (var w in new[] { "grieta", "humo verde", "remolino", "pinchos", "veneno", "agotamiento" }) StringAssert.Contains(w, SpanishText.HintLegend);
         }
 
         [Test]

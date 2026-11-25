@@ -26,6 +26,7 @@ namespace ArenaDecisionEditor
             a.obstacleScale = BoardStyle.ObstacleScale;
             a.obstacleHeight = BoardStyle.ObstacleHeight;
             a.torch = M("torch_lit");
+            a.chest = M("chest_gold"); a.key = M("key");
             a.props = new[] { M("barrel_small"), M("box_small"), M("column") };
         }
     }

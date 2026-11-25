@@ -18,42 +18,55 @@ namespace ArenaDecision.EditorTests
             SpanishText.Long(new DecisionOption('A', "x", new GameAction(k, 0, dir, target, cost), k), s, RulesConfig.Default);
 
         [Test]
+        public void Long_Shove_LegendaryKills_AndKeyCellIsTaken()
+        {
+            var s = State();
+            s.Fighters[1].Hp = 6; s.Fighters[0].HasLegendaryWeapon = true; // 4 × 2 = 8 ≥ 6: the target dies in place
+            var kill = Long(s, ActionKind.Shove, Direction.North, 1, 2);
+            StringAssert.Contains("ELIMINA a KEV", kill);
+            StringAssert.DoesNotContain("cae en", kill);
+            s.Fighters[1].Hp = 100; s.Fighters[0].HasLegendaryWeapon = false; s.KeyPos = Coord.Parse("c4");
+            StringAssert.Contains("cae en c4 · KEV coge la llave", Long(s, ActionKind.Shove, Direction.North, 1, 2));
+        }
+
+        [Test]
         public void Long_Fireball_MentionsSelfWhenInBlast() =>
-            Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también te alcanza a ti)", Long(State(), ActionKind.Fireball, null, 1, 5));
+            Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también te alcanza a ti · KEV −14 (100 → 86), tú −14 (100 → 86), +14 puntos, quema 2 rondas)", Long(State(), ActionKind.Fireball, null, 1, 5));
 
         [Test]
         public void Long_Fireball_ListsOthersHitAndYou()
         {
             var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c2"), ("KEV", "c3"), ("ANA", "d4"), ("PPLX", "e1"));
-            Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también alcanza a ANA y a ti)", Long(s, ActionKind.Fireball, null, 1, 5));
+            Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también alcanza a ANA y a ti · KEV −14 (100 → 86), tú −14 (100 → 86), ANA −14 (100 → 86), +28 puntos, quema 2 rondas)", Long(s, ActionKind.Fireball, null, 1, 5));
             s.Fighters[0].Pos = Coord.Parse("a1"); // out of the blast
-            Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también alcanza a ANA)", Long(s, ActionKind.Fireball, null, 1, 5));
+            Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también alcanza a ANA · KEV −14 (100 → 86), ANA −14 (100 → 86), +28 puntos, quema 2 rondas)", Long(s, ActionKind.Fireball, null, 1, 5));
         }
 
         [Test]
         public void Long_Shove_ShowsLanding() =>
-            Assert.AreEqual("Empujar a KEV hacia la derecha (2 PA · cae en d3)", Long(State(), ActionKind.Shove, Direction.East, 1, 2)); // PPLX on e3 blocks: KEV stops at d3
+            Assert.AreEqual("Empujar a KEV hacia la derecha (2 PA · cae en d3 · 4 de daño: KEV 100 → 96, +4 puntos)", Long(State(), ActionKind.Shove, Direction.East, 1, 2)); // PPLX on e3 blocks: KEV stops at d3
 
         [Test]
         public void Long_Arrow_ShowsDistance() =>
-            Assert.AreEqual("Flecha a PPLX (3 PA · distancia 3)", Long(State(), ActionKind.Arrow, null, 2, 3));
+            Assert.AreEqual("Flecha a PPLX (3 PA · distancia 3 · 9 de daño: PPLX 100 → 91, +9 puntos)", Long(State(), ActionKind.Arrow, null, 2, 3));
 
         [Test]
         public void Long_Strike_DefendingTargetHalvesDamage()
         {
             var s = State();
-            Assert.AreEqual("Golpe a KEV (2 PA)", Long(s, ActionKind.Strike, null, 1, 2));
+            Assert.AreEqual("Golpe a KEV (2 PA · 12 de daño: KEV 100 → 88, +12 puntos)", Long(s, ActionKind.Strike, null, 1, 2));
             s.Fighters[1].Defending = true;
-            Assert.AreEqual("Golpe a KEV (2 PA · se defiende: mitad de daño)", Long(s, ActionKind.Strike, null, 1, 2));
+            Assert.AreEqual("Golpe a KEV (2 PA · se defiende: mitad de daño · 6 de daño: KEV 100 → 94, +6 puntos)", Long(s, ActionKind.Strike, null, 1, 2));
         }
 
         [Test]
         public void Long_OtherActions()
         {
             var s = State();
-            Assert.AreEqual("Golpe pesado a KEV (4 PA · atraviesa la defensa)", Long(s, ActionKind.HeavyStrike, null, 1, 4));
+            Assert.AreEqual("Golpe pesado a KEV (4 PA · atraviesa la defensa · 22 de daño: KEV 100 → 78, +22 puntos)", Long(s, ActionKind.HeavyStrike, null, 1, 4));
             Assert.AreEqual("Defenderse (3 PA)", Long(s, ActionKind.Defend, null, null, 3));
-            Assert.AreEqual("Curarse (3 PA · +25 vida)", Long(s, ActionKind.Heal, null, null, 3));
+            s.Fighters[0].Hp = 90;
+            Assert.AreEqual("Curarse (3 PA · +10 vida)", Long(s, ActionKind.Heal, null, null, 3)); // real gain, capped at max hp
             Assert.AreEqual("Detectar trampas (3 PA · descubre las trampas a 2 casillas o menos)", Long(s, ActionKind.Detect, null, null, 3));
             s.Fighters[0].Hp = 50; s.Fighters[0].PoisonRoundsLeft = 2;
             Assert.AreEqual("Curarse (3 PA · +25 vida · cura el veneno)", Long(s, ActionKind.Heal, null, null, 3));
@@ -61,20 +74,73 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Curarse (3 PA · cura el veneno)", Long(s, ActionKind.Heal, null, null, 3));
             s.Fighters[0].Hp = 100; s.Fighters[0].PoisonRoundsLeft = 0;
             var far = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c1"), ("KEV", "c3"));
-            Assert.AreEqual("Mover arriba (a c2) · te acercas a KEV: 2 → 1 pasos", Long(far, ActionKind.Move, Direction.North, null, 1)); // a legal move
+            Assert.AreEqual("Mover arriba (a c2) · te acercas a KEV: 2 → 1 pasos · te puede atacar 1 rival", Long(far, ActionKind.Move, Direction.North, null, 1)); // a legal move
             Assert.AreEqual("Terminar turno (te quedan 10 PA sin usar)", Long(s, ActionKind.EndTurn, null, null, 0));
             s.Fighters[0].Ap = 0;
             Assert.AreEqual("Terminar turno", Long(s, ActionKind.EndTurn, null, null, 0));
         }
 
         [Test]
+        public void Long_Strike_KillAndCappedDamage()
+        {
+            var s = State();
+            s.Fighters[1].Hp = 12;
+            Assert.AreEqual("Golpe a KEV (2 PA · 12 de daño: KEV 12 → 0, ELIMINA a KEV, +62 puntos)", Long(s, ActionKind.Strike, null, 1, 2));
+            s.Fighters[1].Hp = 5;
+            Assert.AreEqual("Golpe a KEV (2 PA · 5 de daño: KEV 5 → 0, ELIMINA a KEV, +55 puntos)", Long(s, ActionKind.Strike, null, 1, 2));
+        }
+
+        private static MatchState ShoveState(bool known)
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", ".....", "....."), ("TÚ", "c3"), ("KEV", "c4"));
+            s.Traps.Add(new Trap(0, Coord.Parse("c5"), TrapKind.Spikes, Coord.Parse("b5")));
+            if (known) s.Fighters[0].KnownTraps.Add(0);
+            return s;
+        }
+
+        [Test]
+        public void Long_Shove_KnownSpikesCounted_UnknownInvisible()
+        {
+            Assert.AreEqual("Empujar a KEV hacia arriba (2 PA · cae en c5 · TRAMPA CONOCIDA: pinchos · 19 de daño (4 empujón + 15 pinchos): KEV 100 → 81, +19 puntos)", Long(ShoveState(true), ActionKind.Shove, Direction.North, 1, 2));
+            Assert.AreEqual("Empujar a KEV hacia arriba (2 PA · cae en c5 · 4 de daño: KEV 100 → 96, +4 puntos)", Long(ShoveState(false), ActionKind.Shove, Direction.North, 1, 2));
+            var k = ShoveState(false);
+            k.Fighters[1].Hp = 3;
+            Assert.AreEqual("Empujar a KEV hacia arriba (2 PA · 3 de daño: KEV 3 → 0, ELIMINA a KEV, +53 puntos)", Long(k, ActionKind.Shove, Direction.North, 1, 2));
+        }
+
+        [Test]
+        public void Long_Fireball_SelfKill_SaysMueres()
+        {
+            var s = State();
+            s.Fighters[0].Hp = 10; s.Fighters[1].Hp = 10;
+            Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también te alcanza a ti · KEV −10 (10 → 0, ELIMINA a KEV), tú −10 (10 → 0, mueres), +60 puntos)", Long(s, ActionKind.Fireball, null, 1, 5));
+        }
+
+        [Test]
+        public void MoveDetail_ShortRiskWording()
+        {
+            var far = MatchState.ForTest(ArenaMap.FromAscii(Enumerable.Repeat(new string('.', 20), 20).ToArray()), ("TÚ", "a1"), ("KEV", "t20"));
+            var mv = new GameAction(ActionKind.Move, 0, Direction.North, null, 1);
+            Assert.AreEqual("a2\nte acercas a KEV: 38 → 37 pasos · nadie te alcanza", MatchFeed.MoveDetail(far, mv, new[] { "TÚ", "KEV" }));
+            far.Fighters[1].Pos = Coord.Parse("a4");
+            Assert.AreEqual("a2\nte acercas a KEV: 3 → 2 pasos · 1 rival te ataca", MatchFeed.MoveDetail(far, mv, new[] { "TÚ", "KEV" }));
+        }
+
+        [Test]
+        public void Long_Move_NoRivalCanReachYou()
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii(Enumerable.Repeat(new string('.', 20), 20).ToArray()), ("TÚ", "a1"), ("KEV", "t20"));
+            Assert.AreEqual("Mover arriba (a a2) · te acercas a KEV: 38 → 37 pasos · ningún rival te alcanza", Long(s, ActionKind.Move, Direction.North, null, 1));
+        }
+
+        [Test]
         public void Directions_AreSpanishRelative()
         {
             var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c2"), ("KEV", "c4"));
-            Assert.AreEqual("Mover arriba (a c3) · te acercas a KEV: 2 → 1 pasos", Long(s, ActionKind.Move, Direction.North, null, 1));
-            Assert.AreEqual("Mover abajo (a c1) · te alejas de KEV: 2 → 3 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
-            Assert.AreEqual("Mover izquierda (a b2) · te alejas de KEV: 2 → 3 pasos", Long(s, ActionKind.Move, Direction.West, null, 1));
-            Assert.AreEqual("Mover derecha (a d2) · te alejas de KEV: 2 → 3 pasos", Long(s, ActionKind.Move, Direction.East, null, 1));
+            Assert.AreEqual("Mover arriba (a c3) · te acercas a KEV: 2 → 1 pasos · te puede atacar 1 rival", Long(s, ActionKind.Move, Direction.North, null, 1));
+            Assert.AreEqual("Mover abajo (a c1) · te alejas de KEV: 2 → 3 pasos · te puede atacar 1 rival", Long(s, ActionKind.Move, Direction.South, null, 1));
+            Assert.AreEqual("Mover izquierda (a b2) · te alejas de KEV: 2 → 3 pasos · te puede atacar 1 rival", Long(s, ActionKind.Move, Direction.West, null, 1));
+            Assert.AreEqual("Mover derecha (a d2) · te alejas de KEV: 2 → 3 pasos · te puede atacar 1 rival", Long(s, ActionKind.Move, Direction.East, null, 1));
         }
 
         private static string Short(ActionKind k, Direction dir, int? target) =>
@@ -95,12 +161,12 @@ namespace ArenaDecision.EditorTests
             var s = State();
             var o = new DecisionOption('A', "x", new GameAction(ActionKind.Strike, 0, null, 1, 2), ActionKind.Strike);
             var names = new[] { "TÚ", "Flash", "Azar" };
-            Assert.AreEqual("Golpe a Flash (2 PA)", SpanishText.Long(o, s, RulesConfig.Default, names));
+            Assert.AreEqual("Golpe a Flash (2 PA · 12 de daño: Flash 100 → 88, +12 puntos)", SpanishText.Long(o, s, RulesConfig.Default, names));
             var fire = new DecisionOption('B', "x", new GameAction(ActionKind.Fireball, 0, null, 1, 5), ActionKind.Fireball);
-            Assert.AreEqual("Bola de fuego sobre Flash (5 PA · también te alcanza a ti)", SpanishText.Long(fire, s, RulesConfig.Default, names));
+            Assert.AreEqual("Bola de fuego sobre Flash (5 PA · también te alcanza a ti · Flash −14 (100 → 86), tú −14 (100 → 86), +14 puntos, quema 2 rondas)", SpanishText.Long(fire, s, RulesConfig.Default, names));
             var far = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c1"), ("KEV", "c3"));
             var mv = new DecisionOption('C', "x", new GameAction(ActionKind.Move, 0, Direction.North, null, 1), ActionKind.Move);
-            Assert.AreEqual("Mover arriba (a c2) · te acercas a Flash: 2 → 1 pasos", SpanishText.Long(mv, far, RulesConfig.Default, names));
+            Assert.AreEqual("Mover arriba (a c2) · te acercas a Flash: 2 → 1 pasos · te puede atacar 1 rival", SpanishText.Long(mv, far, RulesConfig.Default, names));
         }
 
         [Test]
@@ -108,7 +174,7 @@ namespace ArenaDecision.EditorTests
         {
             var q = new DecisionQuestion("q", "i", new List<DecisionOption> { new DecisionOption('A', "x", new GameAction(ActionKind.Strike, 0, null, 1, 2), ActionKind.Strike) });
             var o = SpanishText.Options(q, State(), RulesConfig.Default, new[] { "TÚ", "Flash", "Azar" });
-            Assert.AreEqual("Golpe a Flash (2 PA)", o.Single().Value);
+            Assert.AreEqual("Golpe a Flash (2 PA · 12 de daño: Flash 100 → 88, +12 puntos)", o.Single().Value);
         }
 
         [Test]
@@ -124,16 +190,16 @@ namespace ArenaDecision.EditorTests
         public void Long_Move_HintCloserAwayAndNoRival()
         {
             var s = State(); // TÚ c2, KEV c3 (1 step), PPLX e3
-            Assert.AreEqual("Mover abajo (a c1) · te alejas de KEV: 1 → 2 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
+            Assert.AreEqual("Mover abajo (a c1) · te alejas de KEV: 1 → 2 pasos · te pueden atacar 2 rivales", Long(s, ActionKind.Move, Direction.South, null, 1));
             s.Fighters[1].Alive = false; s.Fighters[2].Alive = false;
-            Assert.AreEqual("Mover abajo (a c1)", Long(s, ActionKind.Move, Direction.South, null, 1));
+            Assert.AreEqual("Mover abajo (a c1) · ningún rival te alcanza", Long(s, ActionKind.Move, Direction.South, null, 1));
         }
 
         [Test]
         public void Long_Move_HintUsesPathAroundWall()
         {
             var s = MatchState.ForTest(ArenaMap.FromAscii("..#..", "..#..", "..#..", "..#..", "....."), ("TÚ", "b3"), ("KEV", "d3"));
-            Assert.AreEqual("Mover abajo (a b2) · te acercas a KEV: 6 → 5 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
+            Assert.AreEqual("Mover abajo (a b2) · te acercas a KEV: 6 → 5 pasos · te puede atacar 1 rival", Long(s, ActionKind.Move, Direction.South, null, 1));
         }
 
         [Test]
@@ -208,7 +274,7 @@ namespace ArenaDecision.EditorTests
         {
             var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "a1"), ("KEV", "c3"), ("ANA", "d4"));
             var o = new DecisionOption('A', "x", new GameAction(ActionKind.Fireball, 0, null, 1, 5), ActionKind.Fireball);
-            Assert.AreEqual("Bola de fuego sobre Flash (5 PA · también alcanza a Azar)", SpanishText.Long(o, s, RulesConfig.Default, new[] { "TÚ", "Flash", "Azar" }));
+            Assert.AreEqual("Bola de fuego sobre Flash (5 PA · también alcanza a Azar · Flash −14 (100 → 86), Azar −14 (100 → 86), +28 puntos, quema 2 rondas)", SpanishText.Long(o, s, RulesConfig.Default, new[] { "TÚ", "Flash", "Azar" }));
         }
 
         [Test]
@@ -230,12 +296,24 @@ namespace ArenaDecision.EditorTests
             var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c2"), ("KEV", "c3"));
             var names = new[] { "TÚ", "Flash" };
             string D(ActionKind k, Direction? dir) => EventPlayer.ActionDetail(SpanishText.Long(new DecisionOption('A', "x", new GameAction(k, 0, dir, 1, 3), k), s, RulesConfig.Default, names));
-            Assert.AreEqual("a Flash · 3 PA · distancia 1", D(ActionKind.Arrow, null));
-            Assert.AreEqual("a Flash · 3 PA", D(ActionKind.Strike, null));
-            Assert.AreEqual("a Flash · 3 PA · atraviesa la defensa", D(ActionKind.HeavyStrike, null));
-            StringAssert.StartsWith("sobre Flash · 3 PA", D(ActionKind.Fireball, null));
+            Assert.AreEqual("a Flash · 3 PA · distancia 1 · 9 de daño → 91, +9 puntos", D(ActionKind.Arrow, null));
+            Assert.AreEqual("a Flash · 3 PA · 12 de daño → 88, +12 puntos", D(ActionKind.Strike, null));
+            Assert.AreEqual("a Flash · 3 PA · atraviesa la defensa · 22 de daño → 78, +22 puntos", D(ActionKind.HeavyStrike, null));
+            Assert.AreEqual("sobre Flash · 3 PA · también te alcanza a ti · tú −14 (100 → 86), +14 puntos, quema 2 rondas", D(ActionKind.Fireball, null)); // compact: rivals that survive stay in the target list; your own damage never hides
             StringAssert.StartsWith("a Flash hacia la derecha · 3 PA · cae en", D(ActionKind.Shove, Direction.East));
             Assert.AreEqual("3 PA", EventPlayer.ActionDetail("Defenderse (3 PA)"));
+        }
+
+        [Test]
+        public void ActionDetail_Fireball_KeepsYourOwnDeathAndKills()
+        {
+            // you (hp 5) and Flash (hp 10) inside the 3x3: the fireball kills both
+            var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c2"), ("KEV", "c3"));
+            s.Fighters[0].Hp = 5; s.Fighters[1].Hp = 10;
+            var names = new[] { "TÚ", "Flash" };
+            string d = EventPlayer.ActionDetail(SpanishText.Long(new DecisionOption('A', "x", new GameAction(ActionKind.Fireball, 0, null, 1, 5), ActionKind.Fireball), s, RulesConfig.Default, names));
+            StringAssert.Contains("tú −5 (5 → 0, mueres)", d);
+            StringAssert.Contains("Flash −10 (10 → 0, ELIMINA a Flash)", d);
         }
 
         [Test]
@@ -249,14 +327,6 @@ namespace ArenaDecision.EditorTests
             CollectionAssert.AreEquivalent(new[] { Direction.North, Direction.South }, item.MoveDirs);
             CollectionAssert.AreEquivalent(new[] { PadSlot.Up, PadSlot.Down }, item.Details.Keys);
             Assert.IsTrue(item.Details.Values.Any(d => d.Contains("e6")));
-        }
-
-        [Test]
-        public void Hints_AreTheSpanishHintTexts()
-        {
-            Assert.AreEqual("suelo agrietado", SpanishText.Hint(TrapKind.Spikes));
-            Assert.AreEqual("olor a azufre", SpanishText.Hint(TrapKind.Poison));
-            Assert.AreEqual("aire pesado", SpanishText.Hint(TrapKind.Exhaustion));
         }
 
         private static GameEvent Ev(GameEventKind k, int actor, int? target = null, int? amount = null, string detail = "") =>
@@ -294,6 +364,8 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Flash usa Detectar", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 1, amount: 0), n, c, 0));
             Assert.AreEqual("Flash recoge un cristal (+50)", SpanishText.Notice(Ev(GameEventKind.PrizeTaken, 1, amount: 50, detail: "Crystal"), n, c, 0));
             Assert.AreEqual("Flash detecta 2 trampas", SpanishText.Notice(Ev(GameEventKind.TrapsDetected, 1, amount: 2), n, c)); // spectator: the count stays
+            Assert.AreEqual("Coges la llave", SpanishText.Notice(Ev(GameEventKind.KeyTaken, 0), n, c, 0));
+            Assert.AreEqual("Flash suelta la llave", SpanishText.Notice(Ev(GameEventKind.KeyDropped, 1), n, c, 0));
         }
 
         [Test]
@@ -308,15 +380,17 @@ namespace ArenaDecision.EditorTests
             StringAssert.EndsWith(" · TRAMPA CONOCIDA: pinchos", Long(s, ActionKind.Move, Direction.West, null, 1));
             s.Traps.Add(new Trap(6, Coord.Parse("d3"), TrapKind.Poison, Coord.Parse("d4")));
             s.Fighters[0].KnownTraps.Add(6);
-            Assert.AreEqual("Empujar a KEV hacia la derecha (2 PA · cae en d3 · TRAMPA CONOCIDA: veneno)", Long(s, ActionKind.Shove, Direction.East, 1, 2));
+            StringAssert.Contains("cae en d3 · TRAMPA CONOCIDA: veneno", Long(s, ActionKind.Shove, Direction.East, 1, 2));
         }
 
         [Test]
-        public void RoundAliveNotice_UsesTheConfiguredValue_AndHidesAtZero()
+        public void EndBanner_UsesTheBonusAndAddressesOnlyASurvivingHuman()
         {
-            Assert.AreEqual("+10 por seguir vivo", SpanishText.RoundAliveNotice(10));
-            Assert.AreEqual("+7 por seguir vivo", SpanishText.RoundAliveNotice(7));
-            Assert.IsNull(SpanishText.RoundAliveNotice(0));
+            var survivors = new[] { 0, 2 };
+            Assert.AreEqual("Fin del nivel · gana Flash · +50 a los supervivientes", SpanishText.EndBanner("Flash", 50, survivors));
+            Assert.AreEqual("Fin del nivel · gana Flash · +7 por seguir vivo", SpanishText.EndBanner("Flash", 7, survivors, humanId: 2));
+            Assert.AreEqual("Fin del nivel · gana Flash · +50 a los supervivientes", SpanishText.EndBanner("Flash", 50, survivors, humanId: 1));
+            Assert.AreEqual("Fin del nivel · gana Flash", SpanishText.EndBanner("Flash", null, new int[0], humanId: 0));
         }
 
         [Test]

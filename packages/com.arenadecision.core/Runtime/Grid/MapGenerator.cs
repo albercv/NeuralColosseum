@@ -65,8 +65,8 @@ namespace ArenaDecision.Core.Grid
 
         private static readonly Direction[] Dirs = { Direction.North, Direction.East, Direction.South, Direction.West };
 
-        /// <summary>BFS steps from `from` to every cell, indexed [x, y]; -1 for walls and unreachable cells. One BFS serves every target.</summary>
-        public static int[,] Distances(ArenaMap map, Coord from)
+        /// <summary>BFS steps from `from` to every cell, indexed [x, y]; -1 for walls, the optional `blocked` cell (the chest) and unreachable cells. One BFS serves every target.</summary>
+        public static int[,] Distances(ArenaMap map, Coord from, Coord? blocked = null)
         {
             var dist = new int[map.Size, map.Height];
             for (int x = 0; x < map.Size; x++)
@@ -81,7 +81,7 @@ namespace ArenaDecision.Core.Grid
                 foreach (Direction d in Dirs)
                 {
                     var n = c.Step(d);
-                    if (map.InBounds(n) && !map.IsWall(n) && dist[n.X, n.Y] < 0) { dist[n.X, n.Y] = dist[c.X, c.Y] + 1; queue.Enqueue(n); }
+                    if (map.InBounds(n) && !map.IsWall(n) && n != blocked && dist[n.X, n.Y] < 0) { dist[n.X, n.Y] = dist[c.X, c.Y] + 1; queue.Enqueue(n); }
                 }
             }
             return dist;

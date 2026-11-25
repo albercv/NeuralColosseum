@@ -62,6 +62,7 @@ namespace ArenaDecisionEditor
             view.sprite = AssetDatabase.GetBuiltinExtraResource<Material>("Sprites-Default.mat");
             view.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             BoardArt.Assign(boot);
+            PickupArt.Assign(boot);
             var player = boot.AddComponent<EventPlayer>();
             player.view = view; player.hud = hud;
             var bootstrap = boot.AddComponent<ArenaBootstrap>();

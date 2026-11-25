@@ -13,23 +13,38 @@ namespace ArenaDecision.Storage
         public static RulesConfig Load(SqliteSettings s)
         {
             var c = RulesConfig.Default;
-            c.RoundAlivePoints = Read(s, "points.roundAlive", c.RoundAlivePoints);
+            c.SurviveEndPoints = Read(s, "points.surviveEnd", c.SurviveEndPoints); // an old points.roundAlive value is ignored
             c.CrystalPoints = Read(s, "points.crystal", c.CrystalPoints);
             c.PointsPerDamage = Read(s, "points.damage", c.PointsPerDamage);
             c.KillPoints = Read(s, "points.kill", c.KillPoints);
             c.LastStandingPoints = Read(s, "points.lastStanding", c.LastStandingPoints);
+            c.ChestTreasurePoints = Read(s, "points.chestTreasure", c.ChestTreasurePoints);
             return c;
         }
 
         public static void Save(SqliteSettings s, RulesConfig c)
         {
-            foreach (var v in new[] { c.RoundAlivePoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints })
+            foreach (var v in new[] { c.SurviveEndPoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints, c.ChestTreasurePoints })
                 if (v < 0 || v > 1000) throw new System.ArgumentOutOfRangeException(nameof(c), v, "points must be 0-1000");
-            s.Set("points.roundAlive", c.RoundAlivePoints.ToString(CultureInfo.InvariantCulture));
+            s.Set("points.surviveEnd", c.SurviveEndPoints.ToString(CultureInfo.InvariantCulture));
             s.Set("points.crystal", c.CrystalPoints.ToString(CultureInfo.InvariantCulture));
             s.Set("points.damage", c.PointsPerDamage.ToString(CultureInfo.InvariantCulture));
             s.Set("points.kill", c.KillPoints.ToString(CultureInfo.InvariantCulture));
             s.Set("points.lastStanding", c.LastStandingPoints.ToString(CultureInfo.InvariantCulture));
+            s.Set("points.chestTreasure", c.ChestTreasurePoints.ToString(CultureInfo.InvariantCulture));
+        }
+
+        public const int MinRounds = 5, MaxRoundsLimit = 50;
+
+        /// <summary>match.maxRounds (5-50); missing or invalid falls back to RulesConfig.Default.MaxRounds.</summary>
+        public static int LoadMaxRounds(SqliteSettings s) =>
+            int.TryParse(s.Get("match.maxRounds"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) && v >= MinRounds && v <= MaxRoundsLimit
+                ? v : RulesConfig.Default.MaxRounds;
+
+        public static void SaveMaxRounds(SqliteSettings s, int rounds)
+        {
+            if (rounds < MinRounds || rounds > MaxRoundsLimit) throw new System.ArgumentOutOfRangeException(nameof(rounds), rounds, "rounds must be 5-50");
+            s.Set("match.maxRounds", rounds.ToString(CultureInfo.InvariantCulture));
         }
     }
 }

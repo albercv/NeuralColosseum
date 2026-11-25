@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using ArenaDecision.Storage;
 
 namespace ArenaDecision.Live
 {
@@ -20,6 +23,37 @@ namespace ArenaDecision.Live
 
         public List<SeatChoice> Seats = new List<SeatChoice>();
         public ulong Seed = 1;
+        public int Rounds = DefaultRounds; // 5-50, the match's round limit (menu «Rondas»)
+
+        public const int MinRounds = PointsSettings.MinRounds, MaxRoundsLimit = PointsSettings.MaxRoundsLimit, DefaultRounds = 15;
+
+        /// <summary>Menu «Rondas» field / `-arenaRounds`: a whole number of 5 to 50.</summary>
+        public static bool ParseRounds(string text, out int rounds) =>
+            int.TryParse((text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out rounds) && rounds >= MinRounds && rounds <= MaxRoundsLimit;
+
+        public static bool ShouldSyncRoundsField(string text, int rounds, bool focused) =>
+            !focused && (!ParseRounds(text, out var n) || n != rounds);
+
+        public bool TrySetRounds(string text)
+        {
+            if (!ParseRounds(text, out var n)) return false;
+            Rounds = n;
+            return true;
+        }
+
+        /// <summary>Saved `match.maxRounds` (15 when missing, invalid or unreadable).</summary>
+        public static int LoadRounds(string db)
+        {
+            try { using (var s = new SqliteSettings(db)) return PointsSettings.LoadMaxRounds(s); }
+            catch (Exception) { return DefaultRounds; }
+        }
+
+        public static void SaveRounds(string db, int rounds)
+        {
+            var dir = Path.GetDirectoryName(db);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            using (var s = new SqliteSettings(db)) PointsSettings.SaveMaxRounds(s, rounds);
+        }
 
         /// <summary>Spec defaults: seat 1 human, seat 2 the preferred (else first) decision model, seat 3 simple bot.</summary>
         public static MatchConfig Default(IReadOnlyList<string> models)
@@ -66,10 +100,16 @@ namespace ArenaDecision.Live
             while (Seats.Count < n) Seats.Add(new SeatChoice { Kind = SeatKind.Simple });
         }
 
+        private static bool ParseSeed(string text, out ulong seed) =>
+            ulong.TryParse((text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out seed);
+
+        public static bool ShouldSyncSeedField(string text, ulong seed, bool focused) =>
+            !focused && (!ParseSeed(text, out var n) || n != seed);
+
         /// <summary>Menu seed field: stores the seed when the text is a non-negative integer; otherwise leaves it untouched.</summary>
         public bool TrySetSeed(string text)
         {
-            if (!ulong.TryParse((text ?? "").Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)) return false;
+            if (!ParseSeed(text, out var n)) return false;
             Seed = n;
             return true;
         }

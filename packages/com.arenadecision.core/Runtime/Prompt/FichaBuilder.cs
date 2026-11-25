@@ -12,14 +12,17 @@ namespace ArenaDecision.Core.Prompt
         public const int MaxChars = 4800;
         public const int MaxLast = 6;
 
-        public static string RulesPrefix(RulesConfig c)
+        public static string RulesPrefix(RulesConfig c) => RulesPrefix(c, null);
+
+        private static string RulesPrefix(RulesConfig c, MatchState? s)
         {
             return "RULES\n"
                 + "You control one fighter in a grid arena, free-for-all.\n"
                 + "GOAL: have the most points when the match ends (after round " + c.MaxRounds
-                + ", or when only one fighter is left). Points: +" + c.RoundAlivePoints + " for every round you end alive, +" + c.CrystalPoints
-                + " per crystal you pick up, +" + c.PointsPerDamage + " per hp of damage you deal, +" + c.KillPoints
-                + " per rival you eliminate, +" + c.LastStandingPoints + " for being the last one standing. Hidden traps hurt you; staying alive matters. "
+                + ", or when only one fighter is left). Points: +" + c.SurviveEndPoints + " if you are alive at the end, +" + c.CrystalPoints
+                + " per crystal, +" + c.PointsPerDamage + " per hp of damage you deal, +" + c.KillPoints
+                + " per rival you eliminate, +" + c.LastStandingPoints + " for being the last one standing, +" + c.ChestTreasurePoints
+                + " for opening a treasure chest. Hidden traps hurt you; staying alive matters. "
                 + "Unused AP are lost at the end of your turn.\n"
                 + "Each turn you have " + c.ActionPoints + " AP. Distances are Manhattan. Steps = shortest walking path around walls.\n"
                 + "Move " + c.MoveCost + " AP. Strike " + c.StrikeCost + " AP, " + c.StrikeDamage + " dmg, adjacent. Heavy strike " + c.HeavyStrikeCost + " AP, "
@@ -36,18 +39,29 @@ namespace ArenaDecision.Core.Prompt
                 + c.PoisonRounds + " rounds (Heal cures it), exhaustion " + c.ExhaustedAp + " AP per turn for " + c.ExhaustedTurns
                 + " turns. A hint marks a hidden trap on a cell next to it (up, down, left or right). Detect traps " + c.DetectCost + " AP: reveals traps within "
                 + c.DetectRange + " cells, only to you.\n"
-                + "Table: dist = distance to rival; hit_you = damage that rival did to you; you_hit = damage you did to it.\n";
+                + "Hints: \"" + HintText(TrapKind.Spikes) + "\" = spikes, \"" + HintText(TrapKind.Poison) + "\" = poison, \"" + HintText(TrapKind.Exhaustion) + "\" = exhaustion.\n"
+                + "A special chest may appear in the middle of the match: it blocks movement like a wall (not arrows) and the CHEST line shows what it holds. Step on its key to carry it, then Open chest "
+                + c.OpenChestCost + " AP on a cell next to it (up, down, left or right): treasure +" + c.ChestTreasurePoints + " points, legendary weapon (double damage for strike, heavy strike, shove and arrow) or elixir (full hp, +"
+                + Rules.ElixirPotions + " potions). The key drops where its carrier is eliminated.\n"
+                + (s != null && s.TurnOrder.Count > 0
+                    ? "Turn order is fixed for the whole match: " + string.Join(", ", s.TurnOrder.Select(id => s.Fighters[id].Name)) + ".\n"
+                    : "")
+                + "Table: dist = distance to rival; hit_you = damage that rival did to you; you_hit = damage you did to it; state KEY = carries the chest key, LEGENDARY = double weapon damage.\n";
         }
 
         public static string Build(MatchState s, int fighterId, RulesConfig c)
         {
             var me = s.Fighters[fighterId];
-            var head = new StringBuilder(RulesPrefix(c));
+            var head = new StringBuilder(RulesPrefix(c, s));
             head.Append("R").Append(s.Round).Append(" of ").Append(c.MaxRounds).Append(" · you are ").Append(me.Name).Append(" at ").Append(me.Pos.Name)
                 .Append(" · hp ").Append(me.Hp).Append(" · AP ").Append(me.Ap).Append("/").Append(c.ActionPoints)
                 .Append(" · potions ").Append(me.Potions).Append('\n');
 
             var st = new List<string>();
+            if (me.Hp * 100 < c.MaxHp * 30) st.Add("LOW HP");
+            int reach = Outcome.Danger(s, me, me.Pos, c);
+            if (reach > 0) st.Add("in reach of " + reach + (reach == 1 ? " rival" : " rivals"));
+            if (me.HasLegendaryWeapon) st.Add("LEGENDARY WEAPON (double damage)");
             if (me.Defending) st.Add("defending");
             if (me.BurnTurnsLeft > 0) st.Add("burning (" + me.BurnTurnsLeft + " turns left)");
             st.Add(s.Round >= me.FireballReadyRound ? "fireball ready" : "fireball ready in R" + me.FireballReadyRound);
@@ -56,11 +70,14 @@ namespace ArenaDecision.Core.Prompt
             if (me.BonusApNextTurn > 0) st.Add("+" + me.BonusApNextTurn + " AP next turn");
             head.Append("STATUS: ").Append(string.Join(", ", st)).Append('\n');
 
-            var dist = MapGenerator.Distances(s.Map, me.Pos);
+            var dist = MapGenerator.Distances(s.Map, me.Pos, s.Chest?.Pos);
             int Steps(Coord x) => dist[x.X, x.Y];
             var prizes = s.Prizes.Where(p => Steps(p.Pos) >= 0).OrderBy(p => Steps(p.Pos)).ThenBy(p => p.Pos.X).ThenBy(p => p.Pos.Y).Take(5)
                 .Select(p => p.Kind.ToString().ToLowerInvariant() + " " + p.Pos.Name + " (" + StepsText(Steps(p.Pos)) + ")").ToList();
             head.Append("PRIZES: ").Append(prizes.Count == 0 ? "none" : string.Join(", ", prizes)).Append('\n');
+            if (s.Chest != null)
+                head.Append("CHEST at ").Append(s.Chest.Pos.Name).Append(" (contains: ").Append(ChestText.Name(s.Chest.Contents)).Append(") · ")
+                    .Append(s.KeyCarrierId < 0 ? "KEY at " + s.KeyPos!.Value.Name : "KEY: carried by " + (s.KeyCarrierId == me.Id ? "you" : s.Fighters[s.KeyCarrierId].Name)).Append('\n');
             var traps = s.Traps.Where(x => me.Knows(x) && Steps(x.Pos) >= 0).OrderBy(x => Steps(x.Pos)).ThenBy(x => x.Pos.X).ThenBy(x => x.Pos.Y).Take(5)
                 .Select(x => x.Kind.ToString().ToLowerInvariant() + " " + x.Pos.Name + " (" + StepsText(Steps(x.Pos)) + ")").ToList();
             if (traps.Count > 0) head.Append("KNOWN TRAPS: ").Append(string.Join(", ", traps)).Append('\n');
@@ -77,6 +94,8 @@ namespace ArenaDecision.Core.Prompt
                 var flags = new List<string>();
                 if (r.Defending) flags.Add("DEFENDING");
                 if (r.BurnTurnsLeft > 0) flags.Add("BURNING");
+                if (s.KeyCarrierId == r.Id) flags.Add("KEY");
+                if (r.HasLegendaryWeapon) flags.Add("LEGENDARY");
                 me.DamageTakenFrom.TryGetValue(r.Id, out int hitYou);
                 me.DamageDealtTo.TryGetValue(r.Id, out int youHit);
                 head.Append(r.Name).Append("  ").Append(r.Pos.Name).Append("  ").Append(r.Hp).Append("  ").Append(me.Pos.Manhattan(r.Pos))
@@ -126,6 +145,10 @@ namespace ArenaDecision.Core.Prompt
                     return e.ActorId == me ? r + "you detected " + (e.Amount > 0 ? e.Amount + (e.Amount == 1 ? " trap" : " traps") : NoNewTraps(s, c, meF)) : null;
                 case GameEventKind.PrizeTaken:
                     return e.ActorId == me ? r + "you picked up " + (e.Detail == "Crystal" ? "a crystal (+" + e.Amount + ")" : e.Detail == "Potion" ? "a potion" : "an energy boost") : null;
+                case GameEventKind.KeyTaken: return e.ActorId == me ? r + "you took the key" : null;
+                case GameEventKind.KeyDropped: return e.ActorId == me ? r + "you dropped the key" : null;
+                case GameEventKind.ChestOpened:
+                    return e.ActorId == me && System.Enum.TryParse(e.Detail, out ChestContent contents) ? r + "you opened the chest: " + ChestText.Name(contents) : null;
                 case GameEventKind.Eliminated: return r + Who(e.TargetId) + " eliminated by " + Who(e.ActorId);
                 default: return null;
             }

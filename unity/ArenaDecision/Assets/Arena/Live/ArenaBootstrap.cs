@@ -39,8 +39,11 @@ namespace ArenaDecision.Live
         private List<string> _seats;
         private ulong _seed;
         private string _db;
+        private AudioView _audio;
         private bool _starting;
         private bool _savedPoints = true; // false for -arenaRoster automation: RulesConfig defaults, like the CLI (unless -arenaUseSavedPoints)
+        private int _rounds = MatchConfig.DefaultRounds; // the running (or last) match's round limit
+        private int _arenaRounds = MatchConfig.DefaultRounds; // -arenaRounds: automation matches (default 15, never the saved menu value)
 
         private static readonly string[] SizeArgs = { "-screen-width", "-screen-height", "-screen-fullscreen", "-window-mode" };
 
@@ -76,20 +79,31 @@ namespace ArenaDecision.Live
                         case "-arenaDb": { var v = Value(a, ref i); if (v != null) dbPath = v; break; }
                         case "-arenaOllama": { var v = Value(a, ref i); if (v != null) ollamaUrl = v; break; }
                         case "-arenaScreenshots": shots = Value(a, ref i); break;
+                        case "-arenaRounds":
+                        {
+                            var v = Value(a, ref i);
+                            if (v != null && MatchConfig.ParseRounds(v, out var n)) _arenaRounds = n;
+                            else if (v != null) Debug.LogWarning("Arena: -arenaRounds no válido '" + v + "' (5 a 50), se usa " + _arenaRounds);
+                            break;
+                        }
                         case "-arenaQuitAtEnd": quitAtEnd = true; break;
                     }
                 }
                 if (string.IsNullOrEmpty(dbPath)) dbPath = Path.Combine(Application.persistentDataPath, "arena.db");
                 _db = Path.GetFullPath(dbPath);
+                _audio = gameObject.AddComponent<AudioView>();
+                _audio.Configure(_db, player.view.cam, Application.isBatchMode || Array.IndexOf(a, "-arenaMute") >= 0);
+                player.audioView = _audio;
                 player.Configure(shots, quitAtEnd);
                 var hud = player.hud;
+                hud.BindAudio(_audio);
                 hud.onLayout = player.view.Refit;
                 hud.onAbandon = ToMenu; hud.onMenu = ToMenu; hud.onRematch = Rematch;
                 hud.canRematch = () => _seats != null;
-                if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; menu.dbPath = _db; }
+                if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; menu.dbPath = _db; menu.audioView = _audio; }
 
                 _savedPoints = UseSavedPoints(rosterGiven, a);
-                if (rosterGiven || menu == null) Launch(LiveRoster.Parse(roster), seed);
+                if (rosterGiven || menu == null) Launch(LiveRoster.Parse(roster), seed, _arenaRounds);
                 else ToMenu();
             }
             catch (Exception e)
@@ -100,27 +114,30 @@ namespace ArenaDecision.Live
         }
 
         /// <summary>Main thread. Starts a match with these seats; whatever ran before is cancelled and wiped from the screen.</summary>
-        private void Launch(List<string> seats, ulong s)
+        private void Launch(List<string> seats, ulong s, int rounds)
         {
             MatchFeed feed = null;
             var client = seats.Any(e => e.StartsWith("ollama:")) ? Client : null;
             var brains = LiveRoster.Build(seats, s, client, r => feed.OnHumanRequest(r)); // may throw: nothing has been touched yet
             EndMatchToken();
             feed = player.NewMatch(Nicknames.For(seats), seats.Select(Nicknames.ModelLabel).ToArray());
+            feed.IsModel = seats.Select(e => e.StartsWith("ollama:")).ToArray();
+            feed.HumanId = brains.FindIndex(x => x is HumanBrain);
             if (menu != null) menu.Hide();
+            _audio.Music(AudioClipId.MatchMusic);
             player.hud.SetVisible(true);
             player.human = brains.OfType<HumanBrain>().FirstOrDefault();
             player.humanId = brains.FindIndex(x => x is HumanBrain);
-            _seats = seats; _seed = s;
+            _seats = seats; _seed = s; _rounds = rounds;
             _matchCts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
             var token = _matchCts.Token; string db = _db; bool saved = _savedPoints;
             var limit = TimeSpan.FromSeconds(player.human != null ? 1800 : 300); // R15 turn limit; humans get 30 min
-            Debug.Log("Arena: roster=" + string.Join(",", seats) + " seed=" + s + " db=" + db);
+            Debug.Log("Arena: roster=" + string.Join(",", seats) + " seed=" + s + " rounds=" + rounds + " db=" + db);
             var prev = _running;
             _running = Task.Run(async () =>
             {
                 try { await prev.ConfigureAwait(false); } catch (Exception) { } // Run never throws; just be safe
-                await Run(db, s, brains, limit, feed, token, saved).ConfigureAwait(false);
+                await Run(db, s, rounds, brains, limit, feed, token, saved).ConfigureAwait(false);
             });
         }
 
@@ -132,6 +149,12 @@ namespace ArenaDecision.Live
             player.hud.SetVisible(false);
             if (menu == null) return;
             menu.Open(_config, LoadModels());
+            _audio.Music(AudioClipId.MenuMusic);
+        }
+
+        private void Update()
+        {
+            if (_matchCts != null && Input.GetKeyDown(KeyCode.M)) _audio.ToggleMute();
         }
 
         /// <summary>Main thread: starts the model-list request on a worker thread (20 s limit); the menu polls the task.</summary>
@@ -161,7 +184,7 @@ namespace ArenaDecision.Live
             if (_seats == null) return;
             _seed++; // same seats, next seed
             if (_config != null) _config.Seed = _seed;
-            try { Launch(_seats, _seed); }
+            try { Launch(_seats, _seed, _rounds); }
             catch (Exception e) { Debug.LogException(e); player.NewMatch().Fail(e); }
         }
 
@@ -193,7 +216,8 @@ namespace ArenaDecision.Live
                 }
                 if (_appCts.IsCancellationRequested) return;
                 _savedPoints = true; // the menu path plays with the points saved in «Puntos…»
-                Launch(seats, cfg.Seed);
+                try { MatchConfig.SaveRounds(_db, cfg.Rounds); } catch (Exception e) { Debug.LogWarning("Arena: no se pudieron guardar las rondas: " + e.Message); }
+                Launch(seats, cfg.Seed, cfg.Rounds);
             }
             catch (Exception e)
             {
@@ -204,7 +228,7 @@ namespace ArenaDecision.Live
             finally { _starting = false; }
         }
 
-        private async Task Run(string db, ulong s, List<IBrain> brains, TimeSpan turnLimit, MatchFeed feed, CancellationToken ct, bool useSavedPoints)
+        private async Task Run(string db, ulong s, int rounds, List<IBrain> brains, TimeSpan turnLimit, MatchFeed feed, CancellationToken ct, bool useSavedPoints)
         {
             try
             {
@@ -215,12 +239,13 @@ namespace ArenaDecision.Live
                 if (!useSavedPoints) rules = RulesConfig.Default; // -arenaRoster automation matches the CLI unless -arenaUseSavedPoints is given
                 else try { using (var settings = new SqliteSettings(db)) rules = PointsSettings.Load(settings); } // points set in «Puntos…», read per match
                 catch (Exception e) { Debug.LogWarning("Arena: no se pudieron leer los puntos guardados, se usan los de serie: " + e.Message); rules = RulesConfig.Default; }
+                rules.MaxRounds = rounds;
                 using (var store = new SqliteMatchStore(db))
                 {
                     long batch = store.BeginBatch("unity-live");
                     feed.MatchRules = rules;
                     var runner = new MatchRunner(rules, store, feed, turnLimit);
-                    runner.StateFactory = (names, rng) => feed.Capture(MatchEngine.NewLevel1(names, rng));
+                    runner.OnMatchInitialized = feed.Capture;
                     result = await runner.RunAsync(batch, s, brains, ct).ConfigureAwait(false);
                 }
                 feed.Finish(result);

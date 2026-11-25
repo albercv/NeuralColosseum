@@ -52,6 +52,12 @@ namespace ArenaDecision.Live
 
         public int Count => _bodies.Count;
         public Vector3 PositionOf(int id) => _bodies[id].Root.position;
+        public bool HasEliminatedBody(Coord cell)
+        {
+            var at = Pos(cell);
+            foreach (var b in _bodies) if (b.Eliminated && b.To == at) return true;
+            return false;
+        }
 
         public void Clear()
         {
@@ -405,8 +411,8 @@ namespace ArenaDecision.Live
                 if (t < 0) continue;
                 if (t >= 1) { Object.Destroy(s.Go); _shots.RemoveAt(i); continue; }
                 s.Go.SetActive(true);
-                s.Go.transform.position = Vector3.Lerp(s.From, s.To, t);
-                s.Go.transform.rotation = Quaternion.LookRotation(s.To - s.From);
+                s.Go.transform.position = ArcPath.Pos(s.From, s.To, t);
+                s.Go.transform.rotation = Quaternion.LookRotation(ArcPath.Tangent(s.From, s.To, t)); // nose along the velocity
             }
             for (int i = _numbers.Count - 1; i >= 0; i--)
             {
