@@ -26,7 +26,7 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(m.Size * m.Size / 8, AllCells(m).Count(m.IsWall));
             Assert.Equal(4, m.Spawns.Distinct().Count());
             Assert.All(m.Spawns, s => Assert.False(m.IsWall(s)));
-            foreach (var a in m.Spawns) foreach (var b in m.Spawns) if (!a.Equals(b)) Assert.True(a.Manhattan(b) >= 3);
+            for (int i = 0; i < m.Spawns.Count; i++) for (int j = i + 1; j < m.Spawns.Count; j++) Assert.True(m.Spawns[i].Manhattan(m.Spawns[j]) >= 6);
         }
 
         [Fact]
@@ -37,15 +37,19 @@ namespace ArenaDecision.Tests.Core
                 {
                     var m = MapGenerator.Generate(1, players, new SeededRng(seed));
                     Assert.Equal(players, m.Spawns.Count);
-                    foreach (var a in m.Spawns)
+                    for (int i = 0; i < players; i++)
                     {
-                        Assert.DoesNotContain(AllCells(m), c => m.IsWall(c) && c.Chebyshev(a) <= 1);
-                        foreach (var b in m.Spawns) if (!a.Equals(b)) Assert.True(a.Manhattan(b) >= 6);
+                        Assert.DoesNotContain(AllCells(m), c => m.IsWall(c) && c.Chebyshev(m.Spawns[i]) <= 1);
+                        for (int j = i + 1; j < players; j++) Assert.True(m.Spawns[i].Manhattan(m.Spawns[j]) >= 6);
                     }
                     Assert.Equal(m.Size * m.Size / 8, AllCells(m).Count(m.IsWall));
                     Assert.True(MapGenerator.FloorConnected(m));
                 }
         }
+
+        [Fact]
+        public void Spawns_VaryAcrossSeeds() =>
+            Assert.True(Enumerable.Range(0, 50).Select(s => MapGenerator.Generate(1, 4, new SeededRng((ulong)s)).Spawns[0]).Distinct().Count() >= 25);
 
         [Fact]
         public void Spawns_NotAlwaysOnEdge()

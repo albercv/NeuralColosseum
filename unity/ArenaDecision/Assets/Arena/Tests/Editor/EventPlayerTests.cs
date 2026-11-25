@@ -27,8 +27,8 @@ namespace ArenaDecision.EditorTests
         [Test]
         public void BoardLabels_FollowCoordName()
         {
-            for (int x = 0; x < 12; x++)
-            for (int y = 0; y < 12; y++)
+            for (int x = 0; x < 20; x++)
+            for (int y = 0; y < 20; y++)
                 Assert.AreEqual(new ArenaDecision.Core.Grid.Coord(x, y), ArenaDecision.Core.Grid.Coord.Parse(ArenaView.ColumnLabel(x) + ArenaView.RowLabel(y)));
         }
     }

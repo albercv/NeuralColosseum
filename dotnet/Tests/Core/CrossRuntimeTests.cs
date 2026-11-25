@@ -12,7 +12,7 @@ namespace ArenaDecision.Tests.Core
     public class CrossRuntimeTests
     {
         // Same constant is asserted by the Unity EditMode test (Mono); a mismatch means runtime-dependent determinism.
-        public const string PinnedHash = "0fdeffc9ec19a3d8c63b89693be7492fd8ffeef1f10e1a9946faed9d15ae078a";
+        public const string PinnedHash = "7a4f8a484d0627ef1b6318b79895dc27cfdb84030ea85fa6676f4e63fddf32af";
 
         [Fact] public async Task EventHash_Seed123_ThreeRandomBots_IsPinned()
         {

@@ -12,7 +12,7 @@ namespace ArenaDecision.Core.Grid
             if (players < 2 || players > 8) throw new ArgumentOutOfRangeException(nameof(players));
             int size = 16 + Math.Max(0, players - 4);
 
-            // Random cells anywhere, at least 6 apart (Manhattan).
+            // Random cells anywhere, at least 6 apart (Manhattan); 200 rejections in a row restart the draw.
             var spawns = new List<Coord>();
             for (int restart = 0; spawns.Count < players; restart++)
             {
@@ -22,9 +22,11 @@ namespace ArenaDecision.Core.Grid
                 {
                     var c = new Coord(rng.NextInt(size), rng.NextInt(size));
                     if (spawns.Exists(s => s.Manhattan(c) < 6)) rejected++;
-                    else spawns.Add(c);
+                    else { spawns.Add(c); rejected = 0; }
                 }
             }
+
+            rng.Shuffle(spawns); // no seat index is favoured by the sequential draw
 
             var candidates = new List<Coord>();
             for (int x = 1; x < size - 1; x++)
