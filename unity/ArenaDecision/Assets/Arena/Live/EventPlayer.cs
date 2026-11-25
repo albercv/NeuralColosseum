@@ -70,11 +70,14 @@ namespace ArenaDecision.Live
             Q(new LiveItem { Kind = ItemKind.TurnFailed, FighterId = fighterId, Text = SpanishText.Failure(error) });
 
         /// <summary>Runner thread, from HumanBrain.ChooseAsync (runner paused, state stable): texts are built here, shown after the earlier events have played.</summary>
-        public void OnHumanRequest(HumanRequest r)
+        public void OnHumanRequest(HumanRequest r) => Q(HumanItem(r, _names));
+
+        /// <summary>Builds the pad item: option texts, the legal move directions and their cross hints.</summary>
+        public static LiveItem HumanItem(HumanRequest r, IReadOnlyList<string> names)
         {
             List<KeyValuePair<char, string>> choices;
-            try { choices = SpanishText.Options(r.Question, r.State, RulesConfig.Default, _names); }
-            catch (Exception) { choices = r.Question.Options.Select(o => new KeyValuePair<char, string>(o.Letter, SpanishText.Short(o, _names))).ToList(); }
+            try { choices = SpanishText.Options(r.Question, r.State, RulesConfig.Default, names); }
+            catch (Exception) { choices = r.Question.Options.Select(o => new KeyValuePair<char, string>(o.Letter, SpanishText.Short(o, names))).ToList(); }
             var details = new Dictionary<PadSlot, string>();
             var dirs = new List<Direction>();
             try
@@ -83,11 +86,11 @@ namespace ArenaDecision.Live
                 foreach (var m in Rules.LegalActions(r.State, r.FighterId, RulesConfig.Default).Where(x => x.Kind == ActionKind.Move && x.Dir.HasValue))
                 {
                     dirs.Add(m.Dir.Value);
-                    details[ActionPad.DirSlot(m.Dir.Value)] = MoveDetail(r.State, m, _names);
+                    details[ActionPad.DirSlot(m.Dir.Value)] = MoveDetail(r.State, m, names);
                 }
             }
             catch (Exception) { dirs = null; } // a missing hint must not abort the match: the pad falls back to the question's own options
-            Q(new LiveItem { Kind = ItemKind.HumanChoice, FighterId = r.FighterId, Request = r, Choices = choices, Details = details, MoveDirs = dirs });
+            return new LiveItem { Kind = ItemKind.HumanChoice, FighterId = r.FighterId, Request = r, Choices = choices, Details = details, MoveDirs = dirs };
         }
 
         /// <summary>Cross-button second line: destination cell + the hint of the long text, with display names.</summary>
@@ -251,8 +254,17 @@ namespace ArenaDecision.Live
         {
             if (ActionPad.IsMove(s)) return _pad.IsEnabled(s) && moves != null && moves.TryGetValue(s, out var d) ? d : null;
             if (!(_pad.Direct(s) is char l) || !_texts.TryGetValue(l, out var t)) return null;
-            int a = t.IndexOf('('), b = t.LastIndexOf(')');
-            return a >= 0 && b > a ? t.Substring(a + 1, b - a - 1) : null;
+            return ActionDetail(t);
+        }
+
+        /// <summary>«Flecha a Flash (3 PA · distancia 9)» → «a Flash · 3 PA · distancia 9»: the target (and shove direction) first, then the parenthesis.</summary>
+        public static string ActionDetail(string text)
+        {
+            int a = text.IndexOf('('), b = text.LastIndexOf(')');
+            if (a < 0 || b <= a) return null;
+            string inner = text.Substring(a + 1, b - a - 1), head = text.Substring(0, a).TrimEnd();
+            int i = new[] { head.IndexOf(" a ", StringComparison.Ordinal), head.IndexOf(" sobre ", StringComparison.Ordinal) }.Where(x => x >= 0).DefaultIfEmpty(-1).Min();
+            return i >= 0 ? head.Substring(i + 1) + " · " + inner : inner;
         }
 
         private void OpenTargets(PadSlot s)

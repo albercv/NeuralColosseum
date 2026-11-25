@@ -45,6 +45,8 @@ namespace ArenaDecision.Live
             _round = AddLabel(head0, "round", "Ronda 1");
             _abandon = AddButton(head0, "top-btn", "Abandonar", () => onAbandon?.Invoke());
             _seatBox = Add(_top, "seats");
+            root.RegisterCallback<NavigationMoveEvent>(SwallowWhilePad, TrickleDown.TrickleDown); // arrows/Enter/Space belong to the pad, never to UI focus
+            root.RegisterCallback<NavigationSubmitEvent>(SwallowWhilePad, TrickleDown.TrickleDown);
 
             var middle = _middle = Add(root, "middle");
             _overlay = AddLabel(middle, "overlay", "");
@@ -172,6 +174,15 @@ namespace ArenaDecision.Live
             _overlayHideAt = Time.time + 3f;
         }
 
+        private bool _padShown;
+
+        private void SwallowWhilePad(EventBase e)
+        {
+            if (!_padShown) return;
+            e.StopPropagation();
+            _top.panel?.focusController?.IgnoreEvent(e);
+        }
+
         private static readonly string[] SlotName = { "↑", "↓", "←", "→", "Golpe", "Golpe pesado", "Empujón", "Flecha", "Bola de fuego", "Defenderse", "Curarse", "Terminar turno" };
 
         /// <summary>Human turn: «Tu turno», a cross for the moves (`detail(slot)`: destination cell + hint) and a fixed row of actions with their keys; disabled when the question has no such option.</summary>
@@ -187,16 +198,19 @@ namespace ArenaDecision.Live
             for (var s = PadSlot.Strike; s <= PadSlot.EndTurn; s++) PadButton(actions, pad, s, detail, onSlot);
             _padTargets = Add(_choice, "pad-targets");
             Show(_choice, true);
+            _padShown = true;
         }
 
-        private static void PadButton(VisualElement parent, ActionPad pad, PadSlot s, Func<PadSlot, string> detail, Action<PadSlot> onSlot)
+        public static Button PadButton(VisualElement parent, ActionPad pad, PadSlot s, Func<PadSlot, string> detail, Action<PadSlot> onSlot)
         {
             bool move = ActionPad.IsMove(s);
             string extra = detail(s); // moves: cell + distance hint; actions: AP cost and consequence (second line)
             var b = new Button(() => onSlot(s)) { text = move ? SlotName[(int)s] + (extra != null ? " " + extra : "") : ActionPad.KeyLabel(s) + " · " + SlotName[(int)s] + (extra != null ? "\n" + extra : "") };
             b.AddToClassList(move ? "pad-move" : "pad-act");
             b.SetEnabled(pad.IsEnabled(s));
+            b.focusable = false;
             parent.Add(b);
+            return b;
         }
 
         /// <summary>Under the pad: one button per target (key 1–7 for the first seven) of the slot just pressed, with the option's Spanish text.</summary>
@@ -211,13 +225,18 @@ namespace ArenaDecision.Live
             for (int i = 0; i < targets.Count; i++)
             {
                 var t = targets[i]; char letter = t.Letter;
-                var b = new Button(() => onPick(letter)) { text = (i < 7 ? (i + 1) + " · " : "") + label(letter) };
-                b.AddToClassList("pad-target");
-                row.Add(b);
+                row.Add(TargetButton(i, label(letter), () => onPick(letter)));
             }
         }
 
-        public void HideChoice() { Show(_choice, false); _choice.Clear(); _padTargets = null; }
+        public static Button TargetButton(int index, string text, Action onClick)
+        {
+            var b = new Button(onClick) { text = (index < 7 ? (index + 1) + " · " : "") + text, focusable = false };
+            b.AddToClassList("pad-target");
+            return b;
+        }
+
+        public void HideChoice() { _padShown = false; Show(_choice, false); _choice.Clear(); _padTargets = null; }
 
         public void ShowEnd(string text) { _end.text = text; Show(_end, true); Show(_overlay, false); ShowEndButtons(); }
 
@@ -288,9 +307,9 @@ namespace ArenaDecision.Live
             return e;
         }
 
-        private static Button AddButton(VisualElement parent, string cls, string text, Action onClick)
+        public static Button AddButton(VisualElement parent, string cls, string text, Action onClick)
         {
-            var b = new Button(onClick) { text = text };
+            var b = new Button(onClick) { text = text, focusable = false };
             b.AddToClassList(cls);
             parent.Add(b);
             return b;

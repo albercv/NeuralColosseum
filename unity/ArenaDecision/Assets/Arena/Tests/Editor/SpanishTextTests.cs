@@ -188,7 +188,7 @@ namespace ArenaDecision.EditorTests
         [Test]
         public void Error_Anything_Else_IsUnexpectedWithDetail() =>
             Assert.AreEqual("error inesperado (boom)", SpanishText.Error(new System.InvalidOperationException("boom"), Url));
-    
+
         [Test]
         public void Long_ShoveWest_ReadsHaciaLaIzquierda_WithNickname()
         {
@@ -217,5 +217,32 @@ namespace ArenaDecision.EditorTests
             StringAssert.Contains("Flash", d);
             StringAssert.DoesNotContain("KEV", d);
         }
-}
+
+        [Test]
+        public void ActionDetail_NamesTheTarget_WithNickname()
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c2"), ("KEV", "c3"));
+            var names = new[] { "TÚ", "Flash" };
+            string D(ActionKind k, Direction? dir) => EventPlayer.ActionDetail(SpanishText.Long(new DecisionOption('A', "x", new GameAction(k, 0, dir, 1, 3), k), s, RulesConfig.Default, names));
+            Assert.AreEqual("a Flash · 3 PA · distancia 1", D(ActionKind.Arrow, null));
+            Assert.AreEqual("a Flash · 3 PA", D(ActionKind.Strike, null));
+            Assert.AreEqual("a Flash · 3 PA · atraviesa la defensa", D(ActionKind.HeavyStrike, null));
+            StringAssert.StartsWith("sobre Flash · 3 PA", D(ActionKind.Fireball, null));
+            StringAssert.StartsWith("a Flash hacia la derecha · 3 PA · cae en", D(ActionKind.Shove, Direction.East));
+            Assert.AreEqual("3 PA", EventPlayer.ActionDetail("Defenderse (3 PA)"));
+        }
+
+        [Test]
+        public void HumanItem_CrowdedState_HasMoveDirsAndDetails()
+        {
+            string[] cells = ActionPadTests.FreeNorthSouth;
+            var s = MatchState.ForTest(ArenaMap.FromAscii(Enumerable.Repeat(new string('.', 9), 9).ToArray()), cells.Select((c, i) => ("P" + i, c)).ToArray());
+            var q = QuestionBuilder.ForActions(s, Rules.LegalActions(s, 0, RulesConfig.Default), RulesConfig.Default, new ArenaDecision.Core.SeededRng(3)).First;
+            var names = cells.Select((c, i) => i == 1 ? "Flash" : "P" + i).ToArray();
+            var item = MatchFeed.HumanItem(new HumanRequest { FighterId = 0, Question = q, State = s }, names);
+            CollectionAssert.AreEquivalent(new[] { Direction.North, Direction.South }, item.MoveDirs);
+            CollectionAssert.AreEquivalent(new[] { PadSlot.Up, PadSlot.Down }, item.Details.Keys);
+            Assert.IsTrue(item.Details.Values.Any(d => d.Contains("e6")));
+        }
+    }
 }
