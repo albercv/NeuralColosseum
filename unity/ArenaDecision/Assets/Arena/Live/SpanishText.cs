@@ -12,7 +12,9 @@ namespace ArenaDecision.Live
     public static class SpanishText
     {
         public static string Dir(Direction d) =>
-            d == Direction.North ? "norte" : d == Direction.East ? "este" : d == Direction.South ? "sur" : "oeste";
+            d == Direction.North ? "arriba" : d == Direction.East ? "derecha" : d == Direction.South ? "abajo" : "izquierda";
+
+        private static string Toward(Direction d) => "hacia " + (d == Direction.East || d == Direction.West ? "la " : "") + Dir(d);
 
         public static string Short(DecisionOption o, IReadOnlyList<string> names)
         {
@@ -21,12 +23,12 @@ namespace ArenaDecision.Live
             string d = a != null && a.Dir is Direction dir ? Dir(dir) : "";
             switch (o.Kind)
             {
-                case ActionKind.Move: return a == null ? "Moverse…" : "Mover al " + d;
+                case ActionKind.Move: return a == null ? "Moverse…" : "Mover " + d;
                 case ActionKind.Strike: return a == null ? "Golpear…" : "Golpear a " + t;
                 case ActionKind.HeavyStrike: return a == null ? "Golpe pesado…" : "Golpe pesado a " + t;
                 case ActionKind.Arrow: return a == null ? "Flecha…" : "Flecha a " + t;
                 case ActionKind.Fireball: return a == null ? "Bola de fuego…" : "Bola de fuego sobre " + t;
-                case ActionKind.Shove: return a == null ? "Empujar…" : "Empujar a " + t + " al " + d;
+                case ActionKind.Shove: return a == null ? "Empujar…" : "Empujar a " + t + (a.Dir is Direction sd ? " " + Toward(sd) : "");
                 case ActionKind.Defend: return "Defenderse";
                 case ActionKind.Heal: return "Curarse";
                 case ActionKind.EndTurn: return "Terminar turno";
@@ -34,38 +36,39 @@ namespace ArenaDecision.Live
             }
         }
 
-        public static string Long(DecisionOption o, MatchState s, RulesConfig c)
+        /// <summary>`names` (display names per fighter id) replaces the canonical fighter names in the text when given.</summary>
+        public static string Long(DecisionOption o, MatchState s, RulesConfig c, IReadOnlyList<string> names = null)
         {
             var a = o.Action;
-            if (a == null) return Short(o, s.Fighters.Select(f => f.Name).ToList());
+            string N(Fighter f) => names != null && f.Id < names.Count ? names[f.Id] : f.Name;
+            if (a == null) return Short(o, s.Fighters.Select(N).ToList());
             var actor = s.Fighters[a.ActorId];
             Fighter t = a.TargetId.HasValue ? s.Fighters[a.TargetId.Value] : null;
-            string d = a.Dir.HasValue ? Dir(a.Dir.Value) : "";
             string pa = a.Cost + " PA";
             switch (a.Kind)
             {
                 case ActionKind.Move:
                 {
-                    string head = "Mover al " + d + " (a " + actor.Pos.Step(a.Dir.Value).Name + ")";
+                    string head = "Mover " + Dir(a.Dir.Value) + " (a " + actor.Pos.Step(a.Dir.Value).Name + ")";
                     var h = MoveHint.For(s, a); // same core helper as the English text
                     if (h == null) return head;
                     string to = h.Before + " → " + h.After + " pasos";
-                    return head + (h.After < h.Before ? " · te acercas a " + h.Rival.Name + ": " + to
-                        : h.After > h.Before ? " · te alejas de " + h.Rival.Name + ": " + to
-                        : " · misma distancia a " + h.Rival.Name + ": " + h.Before + " pasos");
+                    return head + (h.After < h.Before ? " · te acercas a " + N(h.Rival) + ": " + to
+                        : h.After > h.Before ? " · te alejas de " + N(h.Rival) + ": " + to
+                        : " · misma distancia a " + N(h.Rival) + ": " + h.Before + " pasos");
                 }
-                case ActionKind.Strike: return "Golpe a " + t.Name + " (" + pa + (t.Defending ? " · se defiende: mitad de daño" : "") + ")";
-                case ActionKind.HeavyStrike: return "Golpe pesado a " + t.Name + " (" + pa + " · atraviesa la defensa)";
-                case ActionKind.Shove: return "Empujar a " + t.Name + " al " + d + " (" + pa + " · cae en " + Rules.ShoveLanding(s, t, a.Dir.Value, c).Name + ")";
-                case ActionKind.Arrow: return "Flecha a " + t.Name + " (" + pa + " · distancia " + actor.Pos.Manhattan(t.Pos) + ")";
+                case ActionKind.Strike: return "Golpe a " + N(t) + " (" + pa + (t.Defending ? " · se defiende: mitad de daño" : "") + ")";
+                case ActionKind.HeavyStrike: return "Golpe pesado a " + N(t) + " (" + pa + " · atraviesa la defensa)";
+                case ActionKind.Shove: return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + " · cae en " + Rules.ShoveLanding(s, t, a.Dir.Value, c).Name + ")";
+                case ActionKind.Arrow: return "Flecha a " + N(t) + " (" + pa + " · distancia " + actor.Pos.Manhattan(t.Pos) + ")";
                 case ActionKind.Fireball:
                 {
                     var hit = s.Alive.Where(f => f.Id != t.Id && f.Pos.Chebyshev(t.Pos) <= 1).ToList();
-                    var others = hit.Where(f => f.Id != actor.Id).Select(f => f.Name).ToList();
+                    var others = hit.Where(f => f.Id != actor.Id).Select(N).ToList();
                     bool self = hit.Any(f => f.Id == actor.Id);
                     string also = others.Count == 0 ? (self ? " · también te alcanza a ti" : "")
                         : " · también alcanza a " + string.Join(", ", others) + (self ? " y a ti" : "");
-                    return "Bola de fuego sobre " + t.Name + " (" + pa + also + ")";
+                    return "Bola de fuego sobre " + N(t) + " (" + pa + also + ")";
                 }
                 case ActionKind.Defend: return "Defenderse (" + pa + ")";
                 case ActionKind.Heal: return "Curarse (" + pa + " · +" + c.HealAmount + " vida)";
@@ -74,13 +77,13 @@ namespace ArenaDecision.Live
         }
 
         /// <summary>Letter + Long text for every option of a question; falls back to the short text if anything is odd.</summary>
-        public static List<KeyValuePair<char, string>> Options(DecisionQuestion q, MatchState s, RulesConfig c)
+        public static List<KeyValuePair<char, string>> Options(DecisionQuestion q, MatchState s, RulesConfig c, IReadOnlyList<string> display = null)
         {
-            var names = s.Fighters.Select(f => f.Name).ToList();
+            var names = display ?? s.Fighters.Select(f => f.Name).ToList();
             return q.Options.Select(o =>
             {
                 string text;
-                try { text = Long(o, s, c); } catch (Exception) { text = Short(o, names); }
+                try { text = Long(o, s, c, names); } catch (Exception) { text = Short(o, names); }
                 return new KeyValuePair<char, string>(o.Letter, text);
             }).ToList();
         }

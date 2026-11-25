@@ -32,6 +32,7 @@
 .card-left { width: 520px; margin-right: 32px; }
 .card-head { flex-direction: row; align-items: center; margin-bottom: 6px; }
 .card-name { color: rgb(255, 255, 255); font-size: 39px; -unity-font-style: bold; }
+.card-model { color: rgb(150, 156, 166); font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stat { color: rgb(230, 234, 240); font-size: 29px; margin-top: 4px; }
 .ap-row { flex-direction: row; align-items: center; }
 .pips { flex-direction: row; margin-left: 12px; margin-top: 4px; }

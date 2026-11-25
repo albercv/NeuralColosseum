@@ -7,11 +7,11 @@ Cambia un no-objetivo del spec principal (`2026-11-24-arena-decision-design.md` 
 ## Qué se construye
 1. **Menú al abrir la app** (en español, UI Toolkit, mismo estilo oscuro que el HUD):
    - **Jugadores**: de 2 a 8 (botones − / +). Por defecto 3.
-   - **Una fila por asiento** con el tipo: «Tú (humano)», «Modelo IA», «Bot aleatorio» o «Bot sencillo». Con «Modelo IA» aparece un desplegable con los **modelos de decisión instalados en Ollama** (se leen al abrir el menú; si Ollama no responde, se avisa y esa opción se desactiva).
-   - **Solo un «Tú»** **[decisión mía]**: elegir «Tú» en un asiento cambia cualquier otro «Tú» a «Bot sencillo».
+   - **Una fila por asiento** con el tipo: «Tú (humano)», «Modelo IA», «Bot aleatorio» o «Bot cazador». Con «Modelo IA» aparece un desplegable con los **modelos de decisión instalados en Ollama** (se leen al abrir el menú; si Ollama no responde, se avisa y esa opción se desactiva).
+   - **Solo un «Tú»** **[decisión mía]**: elegir «Tú» en un asiento cambia cualquier otro «Tú» a «Bot cazador».
    - **Semilla**: campo numérico y botón 🎲 para una al azar.
    - **Empezar partida**: comprueba antes que cada modelo elegido carga (como la precarga del comando `arena`); si alguno falla, el error sale en el menú y no empieza.
-   - Por defecto **[decisión mía]**: asiento 1 «Tú», asiento 2 el primer modelo de decisión encontrado (si hay `tev1:4b-nvfp4`, ese), asiento 3 «Bot sencillo».
+   - Por defecto **[decisión mía]**: asiento 1 «Tú», asiento 2 el primer modelo de decisión encontrado (si hay `tev1:4b-nvfp4`, ese), asiento 3 «Bot cazador».
 2. **Durante la partida**: botón «Abandonar» (vuelve al menú). Al acabar: «Revancha» (mismos asientos, semilla + 1) y «Menú».
 3. **Jugador humano**: cuando le toca, el HUD muestra «Tu turno — elige una acción» y un botón por opción legal, con su letra y el texto en español (el mismo traductor que usan las barras de probabilidad). También vale pulsar la letra en el teclado. Las preguntas en dos pasos funcionan igual (llegan dos peticiones). La decisión se guarda en SQLite como la de cualquier cerebro (probabilidad 1 para la elegida).
 4. **Marcador para hasta 8 jugadores**: con más de 4, celdas compactas en dos filas; la cámara encuadra el mapa hasta 16×16 (con 8 jugadores).

@@ -24,11 +24,11 @@ namespace ArenaDecision.Live
         public Func<bool> canRematch; // false when there is nothing to replay (the match never started)
 
         private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _abandon, _endButtons, _rematch;
-        private Label _cardDot, _round, _overlay, _end, _error, _cardName, _hp, _ap, _think, _optTitle;
+        private Label _cardDot, _round, _overlay, _end, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
         private readonly List<Label> _optLabel = new List<Label>();
-        private string[] _names;
+        private string[] _names, _labels; // display names (nicknames) and the model line shown under the card name
         private FighterSnap[] _snap;
         private List<KeyValuePair<string, double>>[] _lastTop;
         private int _active = -1;
@@ -63,6 +63,7 @@ namespace ArenaDecision.Live
             var head = Add(left, "card-head");
             _cardDot = AddLabel(head, "dot", "");
             _cardName = AddLabel(head, "card-name", "");
+            _cardModel = AddLabel(left, "card-model", "");
             _hp = AddLabel(left, "stat", "");
             var apRow = Add(left, "ap-row");
             _ap = AddLabel(apRow, "stat", "");
@@ -94,9 +95,9 @@ namespace ArenaDecision.Live
             onLayout(float.IsNaN(top) ? 0 : top, float.IsNaN(bottom) ? 0 : bottom, ChoiceRefWidth / w);
         }
 
-        public void Init(string[] names)
+        public void Init(string[] names, string[] labels = null)
         {
-            _names = names;
+            _names = names; _labels = labels;
             _lastTop = new List<KeyValuePair<string, double>>[names.Length];
             _seatBox.EnableInClassList("seats--compact", names.Length > 4); // two compact rows of up to 4 for 5–8 seats
             for (int i = 0; i < names.Length; i++)
@@ -205,14 +206,14 @@ namespace ArenaDecision.Live
         {
             foreach (var s in _seats) s.Box.RemoveFromHierarchy();
             _seats.Clear();
-            _names = null; _snap = null; _lastTop = null; _active = -1;
+            _names = null; _labels = null; _snap = null; _lastTop = null; _active = -1;
             _loadingSince = -1; _overlayHideAt = float.MaxValue;
             _round.text = "Ronda 1";
             foreach (var e in new[] { _overlay, _end, _error }) { e.text = ""; Show(e, false); }
             HideChoice();
             _top.panel?.focusController?.focusedElement?.Blur(); // a focused «Revancha»/«Abandonar» must not react to Enter/Space once hidden
             Show(_endButtons, false); Show(_abandon, true);
-            _cardName.text = _cardDot.text = _hp.text = _ap.text = _think.text = "";
+            _cardName.text = _cardModel.text = _cardDot.text = _hp.text = _ap.text = _think.text = "";
             _cardDot.style.backgroundColor = StyleKeyword.Null;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", false);
             ShowOptions(null);
@@ -232,6 +233,7 @@ namespace ArenaDecision.Live
             _cardDot.text = _names[_active].Substring(0, 1);
             _cardDot.style.backgroundColor = Palette.ForSeat(_active);
             _cardName.text = _names[_active];
+            _cardModel.text = _labels != null && _active < _labels.Length ? _labels[_active] : "";
             _hp.text = "Vida " + f.Hp + (Palette.HpWarning(f.Hp, MaxHp) ? " " + Warning : "");
             _hp.style.color = Palette.HpBar(f.Hp, MaxHp);
             _ap.text = "Acciones " + f.Ap + "/" + MaxAp;
