@@ -53,6 +53,60 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
+        public void DefaultCharacters_MatchCharacterRosterAssignment()
+        {
+            var c = MatchConfig.Default(Models);
+            CollectionAssert.AreEqual(CharacterRoster.Assign(3, 0).Select(s => s.Name), c.Seats.Select(s => s.Character));
+            c.SetPlayers(8);
+            CollectionAssert.AreEqual(CharacterRoster.Assign(8, 0).Select(s => s.Name), c.Seats.Select(s => s.Character));
+        }
+
+        [TestCase(-1)]
+        [TestCase(2)]
+        public void UnsetCharacters_UseTheAssignmentForThatHumanSeat(int human)
+        {
+            var c = new MatchConfig();
+            for (int i = 0; i < 4; i++) c.Seats.Add(new SeatChoice { Kind = i == human ? SeatKind.Human : SeatKind.Simple });
+            CollectionAssert.AreEqual(CharacterRoster.Assign(4, human), c.ToCharacters());
+        }
+
+        [Test]
+        public void PickingAnOccupiedCharacter_SwapsTheTwoSeats()
+        {
+            var c = MatchConfig.Default(Models);
+            c.SetCharacter(0, "Mage");
+            CollectionAssert.AreEqual(new[] { "Mage", "Barbarian", "Knight" }, c.Seats.Select(s => s.Character));
+        }
+
+        [Test]
+        public void ResizeAndKindChange_KeepRemainingCharactersAndFillUniquePicks()
+        {
+            var c = MatchConfig.Default(Models);
+            c.SetCharacter(0, "Skeleton_Rogue");
+            c.SetCharacter(1, "Mage");
+            c.SetPlayers(2);
+            c.SetKind(1, SeatKind.Human);
+            c.SetPlayers(8);
+            var names = c.Seats.Select(s => s.Character).ToArray();
+            CollectionAssert.AreEqual(new[] { "Skeleton_Rogue", "Mage" }, names.Take(2));
+            CollectionAssert.AreEquivalent(CharacterRoster.Order.Select(s => s.Name), names);
+        }
+
+        [Test]
+        public void ToCharacters_ProducesMatchSpecsInRosterOrder()
+        {
+            var c = MatchConfig.Default(Models);
+            c.SetCharacter(0, "Skeleton_Mage");
+            c.SetCharacter(1, "Knight");
+            c.SetKind(2, SeatKind.Random);
+            var specs = c.ToCharacters();
+            CollectionAssert.AreEqual(new[] { "human", "ollama:tev1:4b-nvfp4", "random" }, LiveRoster.Parse(c.ToRoster()));
+            CollectionAssert.AreEqual(new[] { CharacterRoster.Order[6], CharacterRoster.Order[0], CharacterRoster.Order[2] }, specs);
+            c.SetCharacter(0, "Knight");
+            Assert.AreEqual("Skeleton_Mage", specs[0].Name, "The launch snapshot is independent of later menu edits.");
+        }
+
+        [Test]
         public void ToRoster_AllKinds()
         {
             var c = MatchConfig.Default(Models);
