@@ -26,7 +26,7 @@ namespace ArenaDecision.Live
         public List<KeyValuePair<string, double>> Top;
         public FighterSnap[] Snap;
         public ArenaMap Map;
-        public string[] Names;
+        public string[] Names, Labels; // Names: display names (nicknames) when the match has them
         public Coord[] Positions;
         public string Text;
         public HumanRequest Request;
@@ -40,19 +40,23 @@ namespace ArenaDecision.Live
         private readonly EventPlayer _p;
         private readonly int _gen;
         private MatchState _state;   // runner thread only
-        private string[] _names;     // immutable once set
+        private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
+        private readonly string[] _display, _labels;
+        private Dictionary<string, string> _byCanonical;
 
-        internal MatchFeed(EventPlayer p, int gen) { _p = p; _gen = gen; }
+        internal MatchFeed(EventPlayer p, int gen, string[] display = null, string[] labels = null) { _p = p; _gen = gen; _display = display; _labels = labels; }
 
         private void Q(LiveItem it) { it.Gen = _gen; _p.Enqueue(it); }
 
         public MatchState Capture(MatchState s)
         {
             _state = s;
-            _names = s.Fighters.Select(f => f.Name).ToArray();
+            _names = _display != null && _display.Length == s.Fighters.Count ? _display : s.Fighters.Select(f => f.Name).ToArray();
+            _byCanonical = new Dictionary<string, string>();
+            for (int i = 0; i < _names.Length; i++) _byCanonical[s.Fighters[i].Name] = _names[i];
             Q(new LiveItem
             {
-                Kind = ItemKind.Init, Map = s.Map, Names = _names,
+                Kind = ItemKind.Init, Map = s.Map, Names = _names, Labels = _labels,
                 Positions = s.Fighters.Select(f => f.Pos).ToArray(), Snap = Snap(),
             });
             return s;
@@ -70,7 +74,7 @@ namespace ArenaDecision.Live
         public void OnHumanRequest(HumanRequest r)
         {
             List<KeyValuePair<char, string>> choices;
-            try { choices = SpanishText.Options(r.Question, r.State, RulesConfig.Default); }
+            try { choices = SpanishText.Options(r.Question, r.State, RulesConfig.Default, _names); }
             catch (Exception) { choices = r.Question.Options.Select(o => new KeyValuePair<char, string>(o.Letter, SpanishText.Short(o, _names))).ToList(); }
             Q(new LiveItem { Kind = ItemKind.HumanChoice, FighterId = r.FighterId, Request = r, Choices = choices });
         }
@@ -94,7 +98,7 @@ namespace ArenaDecision.Live
 
         public void Finish(MatchResult r)
         {
-            var winners = r.Seats.Where(x => x.Rank == 1).Select(x => x.Name);
+            var winners = r.Seats.Where(x => x.Rank == 1).Select(x => _byCanonical != null && _byCanonical.TryGetValue(x.Name, out var n) ? n : x.Name);
             Q(new LiveItem { Kind = ItemKind.Result, Text = string.Join(" y ", winners) });
         }
 
@@ -138,10 +142,10 @@ namespace ArenaDecision.Live
         internal void Enqueue(LiveItem it) => _queue.Enqueue(it);
 
         /// <summary>Main thread: forgets the previous match completely (queue, panel, HUD, arena) and returns the observer for the next one.</summary>
-        public MatchFeed NewMatch()
+        public MatchFeed NewMatch(string[] display = null, string[] labels = null)
         {
             EndMatch();
-            return new MatchFeed(this, _gen);
+            return new MatchFeed(this, _gen, display, labels);
         }
 
         /// <summary>Main thread: invalidates the running match's feed and clears everything it showed.</summary>
@@ -214,7 +218,7 @@ namespace ArenaDecision.Live
                 case ItemKind.Init:
                     view.Build(it.Map, it.Names, it.Positions, human != null);
                     _names = it.Names;
-                    hud.Init(it.Names);
+                    hud.Init(it.Names, it.Labels);
                     hud.SetFighters(it.Snap);
                     return 0;
                 case ItemKind.TurnStarting:

@@ -93,7 +93,7 @@ namespace ArenaDecision.Live
             var client = seats.Any(e => e.StartsWith("ollama:")) ? Client : null;
             var brains = LiveRoster.Build(seats, s, client, r => feed.OnHumanRequest(r)); // may throw: nothing has been touched yet
             EndMatchToken();
-            feed = player.NewMatch();
+            feed = player.NewMatch(Nicknames.For(seats), seats.Select(Nicknames.ModelLabel).ToArray());
             if (menu != null) menu.Hide();
             player.hud.SetVisible(true);
             player.human = brains.OfType<HumanBrain>().FirstOrDefault();

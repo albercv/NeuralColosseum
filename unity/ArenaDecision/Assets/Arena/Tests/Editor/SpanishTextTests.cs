@@ -32,7 +32,7 @@ namespace ArenaDecision.EditorTests
 
         [Test]
         public void Long_Shove_ShowsLanding() =>
-            Assert.AreEqual("Empujar a KEV al este (2 PA · cae en d3)", Long(State(), ActionKind.Shove, Direction.East, 1, 2)); // PPLX on e3 blocks: KEV stops at d3
+            Assert.AreEqual("Empujar a KEV hacia la derecha (2 PA · cae en d3)", Long(State(), ActionKind.Shove, Direction.East, 1, 2)); // PPLX on e3 blocks: KEV stops at d3
 
         [Test]
         public void Long_Arrow_ShowsDistance() =>
@@ -55,10 +55,28 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Defenderse (3 PA)", Long(s, ActionKind.Defend, null, null, 3));
             Assert.AreEqual("Curarse (3 PA · +25 vida)", Long(s, ActionKind.Heal, null, null, 3));
             var far = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c1"), ("KEV", "c3"));
-            Assert.AreEqual("Mover al norte (a c2) · te acercas a KEV: 2 → 1 pasos", Long(far, ActionKind.Move, Direction.North, null, 1)); // a legal move
+            Assert.AreEqual("Mover arriba (a c2) · te acercas a KEV: 2 → 1 pasos", Long(far, ActionKind.Move, Direction.North, null, 1)); // a legal move
             Assert.AreEqual("Terminar turno (te quedan 10 PA sin usar)", Long(s, ActionKind.EndTurn, null, null, 0));
             s.Fighters[0].Ap = 0;
             Assert.AreEqual("Terminar turno", Long(s, ActionKind.EndTurn, null, null, 0));
+        }
+
+        [Test]
+        public void Directions_AreSpanishRelative()
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c2"), ("KEV", "c4"));
+            Assert.AreEqual("Mover arriba (a c3) · te acercas a KEV: 2 → 1 pasos", Long(s, ActionKind.Move, Direction.North, null, 1));
+            Assert.AreEqual("Mover abajo (a c1) · te alejas de KEV: 2 → 3 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
+            StringAssert.StartsWith("Mover izquierda (a b2)", Long(s, ActionKind.Move, Direction.West, null, 1));
+            StringAssert.StartsWith("Mover derecha (a d2)", Long(s, ActionKind.Move, Direction.East, null, 1));
+        }
+
+        [Test]
+        public void Long_UsesDisplayNames()
+        {
+            var s = State();
+            var o = new DecisionOption('A', "x", new GameAction(ActionKind.Strike, 0, null, 1, 2), ActionKind.Strike);
+            Assert.AreEqual("Golpe a Flash (2 PA)", SpanishText.Long(o, s, RulesConfig.Default, new[] { "TÚ", "Flash", "Azar" }));
         }
 
         [Test]
@@ -74,16 +92,16 @@ namespace ArenaDecision.EditorTests
         public void Long_Move_HintCloserAwayAndNoRival()
         {
             var s = State(); // TÚ c2, KEV c3 (1 step), PPLX e3
-            Assert.AreEqual("Mover al sur (a c1) · te alejas de KEV: 1 → 2 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
+            Assert.AreEqual("Mover abajo (a c1) · te alejas de KEV: 1 → 2 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
             s.Fighters[1].Alive = false; s.Fighters[2].Alive = false;
-            Assert.AreEqual("Mover al sur (a c1)", Long(s, ActionKind.Move, Direction.South, null, 1));
+            Assert.AreEqual("Mover abajo (a c1)", Long(s, ActionKind.Move, Direction.South, null, 1));
         }
 
         [Test]
         public void Long_Move_HintUsesPathAroundWall()
         {
             var s = MatchState.ForTest(ArenaMap.FromAscii("..#..", "..#..", "..#..", "..#..", "....."), ("TÚ", "b3"), ("KEV", "d3"));
-            Assert.AreEqual("Mover al sur (a b2) · te acercas a KEV: 6 → 5 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
+            Assert.AreEqual("Mover abajo (a b2) · te acercas a KEV: 6 → 5 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
         }
 
         [Test]

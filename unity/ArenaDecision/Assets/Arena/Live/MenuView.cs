@@ -16,7 +16,7 @@ namespace ArenaDecision.Live
         public Func<Task<IReadOnlyList<string>>> reload; // «Reintentar»: starts a fresh model-list request (off the main thread)
         [NonSerialized] public string ollamaUrl; // for the Spanish connection errors
 
-        private static readonly string[] KindNames = { "Tú (humano)", "Modelo IA", "Bot aleatorio", "Bot sencillo" };
+        private static readonly string[] KindNames = { "Tú (humano)", "Modelo IA", "Bot aleatorio", "Bot cazador" };
 
         private VisualElement _menu, _seatsBox, _controls;
         private Label _count, _status;
