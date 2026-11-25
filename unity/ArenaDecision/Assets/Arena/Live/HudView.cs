@@ -30,6 +30,7 @@ namespace ArenaDecision.Live
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
         private readonly List<Label> _optLabel = new List<Label>();
+        private int _maxRounds = RulesConfig.Default.MaxRounds; // the match's limit, set by Init
         private string[] _names, _labels; // display names (nicknames) and the model line shown under the card name
         private FighterSnap[] _snap;
         private List<KeyValuePair<string, double>>[] _lastTop;
@@ -101,9 +102,9 @@ namespace ArenaDecision.Live
             onLayout(float.IsNaN(top) ? 0 : top, float.IsNaN(bottom) ? 0 : bottom, ChoiceRefWidth / w);
         }
 
-        public void Init(string[] names, string[] labels = null)
+        public void Init(string[] names, string[] labels = null, int maxRounds = 15)
         {
-            _names = names; _labels = labels;
+            _maxRounds = maxRounds; _names = names; _labels = labels;
             _lastTop = new List<KeyValuePair<string, double>>[names.Length];
             _seatBox.EnableInClassList("seats--compact", names.Length > 4); // two compact rows of up to 4 for 5–8 seats
             for (int i = 0; i < names.Length; i++)
@@ -120,7 +121,7 @@ namespace ArenaDecision.Live
             }
         }
 
-        public void SetRound(int round) => _round.text = "Ronda " + round + "/" + RulesConfig.Default.MaxRounds;
+        public void SetRound(int round) => _round.text = "Ronda " + round + "/" + _maxRounds;
 
         public void SetFighters(FighterSnap[] snap)
         {
@@ -187,7 +188,7 @@ namespace ArenaDecision.Live
             _top.panel?.focusController?.IgnoreEvent(e);
         }
 
-        private static readonly string[] SlotName = { "↑", "↓", "←", "→", "Golpe", "Golpe pesado", "Empujón", "Flecha", "Bola de fuego", "Defenderse", "Curarse", "Detectar", "Terminar turno" };
+        private static readonly string[] SlotName = { "↑", "↓", "←", "→", "Golpe", "Golpe pesado", "Empujón", "Flecha", "Bola de fuego", "Defenderse", "Curarse", "Detectar", "Abrir cofre", "Terminar turno" };
 
         /// <summary>Human turn: «Tu turno», a cross for the moves (`detail(slot)`: destination cell + hint) and a fixed row of actions with their keys; disabled when the question has no such option.</summary>
         public void ShowPad(ActionPad pad, Func<PadSlot, string> detail, Action<PadSlot> onSlot)
@@ -297,7 +298,7 @@ namespace ArenaDecision.Live
             _cardModel.text = _labels != null && _active < _labels.Length ? _labels[_active] : "";
             _hp.text = "Vida " + f.Hp + (Palette.HpWarning(f.Hp, MaxHp) ? " " + Warning : "");
             _hp.style.color = Palette.HpBar(f.Hp, MaxHp);
-            _fx.text = SpanishText.Effects(f.Poison, f.Exhausted, f.Bonus);
+            _fx.text = SpanishText.Effects(f.Poison, f.Exhausted, f.Bonus, f.HasKey, f.Legendary);
             _ap.text = "Acciones " + f.Ap + "/" + MaxAp;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", i < f.Ap);
         }

@@ -346,11 +346,11 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
-        public void RoundAliveNotice_UsesTheConfiguredValue_AndHidesAtZero()
+        public void SurviveEndNotice_UsesTheConfiguredValue_AndHidesAtZero()
         {
-            Assert.AreEqual("+10 por seguir vivo", SpanishText.RoundAliveNotice(10));
-            Assert.AreEqual("+7 por seguir vivo", SpanishText.RoundAliveNotice(7));
-            Assert.IsNull(SpanishText.RoundAliveNotice(0));
+            Assert.AreEqual("+50 por seguir vivo", SpanishText.SurviveEndNotice(50));
+            Assert.AreEqual("+7 por seguir vivo", SpanishText.SurviveEndNotice(7));
+            Assert.IsNull(SpanishText.SurviveEndNotice(0));
         }
 
         [Test]

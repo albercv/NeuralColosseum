@@ -135,18 +135,17 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
-        public void RoundAliveNotice_OncePerRound_ResetByRoundStarted()
+        public void SurviveEndNotice_OneLineForAllSurvivors()
         {
             var names = new[] { "A", "B" };
             var c = RulesConfig.Default;
             bool shown = false;
-            var alive = new GameEvent(GameEventKind.RoundAlive, 1, 0, null, null, null, 10, "");
-            Assert.AreEqual("+10 por seguir vivo", EventPlayer.NoticeFor(alive, names, c, ref shown));
-            Assert.IsNull(EventPlayer.NoticeFor(new GameEvent(GameEventKind.RoundAlive, 1, 1, null, null, null, 10, ""), names, c, ref shown));
-            Assert.IsNull(EventPlayer.NoticeFor(new GameEvent(GameEventKind.RoundStarted, 2, -1, null, null, null, 2, ""), names, c, ref shown));
-            Assert.AreEqual("+10 por seguir vivo", EventPlayer.NoticeFor(alive, names, c, ref shown));
+            GameEvent Surv(int actor, int amount) => new GameEvent(GameEventKind.SurviveEnd, 15, actor, null, null, null, amount, "");
+            Assert.AreEqual("+50 por seguir vivo", EventPlayer.NoticeFor(Surv(0, 50), names, c, ref shown));
+            Assert.IsNull(EventPlayer.NoticeFor(Surv(1, 50), names, c, ref shown));
             shown = false;
-            Assert.IsNull(EventPlayer.NoticeFor(new GameEvent(GameEventKind.RoundAlive, 1, 0, null, null, null, 0, ""), names, c, ref shown)); // 0 points: no line
+            Assert.IsNull(EventPlayer.NoticeFor(Surv(0, 0), names, c, ref shown)); // 0 points: no line
+            Assert.IsNull(EventPlayer.NoticeFor(new GameEvent(GameEventKind.RoundAlive, 1, 0, null, null, null, 10, ""), names, c, ref shown)); // never emitted any more: no path left
         }
 
         [Test]

@@ -21,7 +21,7 @@ namespace ArenaDecision.Live
 
         private VisualElement _menu, _seatsBox, _controls;
         private Label _count, _status;
-        private TextField _seedField;
+        private TextField _seedField, _roundsField;
         private Button _start, _retry;
         private PointsModal _points;
         private bool _canRetry;
@@ -72,6 +72,14 @@ namespace ArenaDecision.Live
 
             seed.Add(Btn("menu-btn", "Puntos…", OnPointsClicked));
 
+            var rounds = Row(_controls);
+            rounds.Add(Lbl("menu-label", "Rondas"));
+            _roundsField = new TextField { value = MatchConfig.DefaultRounds.ToString(CultureInfo.InvariantCulture) };
+            _roundsField.AddToClassList("menu-seed");
+            _roundsField.RegisterValueChangedCallback(e => { if (_cfg != null) { _cfg.TrySetRounds(e.newValue); MarkRounds(); } });
+            rounds.Add(_roundsField);
+            rounds.Add(Lbl("menu-hint", "de 5 a 50"));
+
             var statusRow = new VisualElement();
             statusRow.AddToClassList("menu-status-row");
             panel.Add(statusRow);
@@ -89,7 +97,7 @@ namespace ArenaDecision.Live
         {
             _cfg = config; _dirty = config != null; _busy = false;
             _listTask = models; _models = new string[0]; _modelsError = null; _listFailed = false; _badUrl = false;
-            if (_cfg == null) _cfg = MatchConfig.Default(_models);
+            if (_cfg == null) { _cfg = MatchConfig.Default(_models); if (!string.IsNullOrEmpty(dbPath)) _cfg.Rounds = MatchConfig.LoadRounds(dbPath); } // first menu of the session: the saved limit
             _menu.style.display = DisplayStyle.Flex;
             Render();
         }
@@ -122,7 +130,7 @@ namespace ArenaDecision.Live
             else
             {
                 _models = t.Result; _listFailed = false; _badUrl = false;
-                if (!_dirty) { var seed = _cfg.Seed; _cfg = MatchConfig.Default(_models); _cfg.Seed = seed; }
+                if (!_dirty) { var seed = _cfg.Seed; var rounds = _cfg.Rounds; _cfg = MatchConfig.Default(_models); _cfg.Seed = seed; _cfg.Rounds = rounds; }
             }
             _cfg.Normalize(_models, _listFailed); // the dropdown must show what the roster will use
             Render();
@@ -152,13 +160,18 @@ namespace ArenaDecision.Live
         {
             if (_busy || PointsOpen) return;
             if (!_cfg.TrySetSeed(_seedField.value)) { ShowError("La semilla debe ser un número entero positivo."); return; }
+            if (!_cfg.TrySetRounds(_roundsField.value)) { MarkRounds(); ShowError("Las rondas deben ser un número entero de " + MatchConfig.MinRounds + " a " + MatchConfig.MaxRoundsLimit + "."); return; }
             if (_listTask != null) { ShowError("Espera: todavía se están buscando los modelos."); return; }
             onStart?.Invoke(_cfg);
         }
 
+        // The field turns red while its text is not 5-50.
+        private void MarkRounds() => _roundsField.EnableInClassList("points-bad", !MatchConfig.ParseRounds(_roundsField.value, out _));
+
         private void Render()
         {
             _count.text = _cfg.Seats.Count.ToString();
+            _roundsField.SetValueWithoutNotify(_cfg.Rounds.ToString(CultureInfo.InvariantCulture)); MarkRounds();
             _seedField.SetValueWithoutNotify(_cfg.Seed.ToString(CultureInfo.InvariantCulture));
             _seatsBox.Clear();
             for (int i = 0; i < _cfg.Seats.Count; i++)

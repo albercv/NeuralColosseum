@@ -173,7 +173,7 @@ namespace ArenaDecision.EditorTests
             {
                 (UnityEngine.KeyCode.UpArrow, PadSlot.Up), (UnityEngine.KeyCode.DownArrow, PadSlot.Down), (UnityEngine.KeyCode.LeftArrow, PadSlot.Left), (UnityEngine.KeyCode.RightArrow, PadSlot.Right),
                 (UnityEngine.KeyCode.G, PadSlot.Strike), (UnityEngine.KeyCode.P, PadSlot.HeavyStrike), (UnityEngine.KeyCode.E, PadSlot.Shove), (UnityEngine.KeyCode.F, PadSlot.Arrow),
-                (UnityEngine.KeyCode.B, PadSlot.Fireball), (UnityEngine.KeyCode.D, PadSlot.Defend), (UnityEngine.KeyCode.C, PadSlot.Heal), (UnityEngine.KeyCode.V, PadSlot.Detect), (UnityEngine.KeyCode.T, PadSlot.EndTurn),
+                (UnityEngine.KeyCode.B, PadSlot.Fireball), (UnityEngine.KeyCode.D, PadSlot.Defend), (UnityEngine.KeyCode.C, PadSlot.Heal), (UnityEngine.KeyCode.V, PadSlot.Detect), (UnityEngine.KeyCode.O, PadSlot.OpenChest), (UnityEngine.KeyCode.T, PadSlot.EndTurn),
             };
             CollectionAssert.AreEquivalent(expected, ActionPad.Keys.Select(k => (k.Key, k.Value)).ToArray());
             Assert.AreEqual("G", ActionPad.KeyLabel(PadSlot.Strike));

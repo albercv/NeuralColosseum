@@ -32,6 +32,7 @@ namespace ArenaDecision.Live
                 case ActionKind.Defend: return "Defenderse";
                 case ActionKind.Heal: return "Curarse";
                 case ActionKind.Detect: return "Detectar trampas";
+                case ActionKind.OpenChest: return "Abrir cofre";
                 case ActionKind.EndTurn: return "Terminar turno";
                 default: return o.Text;
             }
@@ -83,6 +84,8 @@ namespace ArenaDecision.Live
                 case ActionKind.Defend: return "Defenderse (" + pa + ")";
                 case ActionKind.Heal: return "Curarse (" + pa + (Math.Min(c.HealAmount, c.MaxHp - actor.Hp) > 0 ? " · +" + Math.Min(c.HealAmount, c.MaxHp - actor.Hp) + " vida" : "") + (actor.PoisonRoundsLeft > 0 ? " · cura el veneno" : "") + ")";
                 case ActionKind.Detect: return "Detectar trampas (" + pa + " · descubre las trampas a " + c.DetectRange + " casillas o menos)";
+                case ActionKind.OpenChest:
+                    return "Abrir cofre (" + pa + ")" + (s.Chest != null ? ": " + ChestOption(s.Chest.Contents, c, actor) : "");
                 default: return actor.Ap > 0 ? "Terminar turno (te quedan " + actor.Ap + " PA sin usar)" : "Terminar turno";
             }
         }
@@ -106,12 +109,26 @@ namespace ArenaDecision.Live
                 + (hits.Any(h => !h.Kills) ? ", quema " + c.BurnTurns + (c.BurnTurns == 1 ? " ronda" : " rondas") : "");
         }
 
+        public static string ChestName(ChestContent k) => k == ChestContent.Treasure ? "tesoro" : k == ChestContent.LegendaryWeapon ? "arma legendaria" : "elixir";
+
+        // Same data as ChestText.Option, in Spanish: «arma legendaria» / «tesoro, +150 puntos» / «elixir (vida 40 → 100, +2 frascos)».
+        private static string ChestOption(ChestContent k, RulesConfig c, Fighter actor)
+        {
+            if (k == ChestContent.Treasure) return "tesoro, +" + c.ChestTreasurePoints + " puntos";
+            if (k == ChestContent.LegendaryWeapon) return "arma legendaria";
+            int gain = Math.Min(c.MaxPotions, actor.Potions + Rules.ElixirPotions) - actor.Potions;
+            var parts = new List<string>();
+            if (actor.Hp < c.MaxHp) parts.Add("vida " + actor.Hp + " → " + c.MaxHp);
+            if (gain > 0) parts.Add("+" + gain + (gain == 1 ? " frasco" : " frascos"));
+            return "elixir (" + (parts.Count == 0 ? "sin efecto ahora" : string.Join(", ", parts)) + ")";
+        }
+
         public static string Hint(TrapKind k) => k == TrapKind.Spikes ? "suelo agrietado" : k == TrapKind.Poison ? "olor a azufre" : "aire pesado";
 
         private static string TrapName(TrapKind k) => k == TrapKind.Spikes ? "pinchos" : k == TrapKind.Poison ? "veneno" : "agotamiento";
 
-        /// <summary>HUD line for an event (display names), or null when the event has none. RoundAlive is one line per round: the caller shows it once (see RoundAliveNotice).</summary>
-        public static string Notice(GameEvent e, IReadOnlyList<string> names, RulesConfig c)
+        /// <summary>HUD line for an event (display names), or null when the event has none. `you` = the seated human's fighter id: its own events read in second person. SurviveEnd is one event per survivor: the caller shows the line once.</summary>
+        public static string Notice(GameEvent e, IReadOnlyList<string> names, RulesConfig c, int you = -1)
         {
             string N(int? id) => id is int i && i >= 0 && i < names.Count ? names[i] : "?";
             switch (e.Kind)
@@ -127,16 +144,31 @@ namespace ArenaDecision.Live
                 }
                 case GameEventKind.TrapsDetected:
                     return N(e.ActorId) + ((e.Amount ?? 0) == 0 ? " no detecta trampas nuevas" : " detecta " + e.Amount + (e.Amount == 1 ? " trampa" : " trampas"));
+                case GameEventKind.ChestSpawned:
+                    return "¡Ha aparecido un cofre! Contiene: " + ChestName(Enum.TryParse(e.Detail, out ChestContent cc) ? cc : ChestContent.Treasure)
+                        + (e.From.HasValue ? " · la llave está en " + e.From.Value.Name : "");
+                case GameEventKind.KeyTaken:
+                    return e.ActorId == you ? "Coges la llave" : N(e.ActorId) + " coge la llave";
+                case GameEventKind.KeyDropped:
+                    return e.ActorId == you ? "Sueltas la llave" : N(e.ActorId) + " suelta la llave";
+                case GameEventKind.ChestOpened:
+                {
+                    string what = Enum.TryParse(e.Detail, out ChestContent oc) ? ChestName(oc) + (oc == ChestContent.Treasure ? " (+" + (e.Amount ?? 0) + ")" : "") : "";
+                    return (e.ActorId == you ? "Abres el cofre: " : N(e.ActorId) + " abre el cofre: ") + what;
+                }
+                case GameEventKind.SurviveEnd: return SurviveEndNotice(e.Amount ?? 0);
                 default: return null;
             }
         }
 
-        public static string RoundAliveNotice(int points) => points > 0 ? "+" + points + " por seguir vivo" : null;
+        public static string SurviveEndNotice(int points) => points > 0 ? "+" + points + " por seguir vivo" : null;
 
         /// <summary>Active effects of the card: «Veneno 2 rondas · Agotado · +3 PA» (empty when none).</summary>
-        public static string Effects(int poisonRounds, int exhaustedTurns, int bonusAp)
+        public static string Effects(int poisonRounds, int exhaustedTurns, int bonusAp, bool hasKey = false, bool legendary = false)
         {
             var l = new List<string>();
+            if (hasKey) l.Add("Lleva la llave");
+            if (legendary) l.Add("Arma legendaria");
             if (poisonRounds > 0) l.Add("Veneno " + poisonRounds + (poisonRounds == 1 ? " ronda" : " rondas"));
             if (exhaustedTurns > 0) l.Add("Agotado");
             if (bonusAp > 0) l.Add("+" + bonusAp + " PA");
