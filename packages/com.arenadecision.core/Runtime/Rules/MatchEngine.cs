@@ -54,7 +54,11 @@ namespace ArenaDecision.Core.Game
                 {
                     Emit(GameEventKind.RoundStarted, -1, amount: _s.Round);
                     _roundAnnounced = true;
-                    if (_c.PrizeEveryRounds > 0 && _s.Round % _c.PrizeEveryRounds == 0 && _s.Prizes.Count < _s.Fighters.Count + 2)
+                    if (_s.Round == 1) // the initial prizes are public: log them so a stored match can rebuild them
+                        foreach (var pz in _s.Prizes)
+                            _s.Events.Add(new GameEvent(GameEventKind.PrizeSpawned, 1, -1, null, null, pz.Pos, null, pz.Kind.ToString()));
+                    if (_c.PrizeEveryRounds > 0 && _s.Round % _c.PrizeEveryRounds == 0 && _s.Round < _c.MaxRounds
+                        && _s.Prizes.Count < _s.Fighters.Count + 2)
                         PickupPlacer.TrySpawnPrize(_s, _rng);
                 }
                 var f = _s.Fighters[_order[(_pos + _s.Round - 1) % n]];
@@ -88,6 +92,12 @@ namespace ArenaDecision.Core.Game
                 Emit(GameEventKind.PoisonTick, f.PoisonSourceId, f.Id, f.PoisonRoundsLeft);
                 Rules.DealDamage(_s, f.PoisonSourceId, f, _c.PoisonDamage, true, _c, "poison");
             }
+            PayRoundAlive();
+        }
+
+        private void PayRoundAlive()
+        {
+            if (_c.RoundAlivePoints == 0) return;
             foreach (var f in _s.Fighters)
             {
                 if (!f.Alive) continue;
@@ -110,6 +120,7 @@ namespace ArenaDecision.Core.Game
             var alive = _s.Alive.ToList();
             if (alive.Count > 1 && _s.Round <= _c.MaxRounds) return false;
             _over = true;
+            if (_roundAnnounced) PayRoundAlive(); // the round in which the match ends counts as ended alive
             int winner = -1, bonus = 0;
             if (alive.Count == 1)
             {

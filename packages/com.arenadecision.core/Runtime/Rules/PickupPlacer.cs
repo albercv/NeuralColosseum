@@ -44,7 +44,7 @@ namespace ArenaDecision.Core.Game
             foreach (var c in cells)
             {
                 if (s.Prizes.Count >= prizeCount) break;
-                if (s.Traps.All(t => t.Pos != c)) s.Prizes.Add(new Prize(c, RandomKind(rng)));
+                if (s.Traps.All(t => t.Pos != c) && !hints.Contains(c)) s.Prizes.Add(new Prize(c, RandomKind(rng)));
             }
         }
 
@@ -56,7 +56,7 @@ namespace ArenaDecision.Core.Game
                 for (int y = 0; y < s.Map.Height; y++)
                 {
                     var c = new Coord(x, y);
-                    if (!s.Map.IsWall(c) && s.At(c) == null && s.Prizes.All(p => p.Pos != c) && s.Traps.All(t => t.Pos != c)) free.Add(c);
+                    if (!s.Map.IsWall(c) && s.At(c) == null && s.Prizes.All(p => p.Pos != c) && s.Traps.All(t => t.Pos != c && t.HintPos != c)) free.Add(c);
                 }
             if (free.Count == 0) return false;
             var prize = new Prize(free[rng.NextInt(free.Count)], RandomKind(rng));

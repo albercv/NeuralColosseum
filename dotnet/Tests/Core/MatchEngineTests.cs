@@ -69,7 +69,7 @@ namespace ArenaDecision.Tests.Core
             Assert.False(b.Alive);
             Assert.True(e.LevelOver);
             Assert.Null(e.BeginNextTurn());
-            Assert.Equal(5 + 50 + 50, a.Points);
+            Assert.Equal(5 + 10 + 50 + 50, a.Points); // the round in which the match ends counts as ended alive
             Assert.Single(s.Events, x => x.Kind == GameEventKind.LevelEnded);
             int elim = s.Events.FindIndex(x => x.Kind == GameEventKind.Eliminated);
             Assert.Equal(1, s.Events.Count(x => x.Kind == GameEventKind.Eliminated));

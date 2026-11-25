@@ -145,6 +145,7 @@ namespace ArenaDecision.Tests.Core
             Do(s, 0, ActionKind.Move, dir: Direction.North);
             Assert.False(s.Fighters[0].Alive);
             Assert.Equal(0, s.Fighters[0].Points);
+            Assert.Contains(s.Events, e => e.Kind == GameEventKind.TrapTriggered && e.Amount == 10); // clamped to hp
             Assert.Contains(s.Events, e => e.Kind == GameEventKind.Eliminated && e.TargetId == 0 && e.Amount == 0);
         }
 
@@ -207,6 +208,8 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(50, kill.Amount);
             // shove 4 + poison 4 + kill 50 + round alive 10 + last standing 50
             Assert.Equal(4 + 4 + 50 + 10 + 50, s.Fighters[0].Points);
+            Assert.Equal(0, s.Fighters[1].Points);
+            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.RoundAlive && x.ActorId == 1);
         }
 
         [Fact] public void Heal_RemovesPoison()
@@ -288,6 +291,135 @@ namespace ArenaDecision.Tests.Core
             Do(s, 0, ActionKind.Strike, 1, c: c);
             Assert.Equal(10, s.Fighters[0].Points);
             Assert.Contains(s.Events, e => e.Kind == GameEventKind.Eliminated && e.Amount == 0);
+        }
+
+        // ---- fix round 1 ----
+
+        [Fact] public void LastTurnKill_PaysRoundAliveToSurvivor()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c2"), ("B", "c3"));
+            var e = new MatchEngine(s, C, new SeededRng(7));
+            int first = e.BeginNextTurn()!.Value; e.EndTurn();
+            int second = e.BeginNextTurn()!.Value;
+            s.Fighters[first].Hp = 10;
+            Do(s, second, ActionKind.Strike, first);
+            e.EndTurn();
+            Assert.True(e.LevelOver);
+            Assert.Equal(10 + 50 + 10 + 50, s.Fighters[second].Points);
+            Assert.Single(s.Events, x => x.Kind == GameEventKind.RoundAlive);
+            Assert.Equal(0, s.Fighters[first].Points);
+        }
+
+        [Fact] public void NoPrizeSpawn_AtMaxRound_EvenWithRoom()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "f6"));
+            foreach (var c in new[] { "c3", "d3", "e3" }) s.Prizes.Add(new Prize(Coord.Parse(c), PrizeKind.Crystal));
+            var e = new MatchEngine(s, C, new SeededRng(7));
+            while (e.BeginNextTurn() != null)
+            {
+                if (s.Round == 14 && s.Prizes.Count > 3) s.Prizes.RemoveAt(0); // a prize taken before the last round
+                e.EndTurn();
+            }
+            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.PrizeSpawned && x.Round == 15);
+            Assert.Contains(s.Events, x => x.Kind == GameEventKind.PrizeSpawned && x.Round == 3);
+            Assert.Equal(3, s.Prizes.Count);
+        }
+
+        [Fact] public void Detect_UsesManhattan_AndCountsOnlyNewlyRevealed()
+        {
+            var s = MatchState.ForTest(Open(8), ("A", "c3"), ("B", "h8"));
+            s.Traps.Add(new Trap(0, Coord.Parse("d5"), TrapKind.Spikes, Coord.Parse("d6"))); // Manhattan 3, Chebyshev 2
+            s.Traps.Add(new Trap(1, Coord.Parse("c5"), TrapKind.Poison, Coord.Parse("c6")));
+            s.Traps.Add(new Trap(2, Coord.Parse("d4"), TrapKind.Poison, Coord.Parse("d3"))) ;
+            s.Traps[2].Triggered = true; // already known to everyone
+            Assert.Equal(1, Do(s, 0, ActionKind.Detect).Single().Amount);
+            Assert.False(s.Fighters[0].Knows(s.Traps[0]));
+            Assert.Equal(0, Do(s, 0, ActionKind.Detect).Single().Amount);
+        }
+
+        [Fact] public void EnergyPlusExhaustion_GivesEightAp()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "f6"));
+            s.Fighters[0].BonusApNextTurn = 3; s.Fighters[0].ExhaustedTurnsLeft = 2;
+            var e = new MatchEngine(s, C, new SeededRng(7));
+            for (int i = 0; i < 2; i++) { int id = e.BeginNextTurn()!.Value; if (id == 0) Assert.Equal(8, s.Fighters[0].Ap); e.EndTurn(); }
+        }
+
+        [Fact] public void Spikes_IgnoreDefend()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "b2"), ("B", "c2"));
+            s.Traps.Add(new Trap(0, Coord.Parse("e2"), TrapKind.Spikes, Coord.Parse("e3")));
+            s.Fighters[1].Defending = true;
+            Do(s, 0, ActionKind.Shove, 1);
+            Assert.Equal(100 - 2 - 15, s.Fighters[1].Hp); // shove halved, spikes not
+        }
+
+        [Fact] public void NonDefaultDamageAndLastStandingPoints_Apply()
+        {
+            var c = new RulesConfig { PointsPerDamage = 2, LastStandingPoints = 9 };
+            var s = MatchState.ForTest(Open(5), ("A", "c2"), ("B", "c3"));
+            Do(s, 0, ActionKind.Strike, 1, c: c);
+            Assert.Equal(24, s.Fighters[0].Points);
+            var s2 = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "c1"));
+            var e = new MatchEngine(s2, c, new SeededRng(7));
+            var b = s2.Fighters[e.TurnOrder[0]]; var a = s2.Fighters[e.TurnOrder[1]];
+            b.Hp = 5; b.BurnTurnsLeft = 2; b.BurnSourceId = a.Id;
+            Assert.Null(e.BeginNextTurn());
+            Assert.Equal(5 * 2 + 50 + 10 + 9, a.Points);
+        }
+
+        [Fact] public void SpawnCap_CountsPlayers_NotSurvivors()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "f6"), ("C", "a6"));
+            s.Fighters[2].Alive = false;
+            foreach (var c in new[] { "c3", "d3", "e3", "e4" }) s.Prizes.Add(new Prize(Coord.Parse(c), PrizeKind.Crystal));
+            Run(new MatchEngine(s, C, new SeededRng(7)));
+            Assert.Single(s.Events, x => x.Kind == GameEventKind.PrizeSpawned && x.Round == 3);
+        }
+
+        [Fact] public void Prizes_NeverOnHintCells()
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii("##.", "#01"), ("A", "b1"), ("B", "c1"));
+            s.Traps.Add(new Trap(0, Coord.Parse("c2"), TrapKind.Spikes, Coord.Parse("c2")));
+            s.Traps.Clear();
+            s.Traps.Add(new Trap(0, Coord.Parse("a1"), TrapKind.Spikes, Coord.Parse("c2")));
+            Assert.False(PickupPlacer.TrySpawnPrize(s, new SeededRng(1)));
+            for (int players = 2; players <= 8; players++)
+                for (ulong seed = 1; seed <= 50; seed++)
+                {
+                    var st = MatchEngine.NewLevel1(Enumerable.Range(0, players).Select(i => "P" + i).ToList(), new SeededRng(seed));
+                    Assert.DoesNotContain(st.Prizes, p => st.Traps.Any(t => t.HintPos == p.Pos));
+                }
+        }
+
+        [Fact] public void Heal_LegalWhilePoisoned_EvenAtFullHp()
+        {
+            var s = MatchState.ForTest(Open(6), ("A", "c2"), ("B", "f6"));
+            Assert.DoesNotContain(Rules.LegalActions(s, 0, C), a => a.Kind == ActionKind.Heal);
+            s.Fighters[0].PoisonRoundsLeft = 2;
+            Do(s, 0, ActionKind.Heal);
+            Assert.Equal(0, s.Fighters[0].PoisonRoundsLeft);
+            Assert.Equal(100, s.Fighters[0].Hp);
+        }
+
+        [Fact] public void InitialPrizes_AreLoggedAtRoundOne()
+        {
+            var s = MatchEngine.NewLevel1(new[] { "A", "B", "C" }, new SeededRng(9));
+            var e = new MatchEngine(s, C, new SeededRng(9));
+            e.BeginNextTurn();
+            var logged = s.Events.Where(x => x.Kind == GameEventKind.PrizeSpawned).ToList();
+            Assert.Equal(5, logged.Count);
+            Assert.All(logged, x => Assert.Equal(1, x.Round));
+            Assert.Equal(s.Prizes.Select(p => p.Pos), logged.Select(x => x.To!.Value));
+            Assert.Equal(GameEventKind.RoundStarted, s.Events[0].Kind);
+        }
+
+        [Fact] public void RoundAliveZero_EmitsNoEvent()
+        {
+            var c = new RulesConfig { RoundAlivePoints = 0, MaxRounds = 2 };
+            var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "f6"));
+            Run(new MatchEngine(s, c, new SeededRng(7)));
+            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.RoundAlive);
         }
 
         // ---- placement ----
