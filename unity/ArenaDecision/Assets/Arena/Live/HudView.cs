@@ -25,6 +25,7 @@ namespace ArenaDecision.Live
 
         private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _padTargets, _abandon, _endButtons, _rematch;
         private VisualElement _notes;
+        private Label _legend; // hint key, only while at least one hint is on the board
         private readonly List<KeyValuePair<float, Label>> _noteList = new List<KeyValuePair<float, Label>>();
         private Label _why, _strategy, _fx, _cardDot, _round, _overlay, _end, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
@@ -61,6 +62,7 @@ namespace ArenaDecision.Live
             AddButton(_endButtons, "end-btn", "Menú", () => onMenu?.Invoke());
             Show(_endButtons, false);
             _notes = Add(middle, "notes"); // absolute: never moves the buttons above
+            _legend = AddLabel(middle, "legend", SpanishText.HintLegend); _legend.pickingMode = PickingMode.Ignore; Show(_legend, false);
             _choice = Add(middle, "choice");
             _choice.pickingMode = PickingMode.Position;
             Show(_overlay, false); Show(_end, false); Show(_error, false); Show(_choice, false);
@@ -277,7 +279,7 @@ namespace ArenaDecision.Live
             _seats.Clear();
             _names = null; _labels = null; _snap = null; _lastTop = null; _lastWhy = _lastStrategy = null; _active = -1;
             _loadingSince = -1; _overlayHideAt = float.MaxValue;
-            _notes.Clear(); _noteList.Clear();
+            _notes.Clear(); _noteList.Clear(); Show(_legend, false);
             _round.text = "Ronda 1";
             foreach (var e in new[] { _overlay, _end, _error }) { e.text = ""; Show(e, false); }
             HideChoice();
@@ -289,6 +291,8 @@ namespace ArenaDecision.Live
             ShowOptions(null);
             ShowWhy(null, null);
         }
+
+        public void ShowLegend(bool on) { if (_legend != null) Show(_legend, on); }
 
         /// <summary>One line in the notice stack under the overlay; fades out after a few seconds, at most five at a time.</summary>
         public void Notice(string text)

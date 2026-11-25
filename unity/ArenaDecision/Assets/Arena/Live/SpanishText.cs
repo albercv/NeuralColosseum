@@ -186,7 +186,8 @@ namespace ArenaDecision.Live
             return safety.HasValue ? s + " · seguridad " + (int)Math.Round(safety.Value * 100, MidpointRounding.AwayFromZero) + " %" : s;
         }
 
-        public static string Hint(TrapKind k) => k == TrapKind.Spikes ? "suelo agrietado" : k == TrapKind.Poison ? "olor a azufre" : "aire pesado";
+        public const string HintLegend = "Indicios: grieta = pinchos · humo verde = veneno · remolino = agotamiento";
+
 
         private static string TrapName(TrapKind k) => k == TrapKind.Spikes ? "pinchos" : k == TrapKind.Poison ? "veneno" : "una trampa de agotamiento";
 

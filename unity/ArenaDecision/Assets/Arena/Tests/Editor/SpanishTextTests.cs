@@ -317,14 +317,6 @@ namespace ArenaDecision.EditorTests
             Assert.IsTrue(item.Details.Values.Any(d => d.Contains("e6")));
         }
 
-        [Test]
-        public void Hints_AreTheSpanishHintTexts()
-        {
-            Assert.AreEqual("suelo agrietado", SpanishText.Hint(TrapKind.Spikes));
-            Assert.AreEqual("olor a azufre", SpanishText.Hint(TrapKind.Poison));
-            Assert.AreEqual("aire pesado", SpanishText.Hint(TrapKind.Exhaustion));
-        }
-
         private static GameEvent Ev(GameEventKind k, int actor, int? target = null, int? amount = null, string detail = "") =>
             new GameEvent(k, 1, actor, target, null, null, amount, detail);
 
