@@ -1,6 +1,6 @@
 # Arena de Decisión: cómo funciona el juego
 
-Estado: `main` del 25-11-2026 (versión con cofre, turnos fijos y sonido). Los valores son los de serie; los puntos y las rondas se pueden cambiar en el menú.
+Estado: `main` del 25-11-2026 (versión con cofre, turnos fijos, sonido, reproducción, menú nuevo y halo). Los valores son los de serie; los puntos y las rondas se pueden cambiar en el menú.
 
 ## 1. Qué es
 
@@ -119,15 +119,19 @@ Modelos 3D de KayKit, solo de aspecto:
 | Skeleton_Mage (esqueleto mago) | bastón |
 | Skeleton_Rogue (esqueleto pícaro) | hacha |
 
-Hoy se asignan por orden de asiento. Al atacar cambian de arma según la acción: arco para la flecha, bastón para la bola de fuego, espadón para el golpe pesado. Los modelos de IA llevan un apodo en pantalla («Flash»…), y debajo se ve el modelo real.
+En el menú, cada asiento elige su personaje con el selector a la derecha (retrato y ◀ ▶). Si eliges uno que ya tiene otro asiento, se intercambian. Por defecto el humano lleva el Knight y los demás van en orden. Las partidas lanzadas con `-arenaRoster` usan siempre ese orden. Al atacar cambian de arma según la acción: arco para la flecha, bastón para la bola de fuego, espadón para el golpe pesado. Los modelos de IA llevan un apodo en pantalla («Flash»…), y debajo se ve el modelo real.
 
 ## 7. Cómo se juega
 
 ### Menú
-Eliges el número de jugadores, el tipo de cada asiento y el modelo de cada IA, las rondas, la semilla, los puntos y el sonido. Después pulsas «Empezar».
+Cada asiento es una tarjeta con su color, el tipo, el modelo de IA (si lo es) y el personaje. Los ajustes van en un panel aparte: jugadores, rondas, semilla, «Puntos…» y sonido. Abajo están «Empezar» y «Salir» (cierra el programa).
 
 ### Pantalla de la partida
-- **Arriba**: la ronda («Ronda 3/15»), «Abandonar» y el marcador, con el orden de turno, el color, la vida y los puntos de cada uno.
+- **Arriba**: la ronda («Ronda 3/15»), los controles de reproducción, «Abandonar» y el marcador, con el orden de turno, el color, la vida y los puntos de cada uno.
+- **En el tablero**:
+  - El luchador en turno lleva un halo blanco-cian.
+  - Si además va ganando (más puntos que nadie y más de 0; los empatados lo comparten), el halo es dorado.
+  - Cuando no es su turno, el que va ganando conserva una pequeña corona dorada junto a su nombre.
 - **Abajo a la izquierda**: la ficha del luchador activo, con su vida, sus PA, el tiempo pensando y sus estados («Lleva la llave», «Veneno 2 rondas», «Agotado»…).
 - **Abajo a la derecha**:
   - las 3 opciones más probables de su última decisión, con su porcentaje;
@@ -153,6 +157,19 @@ En tu turno sale un panel con botones; cada uno dice su coste y su resultado (da
 | T | terminar turno |
 | 1–9 | elegir objetivo |
 | M | silenciar o activar el sonido |
+
+### Reproducción
+Funciona también en directo, con las IAs jugando.
+
+| Botón | Tecla | Qué hace |
+|---|---|---|
+| ⏮ / ⏭ | Mayús+J / Mayús+L | Ronda anterior / siguiente |
+| ◀ / ▶ | J / L | Acción anterior / siguiente |
+| ⏯ | K | Pausar / seguir |
+| − / + | − / + | Velocidad, de x0,25 a x8 |
+| Directo | — | Vuelve al momento actual |
+
+La pausa solo para lo que ves: los modelos siguen pensando y sus jugadas esperan en cola. Un botón que no se puede usar en ese momento sale apagado. Si juegas tú, al volver atrás se oculta tu panel y reaparece al volver al directo.
 
 ### Sonido
 Hay música de menú y de partida, una sintonía de victoria y efectos para cada acción. En el menú, la fila «Sonido» tiene Música, Efectos y Silenciar; se guarda.
@@ -184,18 +201,15 @@ Responde con una probabilidad para cada opción y se juega la elegida. Si hay mu
   - `-arenaScreenshots carpeta`: guarda capturas.
   - `-arenaQuitAtEnd`: cierra la app al acabar.
   - `-arenaMute`: sin sonido.
+  - `-arenaSpeed N`: velocidad inicial (0,25; 0,5; 1; 2; 4; 8).
   - `-arenaDb`: otra base de datos.
   - `-arenaOllama`: otra dirección de Ollama.
 - Partidas sin pantalla y medición de modelos: la CLI de .NET (`dotnet run --project dotnet/Cli`); está en el README.
 
 ## 10. En camino
 
-**En desarrollo:**
-- Control de reproducción: pausa, velocidad de x0,25 a x8, acción y ronda atrás y adelante, «Directo».
-- Pantalla de inicio nueva, con elección de personaje por asiento y botón «Salir».
-- Halo para el luchador en turno, dorado para el que va ganando, que conserva una marca cuando no le toca.
-
 **Aprobado, sin empezar:**
+- Repetición de partidas guardadas, barra de tiempo con marcas y «siguiente evento».
 - Estrategia global declarada por cada modelo.
 - Alianzas pagadas con puntos.
 - Medición de los modelos pequeños con el cofre.
