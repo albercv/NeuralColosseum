@@ -28,6 +28,7 @@ namespace ArenaDecision.Live
         public ArenaMap Map;
         public string[] Names, Labels; // Names: display names (nicknames) when the match has them
         public Coord[] Positions;
+        public CharacterSpec[] Characters; // Init: menu picks in fighter ID order
         public int[] TurnPositions; // Init: 1-based turn position indexed by fighter ID
         public string Text;
         public bool KeepWhy; // Decision: a kind-level step, the card keeps the previous sentence and tally
@@ -60,9 +61,13 @@ namespace ArenaDecision.Live
         private int[] _exhLeft;      // runner thread: ExhaustedTurnsLeft as of the last snapshot (before the turn-start decrement)
         private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
         private readonly string[] _display, _labels;
+        private readonly CharacterSpec[] _characters;
         private int _aim = -1; // runner thread: target of the fireball just chosen, stamped on the next batch
 
-        internal MatchFeed(EventPlayer p, int gen, string[] display = null, string[] labels = null) { _p = p; _gen = gen; _display = display; _labels = labels; }
+        internal MatchFeed(EventPlayer p, int gen, string[] display = null, string[] labels = null, CharacterSpec[] characters = null)
+        {
+            _p = p; _gen = gen; _display = display; _labels = labels; _characters = characters;
+        }
 
         private void Q(LiveItem it) { it.Gen = _gen; _p.Enqueue(it); }
 
@@ -78,6 +83,7 @@ namespace ArenaDecision.Live
             Q(new LiveItem
             {
                 Kind = ItemKind.Init, TurnPositions = turnPositions, Map = s.Map, Names = _names, Labels = _labels,
+                Characters = _characters,
                 Positions = s.Fighters.Select(f => f.Pos).ToArray(), Snap = Snap(), Traps = TrapSnaps(s), Rules = MatchRules,
             });
         }
@@ -264,10 +270,10 @@ namespace ArenaDecision.Live
         internal void Enqueue(LiveItem it) => _queue.Enqueue(it);
 
         /// <summary>Main thread: forgets the previous match completely (queue, panel, HUD, arena) and returns the observer for the next one.</summary>
-        public MatchFeed NewMatch(string[] display = null, string[] labels = null)
+        public MatchFeed NewMatch(string[] display = null, string[] labels = null, CharacterSpec[] characters = null)
         {
             EndMatch();
-            return new MatchFeed(this, _gen, display, labels);
+            return new MatchFeed(this, _gen, display, labels, characters);
         }
 
         /// <summary>Main thread: invalidates the running match's feed and clears everything it showed.</summary>
@@ -392,7 +398,7 @@ namespace ArenaDecision.Live
             switch (it.Kind)
             {
                 case ItemKind.Init:
-                    view.Build(it.Map, it.Names, it.Positions, human != null, humanId);
+                    view.Build(it.Map, it.Names, it.Positions, human != null, humanId, it.Characters);
                     if (it.Snap != null) view.SetHp(it.Snap);
                     if (_pickups == null) { _pickups = new GameObject("Pickups").AddComponent<PickupView>(); _pickups.Init(view); } // scene root (not a child of the Bootstrap): ArenaView.Clear() wipes its children
                     if (_chest == null) { _chest = new GameObject("Chest").AddComponent<ChestView>(); _chest.Init(view); }

@@ -39,12 +39,12 @@ namespace ArenaDecision.Live
         public static string RowLabel(int y) => new Coord(0, y).Name.Substring(1);
 
         /// <summary>`dockRight`: a side panel covers the right part of the screen (human choice), so the board is shifted left of it.</summary>
-        public void Build(ArenaMap map, string[] names, Coord[] positions, bool dockRight = false, int humanId = -1)
+        public void Build(ArenaMap map, string[] names, Coord[] positions, bool dockRight = false, int humanId = -1, CharacterSpec[] characters = null)
         {
             Clear();
             _rig.ResetRotation();
             _board.BuildTiles(map);
-            _fighters.Build(names, positions, humanId);
+            _fighters.Build(names, positions, humanId, characters);
             _halo.Build(_fighters);
             _board.AddLabels(map);
             _rig.Setup(map, names, dockRight);

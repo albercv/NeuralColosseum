@@ -67,7 +67,7 @@ namespace ArenaDecision.Live
             _shots.Clear();
         }
 
-        public void Build(string[] names, Coord[] positions, int humanId = -1)
+        public void Build(string[] names, Coord[] positions, int humanId = -1, CharacterSpec[] characters = null)
         {
             if (_ctrl == null)
             {
@@ -75,7 +75,7 @@ namespace ArenaDecision.Live
                 if (_ctrl == null) Debug.LogWarning("Arena: falta el AnimatorController (Arena/ArtBuilder).");
                 else foreach (var c in _ctrl.animationClips) _len[c.name] = c.length;
             }
-            var specs = CharacterRoster.Assign(names.Length, humanId);
+            var specs = characters ?? CharacterRoster.Assign(names.Length, humanId);
             for (int i = 0; i < names.Length; i++) _bodies.Add(NewBody(i, names[i], positions[i], specs[i]));
         }
 
