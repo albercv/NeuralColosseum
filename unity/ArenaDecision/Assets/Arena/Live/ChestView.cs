@@ -38,14 +38,16 @@ namespace ArenaDecision.Live
     /// <summary>KayKit chest_gold on its cell and the key on its cell or floating over the carrier's head, both with a gentle glow. The chest pops and vanishes when opened.</summary>
     public sealed class ChestView : MonoBehaviour
     {
-        public const float KeyHover = 2.35f; // above the nameplate (FighterView.PlateHeight)
+        private const float KeySize = 0.7f, KeyBob = 0.06f, CarriedScale = 0.6f;
+        public const float KeyHover = FighterView.PlateHeight + 0.05f; // just above the carrier's nameplate, never over its HP bar or name
+        public const float KeyTop = KeyHover + KeySize * CarriedScale + KeyBob; // CameraRig keeps this much headroom
 
         private ArenaView _v;
         private readonly ChestState _s = new ChestState();
         private Transform _root, _chest, _key;
-        private Light _chestLight, _keyLight;
+        private Light _chestLight;
         private readonly List<KeyValuePair<Transform, float>> _vanishing = new List<KeyValuePair<Transform, float>>();
-        private readonly Dictionary<Color, Material> _mats = new Dictionary<Color, Material>();
+        private Material _chestFallback, _keyMaterial;
         private float _t0;
 
         public ChestState State => _s;
@@ -59,16 +61,14 @@ namespace ArenaDecision.Live
         {
             if (_root != null) Destroy(_root.gameObject);
             _root = new GameObject("chest").transform; _root.SetParent(transform, false);
-            _chest = _key = null; _chestLight = _keyLight = null; _vanishing.Clear(); _s.Clear(); _t0 = Time.time;
+            _chest = _key = null; _chestLight = null; _vanishing.Clear(); _s.Clear(); _t0 = Time.time;
         }
 
-        private Material Mat(Color c)
+        private void OnDestroy()
         {
-            if (!_mats.TryGetValue(c, out var m)) _mats[c] = m = new Material(_v.lit) { color = c };
-            return m;
+            if (_chestFallback != null) Destroy(_chestFallback);
+            if (_keyMaterial != null) Destroy(_keyMaterial);
         }
-
-        private void OnDestroy() { foreach (var m in _mats.Values) Destroy(m); }
 
         private static Vector3 At(Coord c, float y) => new Vector3(c.X, y, c.Y);
 
@@ -80,8 +80,11 @@ namespace ArenaDecision.Live
             if (e.Kind == GameEventKind.ChestSpawned)
             {
                 Drop(ref _chest); Drop(ref _key);
-                _chest = Build(true, out _chestLight, new Color(1f, 0.82f, 0.3f)); _chest.position = At(_s.Chest.Value, 0.05f);
-                _key = Build(false, out _keyLight, new Color(0.7f, 0.95f, 1f));
+                var cell = _s.Chest.Value;
+                bool body = _v.HasEliminatedBody(cell);
+                _chest = Build(true, body ? 0.65f : 0.85f, new Color(1f, 0.82f, 0.3f));
+                _chest.position = At(cell, 0.05f) + (body ? new Vector3(0.17f, 0.15f, 0.17f) : Vector3.zero);
+                _key = Build(false, KeySize, new Color(0.7f, 0.95f, 1f));
             }
             else if (e.Kind == GameEventKind.ChestOpened)
             {
@@ -95,7 +98,7 @@ namespace ArenaDecision.Live
         private void Drop(ref Transform t) { if (t != null) Destroy(t.gameObject); t = null; }
 
         // Model (or a primitive stand-in) scaled to a footprint / size and sitting on y = 0 of its holder.
-        private Transform Build(bool chest, out Light light, Color glow)
+        private Transform Build(bool chest, float size, Color glow)
         {
             var holder = new GameObject(chest ? "chest" : "key").transform; holder.SetParent(_root, false);
             var art = _v != null ? _v.GetComponent<BoardPrefabs>() : null;
@@ -105,7 +108,6 @@ namespace ArenaDecision.Live
             {
                 model = Instantiate(prefab, holder);
                 foreach (var c in model.GetComponentsInChildren<Collider>()) Destroy(c);
-                foreach (var r in model.GetComponentsInChildren<Renderer>()) { if (art.material != null) r.sharedMaterial = art.material; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
             }
             else
             {
@@ -114,13 +116,29 @@ namespace ArenaDecision.Live
                 model.transform.SetParent(holder, false);
                 model.transform.localScale = chest ? new Vector3(0.8f, 0.5f, 0.55f) : new Vector3(0.12f, 0.2f, 0.12f);
                 model.transform.localPosition = new Vector3(0, chest ? 0.25f : 0.2f, 0);
-                model.GetComponent<Renderer>().sharedMaterial = Mat(glow);
             }
-            Fit(holder, model.transform, chest ? 0.85f : 0.5f);
+            if (!chest && _keyMaterial == null)
+            {
+                _keyMaterial = new Material(art != null && art.material != null ? art.material : _v.lit);
+                if (prefab == null) { _keyMaterial.mainTexture = null; _keyMaterial.color = glow; }
+                _keyMaterial.EnableKeyword("_EMISSION");
+                _keyMaterial.SetColor("_EmissionColor", glow * 0.55f);
+            }
+            if (chest && prefab == null && _chestFallback == null) _chestFallback = new Material(_v.lit) { color = glow };
+            foreach (var r in model.GetComponentsInChildren<Renderer>())
+            {
+                if (!chest) r.sharedMaterial = _keyMaterial;
+                else if (prefab == null) r.sharedMaterial = _chestFallback;
+                else if (art.material != null) r.sharedMaterial = art.material;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            Fit(holder, model.transform, size);
+            if (!chest) return holder;
+
             var lg = new GameObject("glow").AddComponent<Light>();
-            lg.transform.SetParent(holder, false); lg.transform.localPosition = new Vector3(0, chest ? 0.9f : 0.3f, 0);
-            lg.type = LightType.Point; lg.color = glow; lg.range = chest ? 2.6f : 1.6f; lg.intensity = 0.8f; lg.shadows = LightShadows.None;
-            light = lg;
+            lg.transform.SetParent(holder, false); lg.transform.localPosition = new Vector3(0, 0.9f, 0);
+            lg.type = LightType.Point; lg.color = glow; lg.range = 2.6f; lg.intensity = 0.8f; lg.shadows = LightShadows.None;
+            _chestLight = lg;
             return holder;
         }
 
@@ -142,8 +160,8 @@ namespace ArenaDecision.Live
         private void Place()
         {
             if (_key == null) return;
-            if (_s.KeyCell.HasValue) _key.position = At(_s.KeyCell.Value, 0.25f);
-            else if (_s.Carrier >= 0 && _v != null) _key.position = _v.FighterPosition(_s.Carrier) + new Vector3(0, KeyHover, 0);
+            if (_s.KeyCell is Coord cell) { _key.localScale = Vector3.one; _key.position = At(cell, _v.HasEliminatedBody(cell) ? 0.6f : 0.25f); }
+            else if (_s.Carrier >= 0 && _v != null) { _key.localScale = Vector3.one * CarriedScale; _key.position = _v.FighterPosition(_s.Carrier) + new Vector3(0, KeyHover, 0); }
         }
 
         private void LateUpdate()
@@ -151,11 +169,10 @@ namespace ArenaDecision.Live
             if (_root == null) return;
             float t = Time.time - _t0, pulse = 0.8f + 0.25f * Mathf.Sin(t * 2.2f);
             if (_chestLight != null) _chestLight.intensity = pulse;
-            if (_keyLight != null) _keyLight.intensity = pulse;
             if (_key != null)
             {
                 Place();
-                float bob = Mathf.Sin(t * 2.8f) * 0.06f;
+                float bob = Mathf.Sin(t * 2.8f) * KeyBob;
                 _key.position += new Vector3(0, bob, 0);
                 _key.rotation = Quaternion.Euler(0, t * 90f, 0);
             }

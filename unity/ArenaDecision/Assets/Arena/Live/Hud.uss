@@ -97,5 +97,6 @@
 
 .notes { position: absolute; left: 12px; top: 12px; align-items: flex-start; transform-origin: top left; scale: 0.8 0.8; } /* top-left: clear of the board's near corner (bottom centre) */
 .note { font-size: 28px; color: rgb(255, 255, 255); background-color: rgba(12, 14, 18, 0.8); padding: 4px 16px; border-radius: 6px; margin-top: 4px; }
-.legend { position: absolute; left: 12px; bottom: 6px; font-size: 20px; color: rgb(220, 224, 232); background-color: rgba(12, 14, 18, 0.7); padding: 3px 12px; border-radius: 6px; }
+.legends { position: absolute; left: 12px; bottom: 6px; align-items: flex-start; }
+.legend { font-size: 20px; color: rgb(220, 224, 232); background-color: rgba(12, 14, 18, 0.7); padding: 3px 12px; border-radius: 6px; margin-top: 2px; }
 .fx { color: rgb(240, 190, 90); min-height: 46px; }

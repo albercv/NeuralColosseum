@@ -31,6 +31,9 @@ namespace ArenaDecision.Live
         public static bool ParseRounds(string text, out int rounds) =>
             int.TryParse((text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out rounds) && rounds >= MinRounds && rounds <= MaxRoundsLimit;
 
+        public static bool ShouldSyncRoundsField(string text, int rounds, bool focused) =>
+            !focused && (!ParseRounds(text, out var n) || n != rounds);
+
         public bool TrySetRounds(string text)
         {
             if (!ParseRounds(text, out var n)) return false;
@@ -97,10 +100,16 @@ namespace ArenaDecision.Live
             while (Seats.Count < n) Seats.Add(new SeatChoice { Kind = SeatKind.Simple });
         }
 
+        private static bool ParseSeed(string text, out ulong seed) =>
+            ulong.TryParse((text ?? "").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out seed);
+
+        public static bool ShouldSyncSeedField(string text, ulong seed, bool focused) =>
+            !focused && (!ParseSeed(text, out var n) || n != seed);
+
         /// <summary>Menu seed field: stores the seed when the text is a non-negative integer; otherwise leaves it untouched.</summary>
         public bool TrySetSeed(string text)
         {
-            if (!ulong.TryParse((text ?? "").Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)) return false;
+            if (!ParseSeed(text, out var n)) return false;
             Seed = n;
             return true;
         }

@@ -384,11 +384,13 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
-        public void SurviveEndNotice_UsesTheConfiguredValue_AndHidesAtZero()
+        public void EndBanner_UsesTheBonusAndAddressesOnlyASurvivingHuman()
         {
-            Assert.AreEqual("+50 por seguir vivo", SpanishText.SurviveEndNotice(50));
-            Assert.AreEqual("+7 por seguir vivo", SpanishText.SurviveEndNotice(7));
-            Assert.IsNull(SpanishText.SurviveEndNotice(0));
+            var survivors = new[] { 0, 2 };
+            Assert.AreEqual("Fin del nivel · gana Flash · +50 a los supervivientes", SpanishText.EndBanner("Flash", 50, survivors));
+            Assert.AreEqual("Fin del nivel · gana Flash · +7 por seguir vivo", SpanishText.EndBanner("Flash", 7, survivors, humanId: 2));
+            Assert.AreEqual("Fin del nivel · gana Flash · +50 a los supervivientes", SpanishText.EndBanner("Flash", 50, survivors, humanId: 1));
+            Assert.AreEqual("Fin del nivel · gana Flash", SpanishText.EndBanner("Flash", null, new int[0], humanId: 0));
         }
 
         [Test]

@@ -89,7 +89,6 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Flash abre el cofre: arma legendaria", SpanishText.Notice(Ev(GameEventKind.ChestOpened, 1, to: Coord.Parse("k12"), detail: "LegendaryWeapon"), Names, C));
             Assert.AreEqual("Flash abre el cofre: tesoro (+150)", SpanishText.Notice(Ev(GameEventKind.ChestOpened, 1, to: Coord.Parse("k12"), amount: 150, detail: "Treasure"), Names, C));
             Assert.AreEqual("Flash abre el cofre: elixir", SpanishText.Notice(Ev(GameEventKind.ChestOpened, 1, to: Coord.Parse("k12"), detail: "Elixir"), Names, C));
-            Assert.AreEqual("+50 por seguir vivo", SpanishText.Notice(Ev(GameEventKind.SurviveEnd, 1, amount: 50), Names, C));
         }
 
         [Test]
@@ -112,6 +111,23 @@ namespace ArenaDecision.EditorTests
         }
 
         // ---- chest / key on the board (pure state) ----
+        [Test]
+        public void ChestLine_FollowsTheKeyUntilTheChestClears()
+        {
+            var st = new ChestState();
+            Assert.IsNull(SpanishText.ChestLine(st, Names, humanId: 1));
+            st.Apply(Ev(GameEventKind.ChestSpawned, -1, Coord.Parse("f9"), Coord.Parse("k12"), detail: "LegendaryWeapon"));
+            Assert.AreEqual("Cofre: arma legendaria · llave en f9", SpanishText.ChestLine(st, Names, humanId: 1));
+            st.Apply(Ev(GameEventKind.KeyTaken, 1));
+            Assert.AreEqual("Cofre: arma legendaria · la lleva Flash", SpanishText.ChestLine(st, Names));
+            Assert.AreEqual("Cofre: arma legendaria · la lleva Flash", SpanishText.ChestLine(st, Names, humanId: 0));
+            Assert.AreEqual("Cofre: arma legendaria · la llevas tú", SpanishText.ChestLine(st, Names, humanId: 1));
+            st.Apply(Ev(GameEventKind.KeyDropped, 1, to: Coord.Parse("g9")));
+            Assert.AreEqual("Cofre: arma legendaria · llave en g9", SpanishText.ChestLine(st, Names, humanId: 1));
+            st.Apply(Ev(GameEventKind.ChestOpened, 1));
+            Assert.IsNull(SpanishText.ChestLine(st, Names, humanId: 1));
+        }
+
         [Test]
         public void ChestState_Spawn_Carry_Drop_Open()
         {
@@ -143,9 +159,17 @@ namespace ArenaDecision.EditorTests
             st.Apply(Ev(GameEventKind.ChestSpawned, -1, Coord.Parse("a1"), Coord.Parse("b2"), detail: "Treasure"));
             st.Clear();
             Assert.IsNull(st.Chest); Assert.IsNull(st.KeyCell);
+            Assert.IsNull(SpanishText.ChestLine(st, Names));
         }
 
         // ---- rounds ----
+        [TestCase(" 015 ", false, false)] [TestCase("30", false, true)] [TestCase("", false, true)]
+        [TestCase("", true, false)] [TestCase("3", true, false)] [TestCase("30", true, false)]
+        public void ShouldSyncRoundsField_OnlyWhenUnfocusedAndDifferent(string text, bool focused, bool expected)
+        {
+            Assert.AreEqual(expected, MatchConfig.ShouldSyncRoundsField(text, 15, focused));
+        }
+
         [TestCase("5", true, 5)] [TestCase("15", true, 15)] [TestCase("50", true, 50)] [TestCase(" 12 ", true, 12)]
         [TestCase("4", false, 0)] [TestCase("51", false, 0)] [TestCase("", false, 0)] [TestCase("abc", false, 0)] [TestCase("-5", false, 0)] [TestCase("1.5", false, 0)]
         public void ParseRounds_Range5To50(string text, bool ok, int expected)

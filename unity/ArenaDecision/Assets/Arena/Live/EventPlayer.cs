@@ -231,7 +231,9 @@ namespace ArenaDecision.Live
         private ArenaMap _map;
         private TrapSnap[] _trapsShown; // what the board shows now: a trap changes when its event plays, not when the batch state arrives
         private RulesConfig _rules = RulesConfig.Default;
-        private bool _surviveShown; // one «+N por seguir vivo» line for all survivors
+        private int? _survivePoints;
+        private readonly HashSet<int> _survivors = new HashSet<int>();
+        private int ViewerId => human != null ? humanId : -1;
         private bool _choosing; // a human request is on screen: playback waits
         private HumanRequest _shown; // the request the panel belongs to
         private ActionPad _pad;
@@ -272,7 +274,7 @@ namespace ArenaDecision.Live
             _shots.Clear(); _quitAt = float.MaxValue;
             hud.Clear();
             view.Clear();
-            _map = null; _surviveShown = false; _trapsShown = null; _rules = RulesConfig.Default;
+            _map = null; _survivePoints = null; _survivors.Clear(); _trapsShown = null; _rules = RulesConfig.Default;
             if (_pickups != null) _pickups.Reset();
             if (_chest != null) _chest.Reset();
         }
@@ -412,7 +414,7 @@ namespace ArenaDecision.Live
                     if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return 0.3f;
                 case ItemKind.Event:
-                    { ApplyTraps(it); float w = PlayEvent(it.Event, it.More, it.Aim); return it.More ? 0 : w; }
+                    { float w = PlayEvent(it.Event, it.More, it.Aim); ApplyTraps(it); return it.More ? 0 : w; }
                 case ItemKind.HumanChoice:
                     if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
                     _choosing = true; _shown = it.Request; _targets = null;
@@ -427,7 +429,7 @@ namespace ArenaDecision.Live
                     if (again.Open is PadSlot open) OpenTargets(open);
                     return 0;
                 case ItemKind.Result:
-                    hud.ShowEnd("Fin del nivel · gana " + it.Text);
+                    hud.ShowEnd(SpanishText.EndBanner(it.Text, _survivePoints, _survivors, ViewerId));
                     view.SetOverview();
                     Shot("03-end.png", 0.5f);
                     if (_quitAtEnd) _quitAt = Time.time + 2.5f;
@@ -447,22 +449,18 @@ namespace ArenaDecision.Live
             if (_pickups == null || _map == null || it.Traps == null) return;
             _trapsShown = PickupView.Reveal(it.Traps, _trapsShown, it.Kind == ItemKind.Event ? it.Event : null);
             var v = PickupView.Viewer(human != null, humanId, it.Snap);
-            hud.ShowLegend(_pickups.SetTraps(_trapsShown, v.Key, v.Value, _map, _rules.HintRange) > 0);
-        }
-
-        /// <summary>The HUD line for an event: SurviveEnd comes once per survivor but shows as one line (`surviveShown`), the rest come from SpanishText.Notice (`humanId` = the seated human, for second person).</summary>
-        public static string NoticeFor(GameEvent e, IReadOnlyList<string> names, RulesConfig c, ref bool surviveShown, int humanId = -1)
-        {
-            if (e.Kind != GameEventKind.SurviveEnd) return SpanishText.Notice(e, names, c, humanId);
-            if (surviveShown) return null;
-            surviveShown = true;
-            return SpanishText.SurviveEndNotice(e.Amount ?? 0);
+            hud.ShowLegend(_pickups.SetTraps(_trapsShown, v.Key, v.Value, _map, _rules.HintRange, _chest?.State.Chest) > 0);
         }
 
         private float PlayEvent(GameEvent e, bool more, int aim)
         {
             view.Effect(e, more, aim);
-            if (_names != null) hud.Notice(NoticeFor(e, _names, _rules, ref _surviveShown, human != null ? humanId : -1));
+            if (_names != null) hud.Notice(SpanishText.Notice(e, _names, _rules, ViewerId));
+            if (_chest != null && ChestState.IsChestEvent(e.Kind))
+            {
+                _chest.Apply(e);
+                hud.ShowChest(SpanishText.ChestLine(_chest.State, _names, ViewerId));
+            }
             switch (e.Kind)
             {
                 case GameEventKind.RoundStarted:
@@ -486,15 +484,11 @@ namespace ArenaDecision.Live
                     return view.PlayPickup(e.ActorId);
                 case GameEventKind.TrapTriggered:
                     return e.Detail == "Spikes" ? 0 : view.Flinch(e.TargetId.Value); // spikes: the Damaged event that follows plays the hit
-                case GameEventKind.ChestSpawned:
-                    if (_chest != null) _chest.Apply(e);
-                    return 0;
                 case GameEventKind.KeyTaken:
                 case GameEventKind.ChestOpened:
-                    if (_chest != null) _chest.Apply(e);
                     return view.PlayPickup(e.ActorId);
-                case GameEventKind.KeyDropped:
-                    if (_chest != null) _chest.Apply(e);
+                case GameEventKind.SurviveEnd:
+                    _survivePoints = e.Amount; _survivors.Add(e.ActorId);
                     return 0;
                 case GameEventKind.TurnStarted:
                     view.SetActive(e.ActorId); // a guard ends before a burn tick of this turn shows

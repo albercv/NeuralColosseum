@@ -171,8 +171,12 @@ namespace ArenaDecision.Live
         private void Render()
         {
             _count.text = _cfg.Seats.Count.ToString();
-            _roundsField.SetValueWithoutNotify(_cfg.Rounds.ToString(CultureInfo.InvariantCulture)); MarkRounds();
-            _seedField.SetValueWithoutNotify(_cfg.Seed.ToString(CultureInfo.InvariantCulture));
+            bool Focused(TextField field) => field.panel?.focusController?.focusedElement is VisualElement focus && (focus == field || field.Contains(focus));
+            if (MatchConfig.ShouldSyncRoundsField(_roundsField.value, _cfg.Rounds, Focused(_roundsField)))
+                _roundsField.SetValueWithoutNotify(_cfg.Rounds.ToString(CultureInfo.InvariantCulture));
+            MarkRounds();
+            if (MatchConfig.ShouldSyncSeedField(_seedField.value, _cfg.Seed, Focused(_seedField)))
+                _seedField.SetValueWithoutNotify(_cfg.Seed.ToString(CultureInfo.InvariantCulture));
             _seatsBox.Clear();
             for (int i = 0; i < _cfg.Seats.Count; i++)
             {

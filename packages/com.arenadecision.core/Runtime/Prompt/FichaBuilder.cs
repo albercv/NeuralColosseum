@@ -41,7 +41,7 @@ namespace ArenaDecision.Core.Prompt
                 + c.DetectRange + " cells, only to you.\n"
                 + "Hints: \"" + HintText(TrapKind.Spikes) + "\" = spikes, \"" + HintText(TrapKind.Poison) + "\" = poison, \"" + HintText(TrapKind.Exhaustion) + "\" = exhaustion.\n"
                 + "A special chest may appear in the middle of the match: it blocks movement like a wall (not arrows) and the CHEST line shows what it holds. Step on its key to carry it, then Open chest "
-                + c.OpenChestCost + " AP next to the chest: treasure +" + c.ChestTreasurePoints + " points, legendary weapon (double damage for strike, heavy strike, shove and arrow) or elixir (full hp, +"
+                + c.OpenChestCost + " AP on a cell next to it (up, down, left or right): treasure +" + c.ChestTreasurePoints + " points, legendary weapon (double damage for strike, heavy strike, shove and arrow) or elixir (full hp, +"
                 + Rules.ElixirPotions + " potions). The key drops where its carrier is eliminated.\n"
                 + (s != null && s.TurnOrder.Count > 0
                     ? "Turn order is fixed for the whole match: " + string.Join(", ", s.TurnOrder.Select(id => s.Fighters[id].Name)) + ".\n"
@@ -145,6 +145,10 @@ namespace ArenaDecision.Core.Prompt
                     return e.ActorId == me ? r + "you detected " + (e.Amount > 0 ? e.Amount + (e.Amount == 1 ? " trap" : " traps") : NoNewTraps(s, c, meF)) : null;
                 case GameEventKind.PrizeTaken:
                     return e.ActorId == me ? r + "you picked up " + (e.Detail == "Crystal" ? "a crystal (+" + e.Amount + ")" : e.Detail == "Potion" ? "a potion" : "an energy boost") : null;
+                case GameEventKind.KeyTaken: return e.ActorId == me ? r + "you took the key" : null;
+                case GameEventKind.KeyDropped: return e.ActorId == me ? r + "you dropped the key" : null;
+                case GameEventKind.ChestOpened:
+                    return e.ActorId == me && System.Enum.TryParse(e.Detail, out ChestContent contents) ? r + "you opened the chest: " + ChestText.Name(contents) : null;
                 case GameEventKind.Eliminated: return r + Who(e.TargetId) + " eliminated by " + Who(e.ActorId);
                 default: return null;
             }

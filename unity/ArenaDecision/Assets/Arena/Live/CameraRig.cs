@@ -92,7 +92,7 @@ namespace ArenaDecision.Live
             var map = _map;
             HudFractions(out float top, out float bottom, out float panel);
             float side = Mathf.Max(map.Size, map.Height) + 2f;    // + coordinate labels and the north marker
-            const float above = FighterView.PlateHeight + 0.2f;     // nameplates stand above the ground: extra height on top only
+            const float above = ChestView.KeyTop + 0.05f;            // nameplates (and a carried key over them) stand above the ground: extra height on top only
             float needV = 0.7071f * side + above;
             float orthoV = needV / (2f * (1f - top - bottom));
             float halfPlate = 0.135f * _maxName;                   // half the widest nameplate: ~0.27 world units per character

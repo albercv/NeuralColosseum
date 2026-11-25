@@ -378,7 +378,7 @@ namespace ArenaDecision.Tests.Core
         [Fact] public void Rules_ExplainTheChestInOneLine()
         {
             var l1 = Assert.Single(FichaBuilder.RulesPrefix(C).Split('\n'), l => l.StartsWith("A special chest"));
-            Assert.Contains("blocks movement like a wall", l1); Assert.Contains("Open chest 2 AP", l1);
+            Assert.Contains("blocks movement like a wall", l1); Assert.Contains("Open chest 2 AP on a cell next to it (up, down, left or right)", l1);
             Assert.Contains("treasure +150 points", l1); Assert.Contains("legendary weapon (double damage", l1); Assert.Contains("elixir (full hp, +2 potions)", l1);
         }
 

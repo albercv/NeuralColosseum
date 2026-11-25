@@ -56,11 +56,10 @@ namespace ArenaDecision.Live
                     var h = MoveHint.For(s, a); // same core helper as the English text
                     int danger = Outcome.Danger(s, actor, actor.Pos.Step(a.Dir.Value), c);
                     string risk = danger == 0 ? " · ningún rival te alcanza" : danger == 1 ? " · te puede atacar 1 rival" : " · te pueden atacar " + danger + " rivales";
-                    if (h == null) return head + risk + warn;
-                    string to = h.Before + " → " + h.After + " pasos";
-                    return head + (h.After < h.Before ? " · te acercas a " + N(h.Rival) + ": " + to
-                        : h.After > h.Before ? " · te alejas de " + N(h.Rival) + ": " + to
-                        : " · misma distancia a " + N(h.Rival) + ": " + h.Before + " pasos") + risk + warn;
+                    string rival = h == null ? "" : DistanceHint("a " + N(h.Rival), "de " + N(h.Rival), h.Before, h.After);
+                    string chest = ChestHint.For(s, a) is ChestHint ch
+                        ? DistanceHint(ch.Carrying ? "al cofre" : "a la llave", ch.Carrying ? "del cofre" : "de la llave", ch.Before, ch.After) : "";
+                    return head + rival + chest + risk + warn;
                 }
                 case ActionKind.Strike: return "Golpe a " + N(t) + " (" + pa + (t.Defending ? " · se defiende: mitad de daño" : "") + HitText(a, s, c, N) + ")";
                 case ActionKind.HeavyStrike: return "Golpe pesado a " + N(t) + " (" + pa + " · atraviesa la defensa" + HitText(a, s, c, N) + ")";
@@ -91,6 +90,11 @@ namespace ArenaDecision.Live
             }
         }
 
+        private static string DistanceHint(string to, string from, int before, int after) =>
+            after < before ? " · te acercas " + to + ": " + before + " → " + after + " pasos"
+            : after > before ? " · te alejas " + from + ": " + before + " → " + after + " pasos"
+            : " · misma distancia " + to + ": " + before + " pasos";
+
         // " · 12 de daño: Flash 30 → 18, +12 puntos" / "… Flash 12 → 0, ELIMINA a Flash, +62 puntos"
         private static string HitText(GameAction a, MatchState s, RulesConfig c, Func<Fighter, string> N)
         {
@@ -111,6 +115,22 @@ namespace ArenaDecision.Live
         }
 
         public static string ChestName(ChestContent k) => k == ChestContent.Treasure ? "tesoro" : k == ChestContent.LegendaryWeapon ? "arma legendaria" : "elixir";
+
+        public static string ChestLine(ChestState state, IReadOnlyList<string> names, int humanId = -1)
+        {
+            if (!state.Chest.HasValue) return null;
+            string text = "Cofre: " + ChestName(state.Contents);
+            if (state.KeyCell is Coord cell) return text + " · llave en " + cell.Name;
+            if (state.Carrier < 0) return text;
+            return text + (state.Carrier == humanId ? " · la llevas tú" : " · la lleva " + names[state.Carrier]);
+        }
+
+        public static string EndBanner(string winner, int? points, IReadOnlyCollection<int> survivors, int humanId = -1)
+        {
+            string text = "Fin del nivel · gana " + winner;
+            if (!points.HasValue) return text;
+            return text + " · +" + points.Value + (humanId >= 0 && survivors.Contains(humanId) ? " por seguir vivo" : " a los supervivientes");
+        }
 
         // Same data as ChestText.Option, in Spanish: «arma legendaria» / «tesoro, +150 puntos» / «elixir (vida 40 → 100, +2 frascos)».
         private static string ChestOption(ChestContent k, RulesConfig c, Fighter actor)
@@ -200,7 +220,7 @@ namespace ArenaDecision.Live
             return tr == null ? "" : " · TRAMPA CONOCIDA: " + (tr.Kind == TrapKind.Exhaustion ? "agotamiento" : TrapName(tr.Kind));
         }
 
-        /// <summary>HUD line for an event (display names), or null when the event has none. `humanId` = the seated human's fighter id: its own events read in second person. SurviveEnd is one event per survivor: the caller shows the line once.</summary>
+        /// <summary>HUD line for an event (display names), or null when the event has none. `humanId` = the seated human's fighter id: its own events read in second person.</summary>
         public static string Notice(GameEvent e, IReadOnlyList<string> names, RulesConfig c, int humanId = -1)
         {
             bool me(int? id) => humanId >= 0 && id == humanId; // the seated human reads their own notices in second person
@@ -240,12 +260,9 @@ namespace ArenaDecision.Live
                     string what = Enum.TryParse(e.Detail, out ChestContent oc) ? ChestName(oc) + (oc == ChestContent.Treasure ? " (+" + (e.Amount ?? 0) + ")" : "") : "";
                     return (me(e.ActorId) ? "Abres el cofre: " : N(e.ActorId) + " abre el cofre: ") + what;
                 }
-                case GameEventKind.SurviveEnd: return SurviveEndNotice(e.Amount ?? 0);
                 default: return null;
             }
         }
-
-        public static string SurviveEndNotice(int points) => points > 0 ? "+" + points + " por seguir vivo" : null;
 
         /// <summary>Active effects of the card: «Veneno 2 rondas · Agotado · +3 PA» (empty when none).</summary>
         public static string Effects(int poisonRounds, int exhaustedTurns, int bonusAp, bool hasKey = false, bool legendary = false)

@@ -110,6 +110,18 @@ namespace ArenaDecision.Tests.Core
             Assert.InRange(n, 1, 5);
         }
 
+        [Fact] public void Ficha_Last_ChestEvents_OnlyForTheirActor()
+        {
+            var s = S();
+            s.Events.Add(new GameEvent(GameEventKind.KeyTaken, 5, 0));
+            s.Events.Add(new GameEvent(GameEventKind.KeyDropped, 5, 0));
+            s.Events.Add(new GameEvent(GameEventKind.KeyTaken, 5, 1));
+            s.Events.Add(new GameEvent(GameEventKind.ChestOpened, 6, 0, detail: "LegendaryWeapon"));
+            Assert.Equal(new[] { "R5 you took the key", "R5 you dropped the key", "R6 you opened the chest: legendary weapon" },
+                LastLines(FichaBuilder.Build(s, 0, RulesConfig.Default)));
+            Assert.Equal(new[] { "R5 you took the key" }, LastLines(FichaBuilder.Build(s, 1, RulesConfig.Default)));
+        }
+
         private static MatchState Prizey()
         {
             var s = S(); // A c1, B c3 on 5x5

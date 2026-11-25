@@ -324,10 +324,10 @@ namespace ArenaDecision.Live
         }
 
         /// <summary>Redraws traps and hints when what is visible changes. `humanPos` only matters with a human seated (hints within HintRange steps of it). Returns how many hints are visible (the HUD legend shows only then).</summary>
-        public int SetTraps(IReadOnlyList<TrapSnap> traps, int humanId, Coord humanPos, ArenaMap map, int hintRange)
+        public int SetTraps(IReadOnlyList<TrapSnap> traps, int humanId, Coord humanPos, ArenaMap map, int hintRange, Coord? blocked)
         {
             if (_root == null) return 0;
-            int[,] dist = humanId >= 0 ? MapGenerator.Distances(map, humanPos) : null;
+            int[,] dist = humanId >= 0 ? MapGenerator.Distances(map, humanPos, blocked) : null;
             var tr = VisibleTraps(traps, humanId);
             var hs = VisibleHints(traps, humanId, dist, hintRange);
             var key = string.Join(";", tr.ConvertAll(t => t.Pos.Name + t.Kind + t.Triggered + t.Known + t.Mask)) + "|" + string.Join(";", hs.ConvertAll(h => h.Pos.Name + h.Kind));

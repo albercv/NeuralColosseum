@@ -52,6 +52,12 @@ namespace ArenaDecision.Live
 
         public int Count => _bodies.Count;
         public Vector3 PositionOf(int id) => _bodies[id].Root.position;
+        public bool HasEliminatedBody(Coord cell)
+        {
+            var at = Pos(cell);
+            foreach (var b in _bodies) if (b.Eliminated && b.To == at) return true;
+            return false;
+        }
 
         public void Clear()
         {

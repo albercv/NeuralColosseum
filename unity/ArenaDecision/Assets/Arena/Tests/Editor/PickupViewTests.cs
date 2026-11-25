@@ -135,17 +135,12 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
-        public void SurviveEndNotice_OneLineForAllSurvivors()
+        public void SurvivalPoints_AreNotTransientNotices()
         {
             var names = new[] { "A", "B" };
             var c = RulesConfig.Default;
-            bool shown = false;
-            GameEvent Surv(int actor, int amount) => new GameEvent(GameEventKind.SurviveEnd, 15, actor, null, null, null, amount, "");
-            Assert.AreEqual("+50 por seguir vivo", EventPlayer.NoticeFor(Surv(0, 50), names, c, ref shown));
-            Assert.IsNull(EventPlayer.NoticeFor(Surv(1, 50), names, c, ref shown));
-            shown = false;
-            Assert.IsNull(EventPlayer.NoticeFor(Surv(0, 0), names, c, ref shown)); // 0 points: no line
-            Assert.IsNull(EventPlayer.NoticeFor(new GameEvent(GameEventKind.RoundAlive, 1, 0, null, null, null, 10, ""), names, c, ref shown)); // never emitted any more: no path left
+            Assert.IsNull(SpanishText.Notice(new GameEvent(GameEventKind.SurviveEnd, 15, 0, amount: 50), names, c));
+            Assert.IsNull(SpanishText.Notice(new GameEvent(GameEventKind.RoundAlive, 1, 0, amount: 10), names, c));
         }
 
         [Test]

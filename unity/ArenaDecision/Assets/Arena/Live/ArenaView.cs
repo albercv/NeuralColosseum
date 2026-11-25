@@ -80,6 +80,7 @@ namespace ArenaDecision.Live
         public void Eliminate(int id) { Init(); _fighters.Eliminate(id); }
         /// <summary>World position of a fighter's feet (the key floats over its carrier).</summary>
         public Vector3 FighterPosition(int id) { Init(); return id >= 0 && id < _fighters.Count ? _fighters.PositionOf(id) : Vector3.zero; }
+        public bool HasEliminatedBody(Coord cell) { Init(); return _fighters.HasEliminatedBody(cell); }
 
         // After the bodies' slide: the camera follows the fighter's position of this very frame.
         private void LateUpdate()
