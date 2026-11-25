@@ -82,14 +82,14 @@ namespace ArenaDecision.Tests.Core
         }
 
         [Fact]
-        public void Kill_GivesDamageDoneOnlyPlus100()
+        public void Kill_GivesDamageDoneOnlyPlus50()
         {
             var s = MatchState.ForTest(Open(5), ("A", "c2"), ("B", "c3"));
             s.Fighters[1].Hp = 10;
             var ev = Do(s, 0, ActionKind.Strike, 1);
             Assert.Equal(0, s.Fighters[1].Hp); Assert.False(s.Fighters[1].Alive);
-            Assert.Equal(110, s.Fighters[0].Points);
-            Assert.Contains(ev, e => e.Kind == GameEventKind.Eliminated && e.TargetId == 1 && e.Amount == 100);
+            Assert.Equal(60, s.Fighters[0].Points);
+            Assert.Contains(ev, e => e.Kind == GameEventKind.Eliminated && e.TargetId == 1 && e.Amount == 50);
         }
 
         [Fact]
