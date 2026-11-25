@@ -96,6 +96,7 @@ namespace ArenaDecision.Live
 
         public void Hide()
         {
+            _points?.DoCancel();
             _menu.panel?.focusController?.focusedElement?.Blur(); // a focused «Empezar partida» must not fire again on Enter/Space mid-match
             _menu.style.display = DisplayStyle.None;
         }
@@ -127,11 +128,11 @@ namespace ArenaDecision.Live
             Render();
         }
 
-        private void SetPlayers(int n) { if (_busy) return; _dirty = true; _cfg.SetPlayers(n); Render(); }
+        private void SetPlayers(int n) { if (_busy || PointsOpen) return; _dirty = true; _cfg.SetPlayers(n); Render(); }
 
         private void OnPointsClicked()
         {
-            if (_busy || string.IsNullOrEmpty(dbPath)) return;
+            if (_busy || PointsOpen || string.IsNullOrEmpty(dbPath)) return;
             if (_points == null) { _points = new PointsModal(dbPath, null); _menu.Add(_points.Root); } // overlay above the panel
             _points.Open();
         }
@@ -144,9 +145,11 @@ namespace ArenaDecision.Live
             Render();
         }
 
+        private bool PointsOpen => _points != null && _points.IsOpen;
+
         private void OnStartClicked()
         {
-            if (_busy) return;
+            if (_busy || PointsOpen) return;
             if (!_cfg.TrySetSeed(_seedField.value)) { ShowError("La semilla debe ser un número entero positivo."); return; }
             if (_listTask != null) { ShowError("Espera: todavía se están buscando los modelos."); return; }
             onStart?.Invoke(_cfg);
@@ -171,7 +174,7 @@ namespace ArenaDecision.Live
                     var kind = (SeatKind)k;
                     var b = Btn("menu-kind", KindNames[k], () =>
                     {
-                        if (_busy) return;
+                        if (_busy || PointsOpen) return;
                         _dirty = true; _cfg.SetKind(seat, kind, _models); Render();
                     });
                     b.EnableInClassList("menu-kind--on", choice.Kind == kind);

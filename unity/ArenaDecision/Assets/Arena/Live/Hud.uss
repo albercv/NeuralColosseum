@@ -81,3 +81,5 @@
 .points-modal { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.7); align-items: center; justify-content: center; }
 .points-box { background-color: rgb(22, 26, 32); border-radius: 10px; padding: 24px 32px; }
 .points-bad .unity-base-text-field__input { border-width: 2px; border-color: rgb(229, 72, 77); }
+.points-label { color: rgb(201, 209, 217); font-size: 31px; width: 420px; }
+.points-box .menu-start { font-size: 26px; margin-top: 0; padding: 6px 14px; -unity-font-style: normal; }

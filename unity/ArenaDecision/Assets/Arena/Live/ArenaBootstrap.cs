@@ -197,7 +197,8 @@ namespace ArenaDecision.Live
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 MatchResult result;
                 RulesConfig rules;
-                using (var settings = new SqliteSettings(db)) rules = PointsSettings.Load(settings); // points set in «Puntos…», read per match
+                try { using (var settings = new SqliteSettings(db)) rules = PointsSettings.Load(settings); } // points set in «Puntos…», read per match
+                catch (Exception e) { Debug.LogWarning("Arena: no se pudieron leer los puntos guardados, se usan los de serie: " + e.Message); rules = RulesConfig.Default; }
                 using (var store = new SqliteMatchStore(db))
                 {
                     long batch = store.BeginBatch("unity-live");

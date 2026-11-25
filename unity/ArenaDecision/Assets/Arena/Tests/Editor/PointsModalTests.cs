@@ -81,5 +81,37 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual(0, closed);
             Assert.IsNull(Raw("points.damage"));
         }
+
+        [Test]
+        public void IsOpen_TracksOpenAndClose()
+        {
+            var m = new PointsModal(_db, null);
+            Assert.IsFalse(m.IsOpen);
+            m.Open(); Assert.IsTrue(m.IsOpen);
+            m.DoCancel(); Assert.IsFalse(m.IsOpen);
+        }
+
+        [Test]
+        public void StoredBadValue_ShowsDefault_AndZeroIsAccepted()
+        {
+            using (var st = new SqliteSettings(_db)) { st.Set("points.crystal", "5000"); st.Set("points.kill", "abc"); }
+            var m = Open();
+            Assert.AreEqual("50", m.Fields[1].value); Assert.AreEqual("50", m.Fields[3].value);
+            Assert.IsTrue(m.Save.enabledSelf);
+            m.Fields[0].value = "0"; m.Validate();
+            Assert.IsTrue(m.Save.enabledSelf);
+        }
+
+        [Test]
+        public void UnreadableDb_OpensWithDefaultsAndMessage_SaveKeepsOpen()
+        {
+            var m = new PointsModal(Path.GetTempPath(), null); // a directory is not a database file
+            m.Open();
+            StringAssert.StartsWith("No se pudieron leer", m.Message);
+            Assert.AreEqual("10", m.Fields[0].value);
+            m.DoSave();
+            StringAssert.StartsWith("No se pudieron guardar", m.Message);
+            Assert.IsTrue(m.IsOpen);
+        }
     }
 }

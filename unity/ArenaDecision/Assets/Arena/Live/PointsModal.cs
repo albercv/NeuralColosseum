@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using ArenaDecision.Core.Game;
 using ArenaDecision.Storage;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace ArenaDecision.Live
@@ -13,6 +14,9 @@ namespace ArenaDecision.Live
         public readonly VisualElement Root = new VisualElement();
         public readonly TextField[] Fields = new TextField[5];
         public readonly Button Save, Reset, Cancel;
+        private readonly Label _msg = new Label();
+        public bool IsOpen => Root.style.display == DisplayStyle.Flex;
+        public string Message => _msg.text;
         private readonly string _db;
         private readonly Action _onClose;
         private static readonly string[] Labels = { "Ronda viva", "Cristal", "Daño (por punto de vida)", "Eliminar a un rival", "Último en pie" };
@@ -29,24 +33,31 @@ namespace ArenaDecision.Live
             for (int i = 0; i < 5; i++)
             {
                 var row = new VisualElement(); row.AddToClassList("menu-row");
-                var l = new Label(Labels[i]); l.AddToClassList("menu-label"); row.Add(l);
+                var l = new Label(Labels[i]); l.AddToClassList("points-label"); row.Add(l);
                 var f = new TextField(); f.AddToClassList("menu-seed");
                 f.RegisterValueChangedCallback(_ => Validate());
                 Fields[i] = f; row.Add(f); box.Add(row);
             }
+            _msg.AddToClassList("menu-status"); _msg.AddToClassList("menu-status--error"); box.Add(_msg);
             var buttons = new VisualElement(); buttons.AddToClassList("menu-row");
             Reset = Btn("menu-btn", "Restablecer", DoReset);
             Cancel = Btn("menu-btn", "Cancelar", DoCancel);
             Save = Btn("menu-start", "Guardar", DoSave);
             buttons.Add(Reset); buttons.Add(Cancel); buttons.Add(Save); box.Add(buttons);
+            Root.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { DoCancel(); e.StopPropagation(); } });
             Root.style.display = DisplayStyle.None;
         }
 
         /// <summary>Shows the modal with the saved values (defaults for missing/invalid ones).</summary>
         public void Open()
         {
-            Fill(WithStore(PointsSettings.Load));
+            _msg.text = "";
+            RulesConfig c;
+            try { c = WithStore(PointsSettings.Load); }
+            catch (Exception e) { c = RulesConfig.Default; _msg.text = "No se pudieron leer los puntos guardados: " + e.Message; }
+            Fill(c);
             Root.style.display = DisplayStyle.Flex;
+            Fields[0].Focus(); // keyboard stays inside the modal
         }
 
         public void DoReset() => Fill(RulesConfig.Default); // not saved until «Guardar»
@@ -63,7 +74,8 @@ namespace ArenaDecision.Live
             if (!Validate()) return;
             var c = RulesConfig.Default;
             c.RoundAlivePoints = V(0); c.CrystalPoints = V(1); c.PointsPerDamage = V(2); c.KillPoints = V(3); c.LastStandingPoints = V(4);
-            WithStore(s => { PointsSettings.Save(s, c); return c; });
+            try { WithStore(s => { PointsSettings.Save(s, c); return c; }); }
+            catch (Exception e) { _msg.text = "No se pudieron guardar: " + e.Message; return; } // stay open: nothing is lost
             DoCancel();
         }
 

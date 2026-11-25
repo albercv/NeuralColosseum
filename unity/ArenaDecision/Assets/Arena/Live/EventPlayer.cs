@@ -71,7 +71,7 @@ namespace ArenaDecision.Live
         public void OnHumanRequest(HumanRequest r)
         {
             List<KeyValuePair<char, string>> choices;
-            try { choices = SpanishText.Options(r.Question, r.State, RulesConfig.Default, _names); }
+            try { choices = SpanishText.Options(r.Question, r.State, r.Rules ?? RulesConfig.Default, _names); }
             catch (Exception) { choices = r.Question.Options.Select(o => new KeyValuePair<char, string>(o.Letter, SpanishText.Short(o, _names))).ToList(); }
             Q(new LiveItem { Kind = ItemKind.HumanChoice, FighterId = r.FighterId, Request = r, Choices = choices });
         }
