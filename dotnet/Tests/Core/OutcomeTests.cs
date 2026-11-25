@@ -90,5 +90,84 @@ namespace ArenaDecision.Tests.Core
             s.Fighters[1].Pos = Coord.Parse("a3");
             Assert.Contains("STATUS: LOW HP, in reach of 1 rival, fireball ready\n", FichaBuilder.Build(s, 0, RulesConfig.Default));
         }
+
+        private static MatchState ShoveState(int kevHp, bool known, TrapKind kind = TrapKind.Spikes)
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("KEV", "c4"));
+            s.Fighters[1].Hp = kevHp;
+            s.Traps.Add(new Trap(0, Coord.Parse("c5"), kind, Coord.Parse("b5")));
+            if (known) s.Fighters[0].KnownTraps.Add(0);
+            return s;
+        }
+
+        [Fact] public void Shove_KnownSpikes_CountsSpikeDamage()
+        {
+            Assert.Equal("Shove KEV north (2 AP, lands on c5 - KNOWN TRAP: spikes: 19 dmg (4 shove + 15 spikes), KEV hp 100 -> 81, +19 points)",
+                Desc(ShoveState(100, true), ActionKind.Shove));
+        }
+
+        [Fact] public void Shove_KnownSpikes_Kill()
+        {
+            Assert.Equal("Shove KEV north (2 AP, lands on c5 - KNOWN TRAP: spikes: 15 dmg (4 shove + 11 spikes), KEV hp 15 -> 0, ELIMINATES KEV, +65 points)",
+                Desc(ShoveState(15, true), ActionKind.Shove));
+        }
+
+        [Fact] public void Shove_UnknownTrap_StaysInvisible()
+        {
+            var d = Desc(ShoveState(15, false), ActionKind.Shove);
+            Assert.Equal("Shove KEV north (2 AP, lands on c5: 4 dmg, KEV hp 15 -> 11, +4 points)", d);
+            Assert.DoesNotContain("TRAP", d);
+            Assert.DoesNotContain("spikes", d);
+            // the engine really does more: the unknown trap is real
+            var s = ShoveState(15, false);
+            Rules.Apply(s, 0, Rules.LegalActions(s, 0, RulesConfig.Default).Single(a => a.Kind == ActionKind.Shove), RulesConfig.Default);
+            Assert.False(s.Fighters[1].Alive);
+        }
+
+        [Fact] public void Shove_KnownSpikes_MatchesEngine()
+        {
+            var s = ShoveState(100, true);
+            var a = Rules.LegalActions(s, 0, RulesConfig.Default).Single(x => x.Kind == ActionKind.Shove);
+            Rules.Apply(s, 0, a, RulesConfig.Default);
+            Assert.Equal(81, s.Fighters[1].Hp);
+            Assert.Equal(19, s.Fighters[0].Points);
+        }
+
+        [Fact] public void Shove_KnownPoison_NotesPoison()
+        {
+            Assert.Equal("Shove KEV north (2 AP, lands on c5 - KNOWN TRAP: poison: 4 dmg, KEV hp 100 -> 96, +4 points, then poisoned (-5 hp per round for 3 rounds))",
+                Desc(ShoveState(100, true, TrapKind.Poison), ActionKind.Shove));
+        }
+
+        [Fact] public void Shove_Kill_DoesNotLand_AndPrizeIsNamed()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c3"), ("KEV", "c4"));
+            s.Fighters[1].Hp = 3;
+            Assert.Equal("Shove KEV north (2 AP: 3 dmg, KEV hp 3 -> 0, ELIMINATES KEV, +53 points)", Desc(s, ActionKind.Shove));
+            s.Fighters[1].Hp = 100;
+            s.Prizes.Add(new Prize(Coord.Parse("c5"), PrizeKind.Crystal));
+            Assert.Equal("Shove KEV north (2 AP, lands on c5 - KEV takes the crystal: 4 dmg, KEV hp 100 -> 96, +4 points)", Desc(s, ActionKind.Shove));
+        }
+
+        [Fact] public void Fireball_DefendingTarget_AndSelfKill_AndAllKillNoBurn()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "a1"), ("KEV", "c2"));
+            s.Fighters[1].Defending = true;
+            Assert.Equal("Fireball centered on KEV (5 AP: KEV -7 (hp 100 -> 93), +7 points, burns 2 rounds)", Desc(s, ActionKind.Fireball));
+            var t = MatchState.ForTest(Open(5), ("A", "c2"), ("KEV", "c3"));
+            t.Fighters[0].Hp = 10; t.Fighters[1].Hp = 10;
+            Assert.Equal("Fireball centered on KEV (5 AP, also hits: you: KEV -10 (hp 10 -> 0, ELIMINATES KEV), you -10 (hp 10 -> 0, you die), +60 points)", Desc(t, ActionKind.Fireball));
+        }
+
+        [Fact] public void Danger_Plural_Boundary_AndWiring()
+        {
+            var s = MatchState.ForTest(Open(20), ("A", "a1"), ("K1", "a10"), ("K2", "a11"));
+            Assert.Equal(1, Outcome.Danger(s, s.Fighters[0], Coord.Parse("a1"), RulesConfig.Default)); // a10: 8 steps to a2 (counts); a11: 9 (does not)
+            s.Fighters[2].Pos = Coord.Parse("b9");
+            Assert.Equal(2, Outcome.Danger(s, s.Fighters[0], Coord.Parse("a1"), RulesConfig.Default));
+            Assert.Contains("STATUS: in reach of 2 rivals, fireball ready\n", FichaBuilder.Build(s, 0, RulesConfig.Default));
+            var w = MatchState.ForTest(ArenaMap.FromAscii(Enumerable.Repeat("...#.....", 9).ToArray()), ("A", "a1"), ("KEV", "e1"));
+            Assert.Equal("Move east (to b1) - no rival can reach you there", Desc(w, ActionKind.Move, Direction.East));
+        }
     }
 }

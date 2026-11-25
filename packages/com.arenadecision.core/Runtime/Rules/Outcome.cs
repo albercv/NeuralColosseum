@@ -13,7 +13,12 @@ namespace ArenaDecision.Core.Game
         public int Before { get; }
         public int After { get; }
         public bool Kills => After == 0;
-        public Hit(Fighter target, int dmg) { Target = target; Dmg = dmg; Before = target.Hp; After = target.Hp - dmg; }
+        /// <summary>Part of Dmg that came from a known spikes trap under a shoved fighter (0 otherwise).</summary>
+        public int SpikesDmg { get; }
+        /// <summary>A known poison trap under a shoved fighter that survives the hit.</summary>
+        public bool Poisons { get; }
+        public Hit(Fighter target, int dmg, int spikesDmg = 0, bool poisons = false)
+        { Target = target; Dmg = dmg; Before = target.Hp; After = target.Hp - dmg; SpikesDmg = spikesDmg; Poisons = poisons; }
         /// <summary>Points the actor earns: nothing for hurting itself.</summary>
         public int Points(int actorId, RulesConfig c) =>
             Target.Id == actorId ? 0 : Dmg * c.PointsPerDamage + (Kills ? c.KillPoints : 0);
@@ -35,9 +40,21 @@ namespace ArenaDecision.Core.Game
                 case ActionKind.Strike: return HitOn(t, c.StrikeDamage, false);
                 case ActionKind.HeavyStrike: return HitOn(t, c.HeavyStrikeDamage, true);
                 case ActionKind.Arrow: return HitOn(t, c.ArrowDamage, false);
-                case ActionKind.Shove: return HitOn(t, c.ShoveDamage, false);
+                case ActionKind.Shove: return Shove(a, s, t, c);
                 default: return null;
             }
+        }
+
+        // A shove also triggers the landing trap, but only a trap the actor knows is counted: an unknown one must stay invisible.
+        private static Hit Shove(GameAction a, MatchState s, Fighter t, RulesConfig c)
+        {
+            var h = HitOn(t, c.ShoveDamage, false);
+            if (h.Kills || !a.Dir.HasValue) return h;
+            var land = Rules.ShoveLanding(s, t, a.Dir.Value, c);
+            var trap = land == t.Pos ? null : s.Traps.FirstOrDefault(x => x.Pos == land && s.Fighters[a.ActorId].Knows(x));
+            if (trap == null) return h;
+            if (trap.Kind == TrapKind.Spikes) return new Hit(t, h.Dmg + System.Math.Min(c.SpikesDamage, h.After), System.Math.Min(c.SpikesDamage, h.After));
+            return trap.Kind == TrapKind.Poison ? new Hit(t, h.Dmg, 0, true) : h;
         }
 
         /// <summary>Everyone alive in the 3x3 around the target: the target first, then the actor, then by id.</summary>
@@ -54,15 +71,16 @@ namespace ArenaDecision.Core.Game
         {
             int budget = c.ActionPoints - c.StrikeCost;
             int n = 0;
+            int[,]? d = null; // one BFS from the cell serves every rival (distances are symmetric)
             foreach (var r in s.Alive)
             {
                 if (r.Id == me.Id) continue;
                 int man = r.Pos.Manhattan(cell);
                 if (man >= c.ArrowMinRange && man <= c.ArrowMaxRange && c.ArrowCost <= c.ActionPoints && LineOfSight.Clear(s.Map, r.Pos, cell)) { n++; continue; }
                 if (budget < 0) continue;
-                var d = MapGenerator.Distances(s.Map, r.Pos);
-                foreach (var nb in new[] { new Coord(cell.X + 1, cell.Y), new Coord(cell.X - 1, cell.Y), new Coord(cell.X, cell.Y + 1), new Coord(cell.X, cell.Y - 1) })
-                    if (s.Map.InBounds(nb) && d[nb.X, nb.Y] >= 0 && d[nb.X, nb.Y] <= budget) { n++; break; }
+                d ??= MapGenerator.Distances(s.Map, cell);
+                int k = d[r.Pos.X, r.Pos.Y]; // the cell is floor, so the best neighbour is one step closer
+                if (k >= 1 && k - 1 <= budget) n++;
             }
             return n;
         }

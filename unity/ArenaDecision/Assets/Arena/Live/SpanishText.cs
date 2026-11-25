@@ -62,7 +62,14 @@ namespace ArenaDecision.Live
                 }
                 case ActionKind.Strike: return "Golpe a " + N(t) + " (" + pa + (t.Defending ? " · se defiende: mitad de daño" : "") + HitText(a, s, c, N) + ")";
                 case ActionKind.HeavyStrike: return "Golpe pesado a " + N(t) + " (" + pa + " · atraviesa la defensa" + HitText(a, s, c, N) + ")";
-                case ActionKind.Shove: return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + " · cae en " + Rules.ShoveLanding(s, t, a.Dir.Value, c).Name + HitText(a, s, c, N) + ")";
+                case ActionKind.Shove:
+                {
+                    var land = Rules.ShoveLanding(s, t, a.Dir.Value, c);
+                    var prize = land != t.Pos ? s.Prizes.FirstOrDefault(x => x.Pos == land) : null;
+                    string takes = prize == null ? "" : " · " + N(t) + (prize.Kind == PrizeKind.Crystal ? " coge el cristal" : prize.Kind == PrizeKind.Potion ? " coge el frasco" : " coge energía");
+                    bool dies = Outcome.HitOn(t, c.ShoveDamage, false).Kills; // a target killed by the shove itself is not pushed
+                    return "Empujar a " + N(t) + " " + Toward(a.Dir.Value) + " (" + pa + (dies ? "" : " · cae en " + land.Name + takes) + HitText(a, s, c, N) + ")";
+                }
                 case ActionKind.Arrow: return "Flecha a " + N(t) + " (" + pa + " · distancia " + actor.Pos.Manhattan(t.Pos) + HitText(a, s, c, N) + ")";
                 case ActionKind.Fireball:
                 {
@@ -84,8 +91,9 @@ namespace ArenaDecision.Live
         private static string HitText(GameAction a, MatchState s, RulesConfig c, Func<Fighter, string> N)
         {
             var h = Outcome.Single(a, s, c);
-            return " · " + h.Dmg + " de daño: " + N(h.Target) + " " + h.Before + " → " + h.After
-                + (h.Kills ? ", ELIMINA a " + N(h.Target) : "") + ", +" + h.Points(a.ActorId, c) + " puntos";
+            return " · " + h.Dmg + " de daño" + (h.SpikesDmg > 0 ? " (" + (h.Dmg - h.SpikesDmg) + " empujón + " + h.SpikesDmg + " pinchos)" : "") + ": " + N(h.Target) + " " + h.Before + " → " + h.After
+                + (h.Kills ? ", ELIMINA a " + N(h.Target) : "") + ", +" + h.Points(a.ActorId, c) + " puntos"
+                + (h.Poisons ? ", luego envenenado (−" + c.PoisonDamage + " por ronda, " + c.PoisonRounds + " rondas)" : "");
         }
 
         // " · Flash −14 (30 → 16), tú −14 (61 → 47), +14 puntos, quema 2 rondas"
@@ -93,7 +101,7 @@ namespace ArenaDecision.Live
         {
             var hits = Outcome.Fireball(a, s, c);
             string Who(Fighter f) => f.Id == a.ActorId ? "tú" : N(f);
-            var parts = hits.Select(h => Who(h.Target) + " −" + h.Dmg + " (" + h.Before + " → " + h.After + (h.Kills ? ", ELIMINA a " + Who(h.Target) : "") + ")");
+            var parts = hits.Select(h => Who(h.Target) + " −" + h.Dmg + " (" + h.Before + " → " + h.After + (h.Kills ? (h.Target.Id == a.ActorId ? ", mueres" : ", ELIMINA a " + N(h.Target)) : "") + ")");
             return " · " + string.Join(", ", parts) + ", +" + hits.Sum(h => h.Points(a.ActorId, c)) + " puntos"
                 + (hits.Any(h => !h.Kills) ? ", quema " + c.BurnTurns + (c.BurnTurns == 1 ? " ronda" : " rondas") : "");
         }

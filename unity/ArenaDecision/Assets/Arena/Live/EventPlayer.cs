@@ -114,7 +114,10 @@ namespace ArenaDecision.Live
         {
             string text = SpanishText.Long(new DecisionOption(' ', "", m, ActionKind.Move), state, rules ?? RulesConfig.Default, names);
             int i = text.IndexOf(" · ", StringComparison.Ordinal);
-            return state.Fighters[m.ActorId].Pos.Step(m.Dir.Value).Name + (i >= 0 ? "\n" + text.Substring(i + 3) : "");
+            // Short risk wording on the button; the full text stays in the question.
+            string rest = i >= 0 ? text.Substring(i).Replace(" · ningún rival te alcanza", " · nadie te alcanza").Replace(" · te puede atacar 1 rival", " · 1 rival te ataca") : "";
+            rest = System.Text.RegularExpressions.Regex.Replace(rest, @" · te pueden atacar (\d+) rivales", " · $1 rivales te atacan").Substring(Math.Min(3, rest.Length));
+            return state.Fighters[m.ActorId].Pos.Step(m.Dir.Value).Name + (rest.Length > 0 ? "\n" + rest : "");
         }
 
         public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
@@ -303,6 +306,9 @@ namespace ArenaDecision.Live
             if (a < 0 || b <= a) return null;
             string inner = text.Substring(a + 1, b - a - 1), head = text.Substring(0, a).TrimEnd();
             int i = new[] { head.IndexOf(" a ", StringComparison.Ordinal), head.IndexOf(" sobre ", StringComparison.Ordinal) }.Where(x => x >= 0).DefaultIfEmpty(-1).Min();
+            // Compact for the pad button: the target list keeps the full text.
+            inner = System.Text.RegularExpressions.Regex.Replace(inner, @"(\d+ de daño(?: \([^)]*\))?): [^,]*? \d+ → (\d+)", "$1 → $2");
+            inner = System.Text.RegularExpressions.Regex.Replace(inner, @" · (?:[^·(),]+ −\d+ \([^)]*\)(?:, )?)+", " · ");
             return i >= 0 ? head.Substring(i + 1) + " · " + inner : inner;
         }
 

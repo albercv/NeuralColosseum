@@ -41,7 +41,10 @@ namespace ArenaDecision.Core.Game
                 case ActionKind.Shove:
                 {
                     var land = Rules.ShoveLanding(s, t!, Dir!.Value, c);
-                    return "Shove " + t!.Name + " " + d + " (" + Cost + " AP, lands on " + land.Name + (land != t.Pos ? TrapWarning(s, actor, land) : "") + HitText(s, c) + ")";
+                    bool dies = Outcome.HitOn(t, c.ShoveDamage, false).Kills; // a target killed by the shove itself is not pushed
+                    var prize = land != t.Pos ? s.Prizes.FirstOrDefault(x => x.Pos == land) : null;
+                    return "Shove " + t!.Name + " " + d + " (" + Cost + " AP" + (dies ? "" : ", lands on " + land.Name + (land != t.Pos ? TrapWarning(s, actor, land) : "")
+                        + (prize != null ? " - " + t.Name + " takes the " + prize.Kind.ToString().ToLowerInvariant() : "")) + HitText(s, c) + ")";
                 }
                 case ActionKind.Arrow:
                     return "Arrow at " + t!.Name + " (" + Cost + " AP, distance " + actor.Pos.Manhattan(t.Pos) + HitText(s, c) + ")";
@@ -75,8 +78,9 @@ namespace ArenaDecision.Core.Game
         private string HitText(MatchState s, RulesConfig c)
         {
             var h = Outcome.Single(this, s, c)!;
-            return ": " + h.Dmg + " dmg, " + h.Target.Name + " hp " + h.Before + " -> " + h.After
-                + (h.Kills ? ", ELIMINATES " + h.Target.Name : "") + ", +" + h.Points(ActorId, c) + " points";
+            return ": " + h.Dmg + " dmg" + (h.SpikesDmg > 0 ? " (" + (h.Dmg - h.SpikesDmg) + " shove + " + h.SpikesDmg + " spikes)" : "") + ", " + h.Target.Name + " hp " + h.Before + " -> " + h.After
+                + (h.Kills ? ", ELIMINATES " + h.Target.Name : "") + ", +" + h.Points(ActorId, c) + " points"
+                + (h.Poisons ? ", then poisoned (-" + c.PoisonDamage + " hp per round for " + c.PoisonRounds + " rounds)" : "");
         }
 
         // ": KEV -14 (hp 30 -> 16), you -14 (hp 61 -> 47), +14 points, burns 2 rounds"
@@ -84,7 +88,7 @@ namespace ArenaDecision.Core.Game
         {
             var hits = Outcome.Fireball(this, s, c);
             var parts = hits.Select(h => (h.Target.Id == ActorId ? "you" : h.Target.Name) + " -" + h.Dmg + " (hp " + h.Before + " -> " + h.After
-                + (h.Kills ? ", ELIMINATES " + (h.Target.Id == ActorId ? "you" : h.Target.Name) : "") + ")");
+                + (h.Kills ? (h.Target.Id == ActorId ? ", you die" : ", ELIMINATES " + h.Target.Name) : "") + ")");
             return ": " + string.Join(", ", parts) + ", +" + hits.Sum(h => h.Points(ActorId, c)) + " points"
                 + (hits.Any(h => !h.Kills) ? ", burns " + c.BurnTurns + (c.BurnTurns == 1 ? " round" : " rounds") : "");
         }

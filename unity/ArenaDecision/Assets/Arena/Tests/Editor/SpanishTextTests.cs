@@ -78,6 +78,42 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Golpe a KEV (2 PA · 5 de daño: KEV 5 → 0, ELIMINA a KEV, +55 puntos)", Long(s, ActionKind.Strike, null, 1, 2));
         }
 
+        private static MatchState ShoveState(bool known)
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", ".....", "....."), ("TÚ", "c3"), ("KEV", "c4"));
+            s.Traps.Add(new Trap(0, Coord.Parse("c5"), TrapKind.Spikes, Coord.Parse("b5")));
+            if (known) s.Fighters[0].KnownTraps.Add(0);
+            return s;
+        }
+
+        [Test]
+        public void Long_Shove_KnownSpikesCounted_UnknownInvisible()
+        {
+            Assert.AreEqual("Empujar a KEV hacia arriba (2 PA · cae en c5 · 19 de daño (4 empujón + 15 pinchos): KEV 100 → 81, +19 puntos)", Long(ShoveState(true), ActionKind.Shove, Direction.North, 1, 2));
+            Assert.AreEqual("Empujar a KEV hacia arriba (2 PA · cae en c5 · 4 de daño: KEV 100 → 96, +4 puntos)", Long(ShoveState(false), ActionKind.Shove, Direction.North, 1, 2));
+            var k = ShoveState(false);
+            k.Fighters[1].Hp = 3;
+            Assert.AreEqual("Empujar a KEV hacia arriba (2 PA · 3 de daño: KEV 3 → 0, ELIMINA a KEV, +53 puntos)", Long(k, ActionKind.Shove, Direction.North, 1, 2));
+        }
+
+        [Test]
+        public void Long_Fireball_SelfKill_SaysMueres()
+        {
+            var s = State();
+            s.Fighters[0].Hp = 10; s.Fighters[1].Hp = 10;
+            Assert.AreEqual("Bola de fuego sobre KEV (5 PA · también te alcanza a ti · KEV −10 (10 → 0, ELIMINA a KEV), tú −10 (10 → 0, mueres), +60 puntos)", Long(s, ActionKind.Fireball, null, 1, 5));
+        }
+
+        [Test]
+        public void MoveDetail_ShortRiskWording()
+        {
+            var far = MatchState.ForTest(ArenaMap.FromAscii(Enumerable.Repeat(new string('.', 20), 20).ToArray()), ("TÚ", "a1"), ("KEV", "t20"));
+            var mv = new GameAction(ActionKind.Move, 0, Direction.North, null, 1);
+            Assert.AreEqual("a2\nte acercas a KEV: 38 → 37 pasos · nadie te alcanza", MatchFeed.MoveDetail(far, mv, new[] { "TÚ", "KEV" }));
+            far.Fighters[1].Pos = Coord.Parse("a4");
+            Assert.AreEqual("a2\nte acercas a KEV: 3 → 2 pasos · 1 rival te ataca", MatchFeed.MoveDetail(far, mv, new[] { "TÚ", "KEV" }));
+        }
+
         [Test]
         public void Long_Move_NoRivalCanReachYou()
         {
@@ -248,10 +284,10 @@ namespace ArenaDecision.EditorTests
             var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c2"), ("KEV", "c3"));
             var names = new[] { "TÚ", "Flash" };
             string D(ActionKind k, Direction? dir) => EventPlayer.ActionDetail(SpanishText.Long(new DecisionOption('A', "x", new GameAction(k, 0, dir, 1, 3), k), s, RulesConfig.Default, names));
-            Assert.AreEqual("a Flash · 3 PA · distancia 1 · 9 de daño: Flash 100 → 91, +9 puntos", D(ActionKind.Arrow, null));
-            Assert.AreEqual("a Flash · 3 PA · 12 de daño: Flash 100 → 88, +12 puntos", D(ActionKind.Strike, null));
-            Assert.AreEqual("a Flash · 3 PA · atraviesa la defensa · 22 de daño: Flash 100 → 78, +22 puntos", D(ActionKind.HeavyStrike, null));
-            StringAssert.StartsWith("sobre Flash · 3 PA", D(ActionKind.Fireball, null));
+            Assert.AreEqual("a Flash · 3 PA · distancia 1 · 9 de daño → 91, +9 puntos", D(ActionKind.Arrow, null));
+            Assert.AreEqual("a Flash · 3 PA · 12 de daño → 88, +12 puntos", D(ActionKind.Strike, null));
+            Assert.AreEqual("a Flash · 3 PA · atraviesa la defensa · 22 de daño → 78, +22 puntos", D(ActionKind.HeavyStrike, null));
+            Assert.AreEqual("sobre Flash · 3 PA · también te alcanza a ti · +14 puntos, quema 2 rondas", D(ActionKind.Fireball, null)); // compact: the per-fighter list stays in the target list
             StringAssert.StartsWith("a Flash hacia la derecha · 3 PA · cae en", D(ActionKind.Shove, Direction.East));
             Assert.AreEqual("3 PA", EventPlayer.ActionDetail("Defenderse (3 PA)"));
         }
