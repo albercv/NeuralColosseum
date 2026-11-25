@@ -14,8 +14,8 @@ namespace ArenaDecisionEditor
         {
             var a = boot.AddComponent<PickupPrefabs>();
             a.material = AssetDatabase.LoadAssetAtPath<Material>("Assets/Arena/Live/Dungeon.mat") ?? throw new System.InvalidOperationException("Dungeon.mat missing: BoardArt.Assign runs first");
-            a.potion = M("bottle_A_green");
-            a.energy = M("bottle_B_green");
+            a.potion = M(PickupView.PotionModel);
+            a.energy = M(PickupView.EnergyModel);
             a.spikes = M("floor_tile_big_spikes");
             a.tile = M("floor_tile_small");
         }
