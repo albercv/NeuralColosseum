@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace ArenaDecision.Live
 {
-    public struct FighterSnap { public int Hp, Ap, Points, Poison, Exhausted, Bonus; public bool Alive; public Coord Pos; }
+    public struct FighterSnap { public int Hp, Ap, Points, Poison, Exhausted, Bonus; public bool Alive, HasKey, Legendary; public Coord Pos; }
 
     public enum ItemKind { Init, TurnStarting, TurnStarted, TurnFailed, Decision, Event, Result, Failed, HumanChoice }
 
@@ -113,7 +113,10 @@ namespace ArenaDecision.Live
         {
             string text = SpanishText.Long(new DecisionOption(' ', "", m, ActionKind.Move), state, rules ?? RulesConfig.Default, names);
             int i = text.IndexOf(" · ", StringComparison.Ordinal);
-            return state.Fighters[m.ActorId].Pos.Step(m.Dir.Value).Name + (i >= 0 ? "\n" + text.Substring(i + 3) : "");
+            // Short risk wording on the button; the full text stays in the question.
+            string rest = i >= 0 ? text.Substring(i).Replace(" · ningún rival te alcanza", " · nadie te alcanza").Replace(" · te puede atacar 1 rival", " · 1 rival te ataca") : "";
+            rest = System.Text.RegularExpressions.Regex.Replace(rest, @" · te pueden atacar (\d+) rivales", " · $1 rivales te atacan").Substring(Math.Min(3, rest.Length));
+            return state.Fighters[m.ActorId].Pos.Step(m.Dir.Value).Name + (rest.Length > 0 ? "\n" + rest : "");
         }
 
         public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
@@ -167,7 +170,7 @@ namespace ArenaDecision.Live
         }
 
         private FighterSnap[] Snap0() => _state == null ? null
-            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive, Pos = f.Pos, Poison = f.PoisonRoundsLeft, Exhausted = ShowExhausted(_exhaustedNow != null && _exhaustedNow[f.Id], f.ExhaustedTurnsLeft) ? 1 : 0, Bonus = f.BonusApNextTurn }).ToArray();
+            : _state.Fighters.Select(f => new FighterSnap { Hp = f.Hp, Ap = f.Ap, Points = f.Points, Alive = f.Alive, Pos = f.Pos, Poison = f.PoisonRoundsLeft, Exhausted = ShowExhausted(_exhaustedNow != null && _exhaustedNow[f.Id], f.ExhaustedTurnsLeft) ? 1 : 0, Bonus = f.BonusApNextTurn, HasKey = _state.KeyCarrierId == f.Id, Legendary = f.HasLegendaryWeapon }).ToArray();
     }
 
     /// <summary>
@@ -186,10 +189,11 @@ namespace ArenaDecision.Live
         private string[] _names;
         private float _busyUntil;
         private PickupView _pickups;
+        private ChestView _chest;
         private ArenaMap _map;
         private TrapSnap[] _trapsShown; // what the board shows now: a trap changes when its event plays, not when the batch state arrives
         private RulesConfig _rules = RulesConfig.Default;
-        private bool _aliveShown; // one «+N por seguir vivo» line per round
+        private bool _surviveShown; // one «+N por seguir vivo» line for all survivors
         private bool _choosing; // a human request is on screen: playback waits
         private HumanRequest _shown; // the request the panel belongs to
         private ActionPad _pad;
@@ -230,8 +234,9 @@ namespace ArenaDecision.Live
             _shots.Clear(); _quitAt = float.MaxValue;
             hud.Clear();
             view.Clear();
-            _map = null; _aliveShown = false; _trapsShown = null; _rules = RulesConfig.Default;
+            _map = null; _surviveShown = false; _trapsShown = null; _rules = RulesConfig.Default;
             if (_pickups != null) _pickups.Reset();
+            if (_chest != null) _chest.Reset();
         }
 
         public void QuitSoon() { if (_quitAtEnd) _quitAt = Time.time + 2f; }
@@ -307,10 +312,21 @@ namespace ArenaDecision.Live
         /// <summary>«Flecha a Flash (3 PA · distancia 9)» → «a Flash · 3 PA · distancia 9»: the target (and shove direction) first, then the parenthesis.</summary>
         public static string ActionDetail(string text)
         {
+            if (text.StartsWith("Abrir cofre (", StringComparison.Ordinal) && text.IndexOf("): ", StringComparison.Ordinal) is int oc && oc > 0)
+                return text.Substring(13, oc - 13) + " · " + text.Substring(oc + 3); // «2 PA · arma legendaria»: the contents sit after the parenthesis
             int a = text.IndexOf('('), b = text.LastIndexOf(')');
             if (a < 0 || b <= a) return null;
             string inner = text.Substring(a + 1, b - a - 1), head = text.Substring(0, a).TrimEnd();
             int i = new[] { head.IndexOf(" a ", StringComparison.Ordinal), head.IndexOf(" sobre ", StringComparison.Ordinal) }.Where(x => x >= 0).DefaultIfEmpty(-1).Min();
+            // Compact for the pad button: the target list keeps the full text.
+            inner = System.Text.RegularExpressions.Regex.Replace(inner, @"(\d+ de daño(?: \([^)]*\))?): [^,]*? \d+ → (\d+)", "$1 → $2");
+            // The human's own damage («tú», «mueres») and any kill must survive: a single target is picked straight from this line.
+            inner = System.Text.RegularExpressions.Regex.Replace(inner, @" · (?:[^·(),]+ −\d+ \([^)]*\)(?:, )?)+", m =>
+            {
+                var keep = System.Text.RegularExpressions.Regex.Matches(m.Value, @"[^·(),]+ −\d+ \([^)]*\)")
+                    .Cast<System.Text.RegularExpressions.Match>().Select(x => x.Value.Trim()).Where(x => x.StartsWith("tú ") || x.Contains("ELIMINA")).ToList();
+                return " · " + (keep.Count > 0 ? string.Join(", ", keep) + ", " : "");
+            });
             return i >= 0 ? head.Substring(i + 1) + " · " + inner : inner;
         }
 
@@ -331,9 +347,10 @@ namespace ArenaDecision.Live
                 case ItemKind.Init:
                     view.Build(it.Map, it.Names, it.Positions, human != null, humanId);
                     if (_pickups == null) { _pickups = new GameObject("Pickups").AddComponent<PickupView>(); _pickups.Init(view); } // scene root (not a child of the Bootstrap): ArenaView.Clear() wipes its children
-                    _pickups.Reset(); _map = it.Map; _trapsShown = null; _rules = it.Rules ?? RulesConfig.Default; ApplyTraps(it);
+                    if (_chest == null) { _chest = new GameObject("Chest").AddComponent<ChestView>(); _chest.Init(view); }
+                    _pickups.Reset(); _chest.Reset(); _map = it.Map; _trapsShown = null; _rules = it.Rules ?? RulesConfig.Default; ApplyTraps(it);
                     _names = it.Names;
-                    hud.Init(it.Names, it.Labels);
+                    hud.Init(it.Names, it.Labels, _rules.MaxRounds);
                     hud.SetFighters(it.Snap);
                     return 0;
                 case ItemKind.TurnStarting:
@@ -395,19 +412,18 @@ namespace ArenaDecision.Live
             _pickups.SetTraps(_trapsShown, v.Key, v.Value, _map, _rules.HintRange);
         }
 
-        /// <summary>The HUD line for an event: RoundAlive is one line per round (`aliveShown` is reset by RoundStarted), the rest come from SpanishText.Notice.</summary>
-        public static string NoticeFor(GameEvent e, IReadOnlyList<string> names, RulesConfig c, ref bool aliveShown, int humanId = -1)
+        /// <summary>The HUD line for an event: SurviveEnd comes once per survivor but shows as one line (`surviveShown`), the rest come from SpanishText.Notice (`humanId` = the seated human, for second person).</summary>
+        public static string NoticeFor(GameEvent e, IReadOnlyList<string> names, RulesConfig c, ref bool surviveShown, int humanId = -1)
         {
-            if (e.Kind == GameEventKind.RoundStarted) { aliveShown = false; return null; }
-            if (e.Kind != GameEventKind.RoundAlive) return SpanishText.Notice(e, names, c, humanId);
-            if (aliveShown) return null;
-            aliveShown = true;
-            return SpanishText.RoundAliveNotice(e.Amount ?? 0);
+            if (e.Kind != GameEventKind.SurviveEnd) return SpanishText.Notice(e, names, c, humanId);
+            if (surviveShown) return null;
+            surviveShown = true;
+            return SpanishText.SurviveEndNotice(e.Amount ?? 0);
         }
 
         private float PlayEvent(GameEvent e)
         {
-            if (_names != null) hud.Notice(NoticeFor(e, _names, _rules, ref _aliveShown, human != null ? humanId : -1));
+            if (_names != null) hud.Notice(NoticeFor(e, _names, _rules, ref _surviveShown, human != null ? humanId : -1));
             switch (e.Kind)
             {
                 case GameEventKind.RoundStarted:
@@ -431,6 +447,16 @@ namespace ArenaDecision.Live
                     return view.PlayPickup(e.ActorId);
                 case GameEventKind.TrapTriggered:
                     return e.Detail == "Spikes" ? 0 : view.Flinch(e.TargetId.Value); // spikes: the Damaged event that follows plays the hit
+                case GameEventKind.ChestSpawned:
+                    if (_chest != null) _chest.Apply(e);
+                    return 0;
+                case GameEventKind.KeyTaken:
+                case GameEventKind.ChestOpened:
+                    if (_chest != null) _chest.Apply(e);
+                    return view.PlayPickup(e.ActorId);
+                case GameEventKind.KeyDropped:
+                    if (_chest != null) _chest.Apply(e);
+                    return 0;
                 case GameEventKind.TurnStarted:
                     view.SetActive(e.ActorId); // a guard ends before a burn tick of this turn shows
                     return 0;

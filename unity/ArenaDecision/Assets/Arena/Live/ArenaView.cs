@@ -72,6 +72,8 @@ namespace ArenaDecision.Live
         public float PlayPickup(int id) { Init(); return _fighters.PlayPickup(id); }
         public float Flinch(int id) { Init(); return _fighters.Flinch(id); }
         public void Eliminate(int id) { Init(); _fighters.Eliminate(id); }
+        /// <summary>World position of a fighter's feet (the key floats over its carrier).</summary>
+        public Vector3 FighterPosition(int id) { Init(); return id >= 0 && id < _fighters.Count ? _fighters.PositionOf(id) : Vector3.zero; }
 
         // After the bodies' slide: the camera follows the fighter's position of this very frame.
         private void LateUpdate()

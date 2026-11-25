@@ -14,7 +14,7 @@ namespace ArenaDecision.Core.Running
     /// <summary>Plays one whole level-1 match: preload, think clock, questions, actions, store and observer.</summary>
     public sealed class MatchRunner
     {
-        public const string RulesVersion = "m2-2026-11-25";
+        public const string RulesVersion = "m3-2026-11-25";
 
         private readonly RulesConfig _rules;
         private readonly IMatchStore _store;

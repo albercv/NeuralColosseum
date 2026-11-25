@@ -10,6 +10,7 @@ namespace ArenaDecision.Live
         public float[] obstacleScale;    // footprint scale of each obstacle so it fills one cell
         public float[] obstacleHeight;   // extra height factor on top of the footprint scale
         public GameObject torch;         // torch_lit
+        public GameObject chest, key;    // chest_gold and key (ChestView)
         public GameObject[] props;       // outside edge dressing
         public Material material;        // dungeon_texture atlas
     }

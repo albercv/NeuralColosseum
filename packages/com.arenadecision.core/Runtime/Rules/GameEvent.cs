@@ -6,7 +6,9 @@ namespace ArenaDecision.Core.Game
     public enum GameEventKind
     {
         RoundStarted, TurnStarted, Moved, Damaged, Pushed, Defended, Healed, Burned, BurnTick, Eliminated, TurnEnded, LevelEnded,
-        PrizeSpawned, PrizeTaken, TrapTriggered, TrapsDetected, PoisonTick, RoundAlive
+        PrizeSpawned, PrizeTaken, TrapTriggered, TrapsDetected, PoisonTick, RoundAlive,
+        // m3: RoundAlive is no longer emitted (kept so old stored matches still deserialize).
+        SurviveEnd, ChestSpawned, KeyTaken, KeyDropped, ChestOpened
     }
 
     public sealed class GameEvent

@@ -56,13 +56,56 @@ namespace ArenaDecision.Core.Game
                 for (int y = 0; y < s.Map.Height; y++)
                 {
                     var c = new Coord(x, y);
-                    if (!s.Map.IsWall(c) && s.At(c) == null && s.Prizes.All(p => p.Pos != c) && s.Traps.All(t => t.Pos != c && t.HintPos != c)) free.Add(c);
+                    if (!s.Map.IsWall(c) && s.At(c) == null && s.Prizes.All(p => p.Pos != c) && s.Traps.All(t => t.Pos != c && t.HintPos != c)
+                        && s.Chest?.Pos != c && s.KeyPos != c) free.Add(c);
                 }
             if (free.Count == 0) return false;
             var prize = new Prize(free[rng.NextInt(free.Count)], RandomKind(rng));
             s.Prizes.Add(prize);
             s.Events.Add(new GameEvent(GameEventKind.PrizeSpawned, s.Round, -1, null, null, prize.Pos, null, prize.Kind.ToString()));
             return true;
+        }
+
+        /// <summary>Spawn round of the chest, drawn in [min(10, ceil(2R/3)), max(that, R-2)] for MaxRounds R.</summary>
+        public static int DrawChestRound(RulesConfig c, SeededRng rng)
+        {
+            int lo = System.Math.Min(10, (2 * c.MaxRounds + 2) / 3), hi = System.Math.Max(lo, c.MaxRounds - 2);
+            return lo + rng.NextInt(hi - lo + 1);
+        }
+
+        /// <summary>
+        /// Spawns the one chest (random free cell whose blocking keeps the floor connected) with its contents, and the key on a free cell at least
+        /// ChestKeyMinSteps path steps from it; emits ChestSpawned (To = chest, From = key, Detail = contents). Free = floor, no fighter, prize, trap,
+        /// trap hint, chest or key. Returns false (nothing happens) when no such pair exists.
+        /// </summary>
+        public static bool TrySpawnChest(MatchState s, RulesConfig c, SeededRng rng)
+        {
+            s.ChestSpawned = true; // one attempt per match
+            var free = new List<Coord>();
+            for (int x = 0; x < s.Map.Size; x++)
+                for (int y = 0; y < s.Map.Height; y++)
+                {
+                    var p = new Coord(x, y);
+                    if (!s.Map.IsWall(p) && s.At(p) == null && s.Prizes.All(z => z.Pos != p) && s.Traps.All(t => t.Pos != p && t.HintPos != p)) free.Add(p);
+                }
+            var start = s.Alive.FirstOrDefault()?.Pos;
+            if (free.Count < 2 || start == null) return false;
+            int Reach(Coord? blocked) { int n = 0; foreach (int d in MapGenerator.Distances(s.Map, start.Value, blocked)) if (d >= 0) n++; return n; }
+            int open = Reach(null);
+            rng.Shuffle(free);
+            foreach (var cell in free)
+            {
+                if (Reach(cell) != open - 1) continue; // blocking it would cut the floor (or it is unreachable)
+                var dist = MapGenerator.Distances(s.Map, cell, cell);
+                var keys = free.Where(k => k != cell && dist[k.X, k.Y] >= c.ChestKeyMinSteps).ToList();
+                if (keys.Count == 0) continue;
+                var key = keys[rng.NextInt(keys.Count)];
+                var contents = (ChestContent)rng.NextInt(3);
+                s.Chest = new Chest(cell, contents); s.KeyPos = key;
+                s.Events.Add(new GameEvent(GameEventKind.ChestSpawned, s.Round, -1, null, key, cell, null, contents.ToString()));
+                return true;
+            }
+            return false;
         }
 
         private static PrizeKind RandomKind(SeededRng rng)

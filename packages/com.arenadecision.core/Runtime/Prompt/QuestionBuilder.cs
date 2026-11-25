@@ -31,6 +31,8 @@ namespace ArenaDecision.Core.Prompt
     public static class QuestionBuilder
     {
         public const int MaxOptions = 26;
+        /// <summary>Option texts are cut here (never reached by real games: the longest Move option with three hints is far shorter).</summary>
+        public const int MaxOptionChars = 400;
 
         public static ActionQuestionPlan ForActions(MatchState s, IReadOnlyList<GameAction> legal, RulesConfig c, SeededRng shuffleRng)
         {
@@ -57,7 +59,7 @@ namespace ArenaDecision.Core.Prompt
             var opts = list.Select((x, i) =>
             {
                 var o = make(x);
-                return new DecisionOption((char)('A' + i), o.Text, o.Action, o.Kind);
+                return new DecisionOption((char)('A' + i), o.Text.Length > MaxOptionChars ? o.Text.Substring(0, MaxOptionChars - 3) + "..." : o.Text, o.Action, o.Kind);
             }).ToList();
             return new DecisionQuestion(name, instr, opts);
         }
@@ -73,6 +75,7 @@ namespace ArenaDecision.Core.Prompt
                 case ActionKind.Arrow: return "Shoot an arrow";
                 case ActionKind.Fireball: return "Cast a fireball";
                 case ActionKind.Detect: return "Detect traps";
+                case ActionKind.OpenChest: return "Open chest";
                 default: return k.ToString();
             }
         }

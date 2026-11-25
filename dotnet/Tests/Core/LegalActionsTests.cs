@@ -113,15 +113,15 @@ namespace ArenaDecision.Tests.Core
         {
             var s = MatchState.ForTest(Open(5), ("A", "c1"), ("KEV", "c2"), ("CLEF", "d2"));
             var d = Descs(s);
-            Assert.Contains("Move east (to d1) - away from KEV: 1 -> 2 steps", d);
-            Assert.Contains("Strike KEV (2 AP)", d);
-            Assert.Contains("Heavy strike KEV (4 AP, ignores defense)", d);
-            Assert.Contains("Shove KEV north (2 AP, lands on c4)", d);
+            Assert.Contains("Move east (to d1) - away from KEV: 1 -> 2 steps; 2 rivals can attack you there", d);
+            Assert.Contains("Strike KEV (2 AP: 12 dmg, KEV hp 100 -> 88, +12 points)", d);
+            Assert.Contains("Heavy strike KEV (4 AP, ignores defense: 22 dmg, KEV hp 100 -> 78, +22 points)", d);
+            Assert.Contains("Shove KEV north (2 AP, lands on c4: 4 dmg, KEV hp 100 -> 96, +4 points)", d);
             Assert.Contains("Defend (3 AP, half damage until your next turn)", d);
             Assert.Contains("End turn (10 AP left unused)", d);
-            Assert.Contains("Fireball centered on KEV (5 AP, also hits: you, CLEF)", d);
+            Assert.Contains("Fireball centered on KEV (5 AP, also hits: you, CLEF: KEV -14 (hp 100 -> 86), you -14 (hp 100 -> 86), CLEF -14 (hp 100 -> 86), +28 points, burns 2 rounds)", d);
             s.Fighters[1].Defending = true;
-            Assert.Contains("Strike KEV (2 AP) - KEV is defending, half damage", Descs(s));
+            Assert.Contains("Strike KEV (2 AP - KEV is defending, half damage: 6 dmg, KEV hp 100 -> 94, +6 points)", Descs(s));
             s.Fighters[0].Hp = 50;
             Assert.Contains("Heal (3 AP, +25 hp, potions left 0)", Descs(s));
         }
@@ -130,8 +130,8 @@ namespace ArenaDecision.Tests.Core
         public void Describe_MoveHint_CloserAndAway()
         {
             var s = MatchState.ForTest(Open(5), ("A", "c3"), ("KEV", "c5"));
-            Assert.Equal("Move north (to c4) - closer to KEV: 2 -> 1 steps", Move(s, Direction.North));
-            Assert.Equal("Move east (to d3) - away from KEV: 2 -> 3 steps", Move(s, Direction.East));
+            Assert.Equal("Move north (to c4) - closer to KEV: 2 -> 1 steps; 1 rival can attack you there", Move(s, Direction.North));
+            Assert.Equal("Move east (to d3) - away from KEV: 2 -> 3 steps; 1 rival can attack you there", Move(s, Direction.East));
         }
 
         [Fact]
@@ -139,25 +139,25 @@ namespace ArenaDecision.Tests.Core
         {
             // Wall column with a gap only on the bottom row: b3 -> d3 is Manhattan 2 but 6 steps by path.
             var s = MatchState.ForTest(ArenaMap.FromAscii("..#..", "..#..", "..#..", "..#..", "....."), ("A", "b3"), ("KEV", "d3"));
-            Assert.Equal("Move south (to b2) - closer to KEV: 6 -> 5 steps", Move(s, Direction.South));
-            Assert.Equal("Move north (to b4) - away from KEV: 6 -> 7 steps", Move(s, Direction.North));
+            Assert.Equal("Move south (to b2) - closer to KEV: 6 -> 5 steps; 1 rival can attack you there", Move(s, Direction.South));
+            Assert.Equal("Move north (to b4) - away from KEV: 6 -> 7 steps; 1 rival can attack you there", Move(s, Direction.North));
         }
 
         [Fact]
         public void Describe_MoveHint_PicksNearestRivalByPath_AndNoHintWithoutAliveRival()
         {
             var s = MatchState.ForTest(Open(5), ("A", "c3"), ("FAR", "a5"), ("NEAR", "e3"));
-            Assert.Equal("Move east (to d3) - closer to NEAR: 2 -> 1 steps", Move(s, Direction.East));
+            Assert.Equal("Move east (to d3) - closer to NEAR: 2 -> 1 steps; 2 rivals can attack you there", Move(s, Direction.East));
             s.Fighters[1].Alive = false; s.Fighters[2].Alive = false;
-            Assert.Equal("Move north (to c4)", Move(s, Direction.North));
+            Assert.Equal("Move north (to c4) - no rival can reach you there", Move(s, Direction.North));
         }
 
         [Fact]
         public void Describe_MoveHint_TieGoesToLowerId()
         {
             var s = MatchState.ForTest(Open(5), ("A", "c3"), ("KEV", "c5"), ("CLEF", "c1")); // both 2 steps away
-            Assert.Equal("Move north (to c4) - closer to KEV: 2 -> 1 steps", Move(s, Direction.North));
-            Assert.Equal("Move south (to c2) - away from KEV: 2 -> 3 steps", Move(s, Direction.South));
+            Assert.Equal("Move north (to c4) - closer to KEV: 2 -> 1 steps; 2 rivals can attack you there", Move(s, Direction.North));
+            Assert.Equal("Move south (to c2) - away from KEV: 2 -> 3 steps; 2 rivals can attack you there", Move(s, Direction.South));
         }
 
         [Fact]
@@ -165,7 +165,7 @@ namespace ArenaDecision.Tests.Core
         {
             // WALL is Manhattan 2 away but 6 steps by path; OPEN is Manhattan 3 and 3 steps: the hint must name OPEN.
             var s = MatchState.ForTest(ArenaMap.FromAscii("..#..", "..#..", "..#..", "..#..", "....."), ("A", "b3"), ("WALL", "d3"), ("OPEN", "a5"));
-            Assert.Equal("Move north (to b4) - closer to OPEN: 3 -> 2 steps", Move(s, Direction.North));
+            Assert.Equal("Move north (to b4) - closer to OPEN: 3 -> 2 steps; 2 rivals can attack you there", Move(s, Direction.North));
         }
 
         [Fact]
@@ -186,10 +186,10 @@ namespace ArenaDecision.Tests.Core
         {
             var s = MatchState.ForTest(Open(5), ("A", "a1"), ("KEV", "b1"), ("PPLX", "e1"));
             s.Fighters[2].Pos = Coord.Parse("c1"); // adjacent behind KEV: the shove cannot move him at all, so he stays on b1
-            Assert.Contains("Shove KEV east (2 AP, lands on b1)", Descs(s));
+            Assert.Contains("Shove KEV east (2 AP, lands on b1: 4 dmg, KEV hp 100 -> 96, +4 points)", Descs(s));
             s.Fighters[2].Pos = Coord.Parse("d1");
-            Assert.Contains("Shove KEV east (2 AP, lands on c1)", Descs(s));
-            Assert.Contains("Arrow at PPLX (3 AP, distance 3)", Descs(s));
+            Assert.Contains("Shove KEV east (2 AP, lands on c1: 4 dmg, KEV hp 100 -> 96, +4 points)", Descs(s));
+            Assert.Contains("Arrow at PPLX (3 AP, distance 3: 9 dmg, PPLX hp 100 -> 91, +9 points)", Descs(s));
         }
 
         [Fact]
@@ -197,12 +197,12 @@ namespace ArenaDecision.Tests.Core
         {
             var s = MatchState.ForTest(Open(5), ("A", "c3"), ("KEV", "c5"));
             s.Prizes.Add(new Prize(Coord.Parse("e3"), PrizeKind.Crystal));
-            Assert.Equal("Move east (to d3) - away from KEV: 2 -> 3 steps; closer to crystal at e3: 2 -> 1 steps", Move(s, Direction.East));
-            Assert.Equal("Move north (to c4) - closer to KEV: 2 -> 1 steps; away from crystal at e3: 2 -> 3 steps", Move(s, Direction.North));
+            Assert.Equal("Move east (to d3) - away from KEV: 2 -> 3 steps; closer to crystal at e3: 2 -> 1 steps; 1 rival can attack you there", Move(s, Direction.East));
+            Assert.Equal("Move north (to c4) - closer to KEV: 2 -> 1 steps; away from crystal at e3: 2 -> 3 steps; 1 rival can attack you there", Move(s, Direction.North));
             s.Traps.Add(new Trap(0, Coord.Parse("c4"), TrapKind.Spikes, Coord.Parse("b4")));
             Assert.DoesNotContain("TRAP", Move(s, Direction.North)); // hidden
             s.Fighters[0].KnownTraps.Add(0);
-            Assert.EndsWith("; away from crystal at e3: 2 -> 3 steps - KNOWN TRAP: spikes", Move(s, Direction.North));
+            Assert.Equal("Move north (to c4) - closer to KEV: 2 -> 1 steps; away from crystal at e3: 2 -> 3 steps; 1 rival can attack you there - KNOWN TRAP: spikes", Move(s, Direction.North));
         }
 
         [Fact]
@@ -220,9 +220,9 @@ namespace ArenaDecision.Tests.Core
         {
             var s = MatchState.ForTest(Open(5), ("A", "c3"), ("KEV", "c4"));
             s.Traps.Add(new Trap(0, Coord.Parse("c5"), TrapKind.Poison, Coord.Parse("b5")));
-            Assert.Contains("Shove KEV north (2 AP, lands on c5)", Descs(s));
+            Assert.Contains("Shove KEV north (2 AP, lands on c5: 4 dmg, KEV hp 100 -> 96, +4 points)", Descs(s));
             s.Fighters[0].KnownTraps.Add(0);
-            Assert.Contains("Shove KEV north (2 AP, lands on c5 - KNOWN TRAP: poison)", Descs(s));
+            Assert.Contains("Shove KEV north (2 AP, lands on c5 - KNOWN TRAP: poison: 4 dmg, KEV hp 100 -> 96, +4 points, then poisoned (-5 hp per round for 3 rounds))", Descs(s));
         }
 
         [Fact]
@@ -241,7 +241,7 @@ namespace ArenaDecision.Tests.Core
             var s = MatchState.ForTest(Open(5), ("A", "c3"), ("B", "c5"));
             s.Fighters[1].Alive = false;
             s.Prizes.Add(new Prize(Coord.Parse("e3"), PrizeKind.Energy));
-            Assert.Equal("Move east (to d3) - closer to energy at e3: 2 -> 1 steps", Move(s, Direction.East));
+            Assert.Equal("Move east (to d3) - closer to energy at e3: 2 -> 1 steps; no rival can reach you there", Move(s, Direction.East));
             var walled = ArenaMap.FromAscii("...#.", "....#", ".....", ".....", ".....");
             var s2 = MatchState.ForTest(walled, ("A", "c3"), ("B", "c1"));
             s2.Prizes.Add(new Prize(Coord.Parse("e5"), PrizeKind.Crystal)); // enclosed

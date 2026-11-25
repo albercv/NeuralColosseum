@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Linq;
 using ArenaDecision.Core.Grid;
 
@@ -31,31 +32,36 @@ namespace ArenaDecision.Core.Game
             switch (Kind)
             {
                 case ActionKind.Move:
-                    return "Move " + d + " (to " + actor.Pos.Step(Dir!.Value).Name + ")" + MoveHints(s, actor) + TrapWarning(s, actor, actor.Pos.Step(Dir!.Value));
+                    return "Move " + d + " (to " + actor.Pos.Step(Dir!.Value).Name + ")" + MoveHints(s, actor, c) + TrapWarning(s, actor, actor.Pos.Step(Dir!.Value));
                 case ActionKind.Strike:
-                    return "Strike " + t!.Name + " (" + Cost + " AP)"
-                        + (t.Defending ? " - " + t.Name + " is defending, half damage" : "");
+                    return "Strike " + t!.Name + " (" + Cost + " AP"
+                        + (t.Defending ? " - " + t.Name + " is defending, half damage" : "") + HitText(s, c) + ")";
                 case ActionKind.HeavyStrike:
-                    return "Heavy strike " + t!.Name + " (" + Cost + " AP, ignores defense)";
+                    return "Heavy strike " + t!.Name + " (" + Cost + " AP, ignores defense" + HitText(s, c) + ")";
                 case ActionKind.Shove:
                 {
                     var land = Rules.ShoveLanding(s, t!, Dir!.Value, c);
-                    return "Shove " + t!.Name + " " + d + " (" + Cost + " AP, lands on " + land.Name + (land != t.Pos ? TrapWarning(s, actor, land) : "") + ")";
+                    bool dies = Outcome.HitOn(t!, Rules.Weapon(actor, c.ShoveDamage), false).Kills; // a target killed by the shove itself is not pushed
+                    var prize = land != t!.Pos ? s.Prizes.FirstOrDefault(x => x.Pos == land) : null;
+                    return "Shove " + t!.Name + " " + d + " (" + Cost + " AP" + (dies ? "" : ", lands on " + land.Name + (land != t.Pos ? TrapWarning(s, actor, land) : "")
+                        + (prize != null ? " - " + t.Name + " takes the " + prize.Kind.ToString().ToLowerInvariant() : "")) + HitText(s, c) + ")";
                 }
                 case ActionKind.Arrow:
-                    return "Arrow at " + t!.Name + " (" + Cost + " AP, distance " + actor.Pos.Manhattan(t.Pos) + ")";
+                    return "Arrow at " + t!.Name + " (" + Cost + " AP, distance " + actor.Pos.Manhattan(t.Pos) + HitText(s, c) + ")";
                 case ActionKind.Fireball:
                 {
                     var also = s.Alive.Where(f => f.Id != t!.Id && f.Pos.Chebyshev(t.Pos) <= 1)
                         .OrderBy(f => f.Id != actor.Id).ThenBy(f => f.Id)
                         .Select(f => f.Id == actor.Id ? "you" : f.Name).ToList();
                     return "Fireball centered on " + t!.Name + " (" + Cost + " AP"
-                        + (also.Count > 0 ? ", also hits: " + string.Join(", ", also) : "") + ")";
+                        + (also.Count > 0 ? ", also hits: " + string.Join(", ", also) : "") + FireballText(s, c) + ")";
                 }
                 case ActionKind.Defend:
                     return "Defend (" + Cost + " AP, half damage until your next turn)";
                 case ActionKind.Heal:
-                    return "Heal (" + Cost + " AP" + (actor.Hp < c.MaxHp || actor.PoisonRoundsLeft == 0 ? ", +" + c.HealAmount + " hp" : "") + (actor.PoisonRoundsLeft > 0 ? ", cures poison" : "") + ", potions left " + (actor.Potions - 1) + ")";
+                    return "Heal (" + Cost + " AP" + (Math.Min(c.HealAmount, c.MaxHp - actor.Hp) > 0 ? ", +" + Math.Min(c.HealAmount, c.MaxHp - actor.Hp) + " hp" : "") + (actor.PoisonRoundsLeft > 0 ? ", cures poison" : "") + ", potions left " + (actor.Potions - 1) + ")";
+                case ActionKind.OpenChest:
+                    return "Open chest (" + Cost + " AP): " + ChestText.Option(s.Chest!.Contents, c, actor);
                 case ActionKind.Detect:
                     return "Detect traps (" + Cost + " AP, reveals traps within " + c.DetectRange + " cells)";
                 default:
@@ -70,23 +76,55 @@ namespace ArenaDecision.Core.Game
             return tr == null ? "" : " - KNOWN TRAP: " + tr.Kind.ToString().ToLowerInvariant();
         }
 
-        private string MoveHints(MatchState s, Fighter actor)
+        // ": 6 dmg, KEV hp 30 -> 24, +6 points" (kill: "hp 6 -> 0, ELIMINATES KEV, +56 points").
+        private string HitText(MatchState s, RulesConfig c)
+        {
+            var h = Outcome.Single(this, s, c)!;
+            return ": " + h.Dmg + " dmg" + (h.SpikesDmg > 0 ? " (" + (h.Dmg - h.SpikesDmg) + " shove + " + h.SpikesDmg + " spikes)" : "") + ", " + h.Target.Name + " hp " + h.Before + " -> " + h.After
+                + (h.Kills ? ", ELIMINATES " + h.Target.Name : "") + ", +" + h.Points(ActorId, c) + " points"
+                + (h.Poisons ? ", then poisoned (-" + c.PoisonDamage + " hp per round for " + c.PoisonRounds + " rounds)" : "");
+        }
+
+        // ": KEV -14 (hp 30 -> 16), you -14 (hp 61 -> 47), +14 points, burns 2 rounds"
+        private string FireballText(MatchState s, RulesConfig c)
+        {
+            var hits = Outcome.Fireball(this, s, c);
+            var parts = hits.Select(h => (h.Target.Id == ActorId ? "you" : h.Target.Name) + " -" + h.Dmg + " (hp " + h.Before + " -> " + h.After
+                + (h.Kills ? (h.Target.Id == ActorId ? ", you die" : ", ELIMINATES " + h.Target.Name) : "") + ")");
+            return ": " + string.Join(", ", parts) + ", +" + hits.Sum(h => h.Points(ActorId, c)) + " points"
+                + (hits.Any(h => !h.Kills) ? ", burns " + c.BurnTurns + (c.BurnTurns == 1 ? " round" : " rounds") : "");
+        }
+
+        private string MoveHints(MatchState s, Fighter actor, RulesConfig c)
         {
             var parts = new System.Collections.Generic.List<string>();
             if (MoveHint.For(s, this) is MoveHint h) parts.Add(HintText(h.Rival.Name, h.Before, h.After));
             var dest = actor.Pos.Step(Dir!.Value);
             if (s.Map.InBounds(dest) && s.Prizes.Count > 0)
             {
-                var from = MapGenerator.Distances(s.Map, actor.Pos);
+                var from = MapGenerator.Distances(s.Map, actor.Pos, s.Chest?.Pos);
                 var p = s.Prizes.Where(x => from[x.Pos.X, x.Pos.Y] >= 0)
                     .OrderBy(x => from[x.Pos.X, x.Pos.Y]).ThenBy(x => x.Pos.X).ThenBy(x => x.Pos.Y).FirstOrDefault();
                 if (p != null)
                 {
-                    int after = MapGenerator.Distances(s.Map, p.Pos)[dest.X, dest.Y];
+                    int after = MapGenerator.Distances(s.Map, p.Pos, s.Chest?.Pos)[dest.X, dest.Y];
                     if (after >= 0) parts.Add(HintText(p.Kind.ToString().ToLowerInvariant() + " at " + p.Pos.Name, from[p.Pos.X, p.Pos.Y], after));
                 }
             }
-            return parts.Count == 0 ? "" : " - " + string.Join("; ", parts);
+            // Key on the floor: head for it; carrying it: head for the chest.
+            Coord? goal = s.KeyCarrierId == actor.Id ? s.Chest?.Pos : s.KeyPos;
+            if (goal is Coord g && s.Map.InBounds(dest))
+            {
+                var d = MapGenerator.Distances(s.Map, g, s.Chest?.Pos); // symmetric: steps from the goal
+                int toChest = s.KeyCarrierId == actor.Id ? 1 : 0; // the chest cell is blocked: count steps to a cell next to it
+                int before = d[actor.Pos.X, actor.Pos.Y], after = d[dest.X, dest.Y];
+                if (before >= 0) before = System.Math.Max(0, before - toChest);
+                if (after >= 0) after = System.Math.Max(0, after - toChest);
+                if (before >= 0 && after >= 0) parts.Add(HintText((s.KeyCarrierId == actor.Id ? "the chest at " : "the key at ") + g.Name, before, after));
+            }
+            int danger = Outcome.Danger(s, actor, dest, c);
+            parts.Add(danger == 0 ? "no rival can reach you there" : danger + (danger == 1 ? " rival" : " rivals") + " can attack you there");
+            return " - " + string.Join("; ", parts);
         }
 
         private static string HintText(string what, int before, int after) =>
@@ -107,7 +145,7 @@ namespace ArenaDecision.Core.Game
         {
             if (move.Kind != ActionKind.Move || !move.Dir.HasValue) return null;
             var actor = s.Fighters[move.ActorId];
-            var fromActor = MapGenerator.Distances(s.Map, actor.Pos); // one BFS ranks every rival
+            var fromActor = MapGenerator.Distances(s.Map, actor.Pos, s.Chest?.Pos); // one BFS ranks every rival
             Fighter? best = null; int bestSteps = 0;
             foreach (var r in s.Fighters)
             {
@@ -118,7 +156,7 @@ namespace ArenaDecision.Core.Game
             if (best == null) return null;
             var dest = actor.Pos.Step(move.Dir.Value);
             if (!s.Map.InBounds(dest)) return null;
-            int after = MapGenerator.Distances(s.Map, best.Pos)[dest.X, dest.Y]; // steps from the rival: symmetric
+            int after = MapGenerator.Distances(s.Map, best.Pos, s.Chest?.Pos)[dest.X, dest.Y]; // steps from the rival: symmetric
             return after < 0 ? null : new MoveHint(best, bestSteps, after);
         }
     }

@@ -26,10 +26,11 @@ namespace ArenaDecision.Tests.Core
 
         [Fact] public void Defaults_AndPointsText()
         {
-            Assert.Equal("roundAlive=10;crystal=50;damage=1;kill=50;lastStanding=50", C.PointsText());
-            var c = new RulesConfig { RoundAlivePoints = 7, CrystalPoints = 3, PointsPerDamage = 2, KillPoints = 0, LastStandingPoints = 9 };
-            Assert.Equal("roundAlive=7;crystal=3;damage=2;kill=0;lastStanding=9", c.PointsText());
-            Assert.Equal("m2-2026-11-25", ArenaDecision.Core.Running.MatchRunner.RulesVersion);
+            Assert.Equal("surviveEnd=50;crystal=50;damage=1;kill=50;lastStanding=50;chestTreasure=150;rounds=15", C.PointsText());
+            var c = new RulesConfig { SurviveEndPoints = 7, CrystalPoints = 3, PointsPerDamage = 2, KillPoints = 0, LastStandingPoints = 9, ChestTreasurePoints = 4 };
+            Assert.Equal("surviveEnd=7;crystal=3;damage=2;kill=0;lastStanding=9;chestTreasure=4;rounds=15", c.PointsText());
+            Assert.Equal(2, C.OpenChestCost); Assert.Equal(6, C.ChestKeyMinSteps);
+            Assert.Equal("m3-2026-11-25", ArenaDecision.Core.Running.MatchRunner.RulesVersion);
         }
 
         // ---- prizes ----
@@ -206,10 +207,10 @@ namespace ArenaDecision.Tests.Core
             var kill = Assert.Single(s.Events, x => x.Kind == GameEventKind.Eliminated);
             Assert.Equal(0, kill.ActorId);
             Assert.Equal(50, kill.Amount);
-            // shove 4 + poison 4 + kill 50 + round alive 10 + last standing 50
-            Assert.Equal(4 + 4 + 50 + 10 + 50, s.Fighters[0].Points);
+            // shove 4 + poison 4 + kill 50 + survive end 50 + last standing 50
+            Assert.Equal(4 + 4 + 50 + 50 + 50, s.Fighters[0].Points);
             Assert.Equal(0, s.Fighters[1].Points);
-            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.RoundAlive && x.ActorId == 1);
+            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.SurviveEnd && x.ActorId == 1);
         }
 
         [Fact] public void Heal_RemovesPoison()
@@ -231,8 +232,8 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(90, b.Hp);
             int burn = s.Events.FindIndex(x => x.Kind == GameEventKind.BurnTick);
             int poison = s.Events.FindIndex(x => x.Kind == GameEventKind.PoisonTick);
-            int alive = s.Events.FindIndex(x => x.Kind == GameEventKind.RoundAlive);
-            Assert.True(burn >= 0 && burn < poison && poison < alive);
+            Assert.True(burn >= 0 && burn < poison);
+            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.RoundAlive || x.Kind == GameEventKind.SurviveEnd);
         }
 
         // ---- detect ----
@@ -274,13 +275,18 @@ namespace ArenaDecision.Tests.Core
 
         // ---- points ----
 
-        [Fact] public void RoundAlive_PaysEachSurvivorPerRound_WithConfiguredValue()
+        [Fact] public void NoPerRoundPoints_SurviveEndPaidOnceAtTheEnd_WithConfiguredValue()
         {
-            var c = new RulesConfig { RoundAlivePoints = 7, MaxRounds = 3 };
+            var c = new RulesConfig { SurviveEndPoints = 7, MaxRounds = 3 };
             var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "f6"));
             Run(new MatchEngine(s, c, new SeededRng(7)));
-            Assert.All(s.Fighters, f => Assert.Equal(21, f.Points));
-            Assert.Equal(6, s.Events.Count(x => x.Kind == GameEventKind.RoundAlive && x.Amount == 7));
+            Assert.All(s.Fighters, f => Assert.Equal(7, f.Points));
+            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.RoundAlive);
+            var paid = s.Events.Where(x => x.Kind == GameEventKind.SurviveEnd).ToList();
+            Assert.Equal(2, paid.Count);
+            Assert.All(paid, x => Assert.Equal(7, x.Amount));
+            Assert.Equal(GameEventKind.LevelEnded, s.Events.Last().Kind);
+            Assert.True(s.Events.IndexOf(paid.Last()) < s.Events.Count - 1);
         }
 
         [Fact] public void KillPointsZero_StillPaysDamage()
@@ -295,7 +301,7 @@ namespace ArenaDecision.Tests.Core
 
         // ---- fix round 1 ----
 
-        [Fact] public void LastTurnKill_PaysRoundAliveToSurvivor()
+        [Fact] public void LastTurnKill_PaysSurviveEndThenLastStandingToSurvivor()
         {
             var s = MatchState.ForTest(Open(5), ("A", "c2"), ("B", "c3"));
             var e = new MatchEngine(s, C, new SeededRng(7));
@@ -305,8 +311,8 @@ namespace ArenaDecision.Tests.Core
             Do(s, second, ActionKind.Strike, first);
             e.EndTurn();
             Assert.True(e.LevelOver);
-            Assert.Equal(10 + 50 + 10 + 50, s.Fighters[second].Points);
-            Assert.Single(s.Events, x => x.Kind == GameEventKind.RoundAlive);
+            Assert.Equal(10 + 50 + 50 + 50, s.Fighters[second].Points);
+            Assert.Single(s.Events, x => x.Kind == GameEventKind.SurviveEnd);
             Assert.Equal(0, s.Fighters[first].Points);
         }
 
@@ -402,7 +408,7 @@ namespace ArenaDecision.Tests.Core
             var b = s2.Fighters[e.TurnOrder[0]]; var a = s2.Fighters[e.TurnOrder[1]];
             b.Hp = 5; b.BurnTurnsLeft = 2; b.BurnSourceId = a.Id;
             Assert.Null(e.BeginNextTurn());
-            Assert.Equal(5 * 2 + 50 + 10 + 9, a.Points);
+            Assert.Equal(5 * 2 + 50 + 50 + 9, a.Points); // damage + kill + survive end + last standing
         }
 
         [Fact] public void SpawnCap_CountsPlayers_NotSurvivors()
@@ -449,12 +455,12 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(GameEventKind.RoundStarted, s.Events[0].Kind);
         }
 
-        [Fact] public void RoundAliveZero_EmitsNoEvent()
+        [Fact] public void SurviveEndZero_EmitsNoEvent()
         {
-            var c = new RulesConfig { RoundAlivePoints = 0, MaxRounds = 2 };
+            var c = new RulesConfig { SurviveEndPoints = 0, MaxRounds = 2 };
             var s = MatchState.ForTest(Open(6), ("A", "a1"), ("B", "f6"));
             Run(new MatchEngine(s, c, new SeededRng(7)));
-            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.RoundAlive);
+            Assert.DoesNotContain(s.Events, x => x.Kind == GameEventKind.SurviveEnd);
         }
 
         // ---- placement ----

@@ -21,6 +21,8 @@ namespace ArenaDecision.Core.Game
         public int PoisonSourceId { get; set; } = -1;
         public int ExhaustedTurnsLeft { get; set; }
         public int BonusApNextTurn { get; set; }
+        /// <summary>From the chest: strike, heavy strike, shove and arrow deal double damage.</summary>
+        public bool HasLegendaryWeapon { get; set; }
         public bool Alive { get; set; } = true;
         public int Points { get; set; }
         public Dictionary<int, int> DamageTakenFrom { get; } = new Dictionary<int, int>();
