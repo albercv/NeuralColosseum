@@ -322,6 +322,7 @@ El orden siguiente lo detalla el plan: trampas, puzzles y diplomacia; arte, anim
 Para el primer hito bastan los pequeños (nimble-v3, pplx-decider-flash y tev1, unos 15 GB). Caben juntos en memoria, así que no hay recargas entre turnos.
 
 6. **Mapa del nivel 1 más grande (2026-11-25).** Tras la primera prueba a mano («el mapa es demasiado pequeño»): 12×12 con 2–4 jugadores y 12 + (jugadores − 4) de lado con más, hasta 16×16 con 8; muros = lado² / 8 (la misma densidad del 12,5 %). Puntos de salida, separación y conectividad no cambian. La versión de reglas pasa a `m1.1-2026-11-25`.
+7. **Mapas aún más grandes y salidas aleatorias (2026-11-25).** Lado 16 + máx(0, jugadores − 4) (de 16×16 a 20×20); muros = lado² / 8. Las salidas son celdas aleatorias de todo el mapa, a distancia Manhattan ≥ 6 entre sí y sin muros a distancia Chebyshev ≤ 1; el suelo sigue conectado.
 7. **Frase de objetivo y pistas de movimiento (2026-11-25).** Con TEV1-0.8B eligiendo «End turn» 27 de 28 veces y PPLX-DECIDER-FLASH-4B yendo y viniendo entre g7 y h7, se vio que los modelos no distinguen qué movimiento los acerca a un rival, porque la opción solo nombraba la casilla destino. Medido en vivo con 3 modelos: solo la frase de objetivo los hacía alejarse con más seguridad; la frase **más** una nota en cada movimiento («closer to KEV: 10 -> 9 steps», «away from…», «same distance to…») hizo que los 3 eligieran uno que acerca. Reglas: la ficha dice «GOAL: win the match in as few rounds as possible…», la cabecera pone «R{n} of {máx}», la pregunta de acción pide «the action that gets you closest to winning soon», «Terminar turno» muestra los PA sin usar y el rival de la pista es el más cercano **por camino** (pasos rodeando muros, empate al id menor). Las distancias de flecha, bola de fuego y la tabla RIVAL siguen siendo Manhattan. El texto en español del panel humano lleva la misma pista (misma función del núcleo).
 
 ## 13. Lo que queda en manos del constructor
@@ -338,5 +339,3 @@ Para el primer hito bastan los pequeños (nimble-v3, pplx-decider-flash y tev1, 
 - **Disco**: tras el roster (unos 71 GB) y Unity (15–20 GB) quedan unos 25 GB libres. Mitigación: no descargar más modelos sin quitar otros.
 - **Ruido en el ranking** por la suerte y los pactos. Mitigación: semillas, rotación del orden y muchas partidas.
 - **Arte**: los packs gratuitos pueden no cubrir todas las animaciones (§10.5).
-
-7. **Mapas aún más grandes y salidas aleatorias (2026-11-25).** Lado 16 + máx(0, jugadores − 4) (de 16×16 a 20×20); muros = lado² / 8. Las salidas son celdas aleatorias de todo el mapa, a distancia Manhattan ≥ 6 entre sí y sin muros a distancia Chebyshev ≤ 1; el suelo sigue conectado.
