@@ -31,7 +31,7 @@ dotnet run --project dotnet/Cli -- probe --model tev1:4b-nvfp4
 2. Menú `Arena/Build Live Scene`.
 3. Genera el jugador con `ArenaEditorTools.BuildPlayer` (menú `Arena/Build macOS Player`; por línea de comandos `-executeMethod ArenaDecisionEditor.ArenaEditorTools.BuildPlayer -quit`). Sale en `unity/Build/ArenaDecision.app`.
 
-Argumentos del jugador: `-arenaRoster`, `-arenaSeed`, `-arenaDb`, `-arenaScreenshots`, `-arenaQuitAtEnd` (y `-arenaOllama` para otra dirección de Ollama).
+Argumentos del jugador: `-arenaRoster`, `-arenaSeed`, `-arenaDb`, `-arenaScreenshots`, `-arenaQuitAtEnd` (y `-arenaOllama` para otra dirección de Ollama). Con `-arenaRoster` la partida usa los puntos iniciales; añade `-arenaUseSavedPoints` para usar los guardados en «Puntos…».
 
 ```
 open -n unity/Build/ArenaDecision.app --args -arenaRoster "ollama:tev1:4b-nvfp4,random,simple" -arenaSeed 1 -arenaScreenshots /tmp/arena -arenaQuitAtEnd
