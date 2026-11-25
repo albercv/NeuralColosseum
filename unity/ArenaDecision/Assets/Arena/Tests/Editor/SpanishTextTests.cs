@@ -67,8 +67,20 @@ namespace ArenaDecision.EditorTests
             var s = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c2"), ("KEV", "c4"));
             Assert.AreEqual("Mover arriba (a c3) · te acercas a KEV: 2 → 1 pasos", Long(s, ActionKind.Move, Direction.North, null, 1));
             Assert.AreEqual("Mover abajo (a c1) · te alejas de KEV: 2 → 3 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
-            StringAssert.StartsWith("Mover izquierda (a b2)", Long(s, ActionKind.Move, Direction.West, null, 1));
-            StringAssert.StartsWith("Mover derecha (a d2)", Long(s, ActionKind.Move, Direction.East, null, 1));
+            Assert.AreEqual("Mover izquierda (a b2) · te alejas de KEV: 2 → 3 pasos", Long(s, ActionKind.Move, Direction.West, null, 1));
+            Assert.AreEqual("Mover derecha (a d2) · te alejas de KEV: 2 → 3 pasos", Long(s, ActionKind.Move, Direction.East, null, 1));
+        }
+
+        private static string Short(ActionKind k, Direction dir, int? target) =>
+            SpanishText.Short(new DecisionOption('A', "x", new GameAction(k, 0, dir, target, 1), k), new[] { "TÚ", "KEV", "PPLX" });
+
+        [Test]
+        public void Short_MoveAndShove_UseSpanishDirections()
+        {
+            Assert.AreEqual("Mover arriba", Short(ActionKind.Move, Direction.North, null));
+            Assert.AreEqual("Mover izquierda", Short(ActionKind.Move, Direction.West, null));
+            Assert.AreEqual("Empujar a KEV hacia arriba", Short(ActionKind.Shove, Direction.North, 1));
+            Assert.AreEqual("Empujar a KEV hacia la derecha", Short(ActionKind.Shove, Direction.East, 1));
         }
 
         [Test]
@@ -76,7 +88,21 @@ namespace ArenaDecision.EditorTests
         {
             var s = State();
             var o = new DecisionOption('A', "x", new GameAction(ActionKind.Strike, 0, null, 1, 2), ActionKind.Strike);
-            Assert.AreEqual("Golpe a Flash (2 PA)", SpanishText.Long(o, s, RulesConfig.Default, new[] { "TÚ", "Flash", "Azar" }));
+            var names = new[] { "TÚ", "Flash", "Azar" };
+            Assert.AreEqual("Golpe a Flash (2 PA)", SpanishText.Long(o, s, RulesConfig.Default, names));
+            var fire = new DecisionOption('B', "x", new GameAction(ActionKind.Fireball, 0, null, 1, 5), ActionKind.Fireball);
+            Assert.AreEqual("Bola de fuego sobre Flash (5 PA · también te alcanza a ti)", SpanishText.Long(fire, s, RulesConfig.Default, names));
+            var far = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c1"), ("KEV", "c3"));
+            var mv = new DecisionOption('C', "x", new GameAction(ActionKind.Move, 0, Direction.North, null, 1), ActionKind.Move);
+            Assert.AreEqual("Mover arriba (a c2) · te acercas a Flash: 2 → 1 pasos", SpanishText.Long(mv, far, RulesConfig.Default, names));
+        }
+
+        [Test]
+        public void Options_UseDisplayNames()
+        {
+            var q = new DecisionQuestion("q", "i", new List<DecisionOption> { new DecisionOption('A', "x", new GameAction(ActionKind.Strike, 0, null, 1, 2), ActionKind.Strike) });
+            var o = SpanishText.Options(q, State(), RulesConfig.Default, new[] { "TÚ", "Flash", "Azar" });
+            Assert.AreEqual("Golpe a Flash (2 PA)", o.Single().Value);
         }
 
         [Test]

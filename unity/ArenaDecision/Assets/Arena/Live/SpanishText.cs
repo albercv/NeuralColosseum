@@ -28,7 +28,7 @@ namespace ArenaDecision.Live
                 case ActionKind.HeavyStrike: return a == null ? "Golpe pesado…" : "Golpe pesado a " + t;
                 case ActionKind.Arrow: return a == null ? "Flecha…" : "Flecha a " + t;
                 case ActionKind.Fireball: return a == null ? "Bola de fuego…" : "Bola de fuego sobre " + t;
-                case ActionKind.Shove: return a == null ? "Empujar…" : "Empujar a " + t + " " + Toward(a.Dir.Value);
+                case ActionKind.Shove: return a == null ? "Empujar…" : "Empujar a " + t + (a.Dir is Direction sd ? " " + Toward(sd) : "");
                 case ActionKind.Defend: return "Defenderse";
                 case ActionKind.Heal: return "Curarse";
                 case ActionKind.EndTurn: return "Terminar turno";

@@ -63,7 +63,7 @@ namespace ArenaDecision.Live
             var head = Add(left, "card-head");
             _cardDot = AddLabel(head, "dot", "");
             _cardName = AddLabel(head, "card-name", "");
-            _cardModel = AddLabel(left, "stat", "");
+            _cardModel = AddLabel(left, "card-model", "");
             _hp = AddLabel(left, "stat", "");
             var apRow = Add(left, "ap-row");
             _ap = AddLabel(apRow, "stat", "");

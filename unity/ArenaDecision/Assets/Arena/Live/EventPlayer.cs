@@ -42,7 +42,6 @@ namespace ArenaDecision.Live
         private MatchState _state;   // runner thread only
         private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
         private readonly string[] _display, _labels;
-        private Dictionary<string, string> _byCanonical;
 
         internal MatchFeed(EventPlayer p, int gen, string[] display = null, string[] labels = null) { _p = p; _gen = gen; _display = display; _labels = labels; }
 
@@ -52,8 +51,6 @@ namespace ArenaDecision.Live
         {
             _state = s;
             _names = _display != null && _display.Length == s.Fighters.Count ? _display : s.Fighters.Select(f => f.Name).ToArray();
-            _byCanonical = new Dictionary<string, string>();
-            for (int i = 0; i < _names.Length; i++) _byCanonical[s.Fighters[i].Name] = _names[i];
             Q(new LiveItem
             {
                 Kind = ItemKind.Init, Map = s.Map, Names = _names, Labels = _labels,
@@ -98,7 +95,7 @@ namespace ArenaDecision.Live
 
         public void Finish(MatchResult r)
         {
-            var winners = r.Seats.Where(x => x.Rank == 1).Select(x => _byCanonical != null && _byCanonical.TryGetValue(x.Name, out var n) ? n : x.Name);
+            var winners = r.Seats.Where(x => x.Rank == 1).Select(x => _names[x.Seat]);
             Q(new LiveItem { Kind = ItemKind.Result, Text = string.Join(" y ", winners) });
         }
 
