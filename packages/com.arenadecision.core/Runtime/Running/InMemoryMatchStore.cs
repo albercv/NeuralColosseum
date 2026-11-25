@@ -13,7 +13,7 @@ namespace ArenaDecision.Core.Running
         public sealed class MatchRow
         {
             public long Id; public long BatchId; public ulong Seed; public string RulesVersion = "";
-            public IReadOnlyList<string> SeatNames = new string[0];
+            public IReadOnlyList<string> SeatNames = new string[0]; public string PointsText = "";
         }
         public sealed class TurnRow
         {
@@ -38,9 +38,9 @@ namespace ArenaDecision.Core.Running
 
         public long BeginBatch(string label) { var r = new BatchRow { Id = ++_next, Label = label }; Batches.Add(r); return r.Id; }
 
-        public long BeginMatch(long batchId, ulong seed, string rulesVersion, IReadOnlyList<string> seatNames)
+        public long BeginMatch(long batchId, ulong seed, string rulesVersion, IReadOnlyList<string> seatNames, string pointsText)
         {
-            var r = new MatchRow { Id = ++_next, BatchId = batchId, Seed = seed, RulesVersion = rulesVersion, SeatNames = seatNames };
+            var r = new MatchRow { Id = ++_next, BatchId = batchId, Seed = seed, RulesVersion = rulesVersion, SeatNames = seatNames, PointsText = pointsText };
             Matches.Add(r); return r.Id;
         }
 

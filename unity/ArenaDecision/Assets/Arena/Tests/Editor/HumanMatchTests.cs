@@ -23,7 +23,7 @@ namespace ArenaDecision.EditorTests
             private readonly Dictionary<long, int> _turnFighter = new Dictionary<long, int>();
             public bool Ended;
             public long BeginBatch(string label) => 1;
-            public long BeginMatch(long batchId, ulong seed, string rulesVersion, IReadOnlyList<string> seatNames) => 1;
+            public long BeginMatch(long batchId, ulong seed, string rulesVersion, IReadOnlyList<string> seatNames, string pointsText) => 1;
             public long RecordTurn(long matchId, int round, int fighterId, TimeSpan load) { long id = _turnFighter.Count + 1; _turnFighter[id] = fighterId; return id; }
             public void RecordDecision(long turnId, int step, DecisionQuestion q, BrainChoice c, TimeSpan think, string error) => Decisions.Add((_turnFighter[turnId], step, c?.Letter, error));
             public void FinishTurn(long turnId, TimeSpan think, bool failed, string error) { }

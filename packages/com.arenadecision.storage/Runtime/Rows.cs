@@ -21,6 +21,14 @@ namespace ArenaDecision.Storage
         [Column("started_at")] public string StartedAt { get; set; } = "";
         [Column("ended_at")] public string? EndedAt { get; set; }
         [Column("event_hash")] public string? EventHash { get; set; }
+        [Column("points_config")] public string? PointsConfig { get; set; }
+    }
+
+    [Table("settings")]
+    public sealed class SettingRow
+    {
+        [PrimaryKey, Column("key")] public string Key { get; set; } = "";
+        [Column("value")] public string Value { get; set; } = "";
     }
 
     [Table("seats")]

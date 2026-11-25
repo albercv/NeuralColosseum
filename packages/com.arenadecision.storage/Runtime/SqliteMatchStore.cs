@@ -34,9 +34,9 @@ namespace ArenaDecision.Storage
             _db.Insert(r); return r.Id;
         }
 
-        public long BeginMatch(long batchId, ulong seed, string rulesVersion, IReadOnlyList<string> seatNames)
+        public long BeginMatch(long batchId, ulong seed, string rulesVersion, IReadOnlyList<string> seatNames, string pointsText)
         {
-            var m = new MatchRow { BatchId = batchId, Seed = seed.ToString(CultureInfo.InvariantCulture), RulesVersion = rulesVersion, StartedAt = Now() };
+            var m = new MatchRow { BatchId = batchId, Seed = seed.ToString(CultureInfo.InvariantCulture), RulesVersion = rulesVersion, StartedAt = Now(), PointsConfig = pointsText };
             _db.RunInTransaction(() =>
             {
                 _db.Insert(m);
@@ -103,6 +103,9 @@ namespace ArenaDecision.Storage
         public IReadOnlyList<ResultRow> Results(long batchId) =>
             _db.Query<ResultRow>(
                 "SELECT r.* FROM results r JOIN matches m ON m.id = r.match_id WHERE m.batch_id = ? ORDER BY r.match_id, r.seat", batchId);
+
+        public IReadOnlyList<MatchRow> Matches(long batchId) =>
+            _db.Query<MatchRow>("SELECT * FROM matches WHERE batch_id = ? ORDER BY id", batchId);
 
         public void Dispose() => _db.Dispose();
     }

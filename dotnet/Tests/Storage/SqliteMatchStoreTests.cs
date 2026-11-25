@@ -65,6 +65,49 @@ namespace ArenaDecision.Tests.Storage
             finally { Cleanup(path); }
         }
 
+        [Fact]
+        public void Settings_RoundTripAcrossReopen_AndBadValuesFallBackPerKey()
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                using (var s = new SqliteSettings(path))
+                {
+                    Assert.Null(s.Get("x"));
+                    var c = RulesConfig.Default; c.RoundAlivePoints = 7; c.CrystalPoints = 0; c.PointsPerDamage = 1000; c.KillPoints = 3; c.LastStandingPoints = 9;
+                    PointsSettings.Save(s, c);
+                    s.Set("x", "1"); s.Set("x", "2");
+                }
+                using (var s = new SqliteSettings(path))
+                {
+                    Assert.Equal("2", s.Get("x"));
+                    var c = PointsSettings.Load(s);
+                    Assert.Equal("roundAlive=7;crystal=0;damage=1000;kill=3;lastStanding=9", c.PointsText());
+                    s.Set("points.roundAlive", "-1"); s.Set("points.crystal", "abc"); s.Set("points.damage", "1001");
+                    s.Set("points.kill", "12.5"); // lastStanding stays valid
+                    Assert.Equal("roundAlive=10;crystal=50;damage=1;kill=50;lastStanding=9", PointsSettings.Load(s).PointsText());
+                }
+                using (var s = new SqliteSettings(path + ".none"))
+                    Assert.Equal(RulesConfig.Default.PointsText(), PointsSettings.Load(s).PointsText());
+            }
+            finally { Cleanup(path); Cleanup(path + ".none"); }
+        }
+
+        [Fact]
+        public async Task Match_StoresPointsConfig()
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                var cfg = RulesConfig.Default; cfg.CrystalPoints = 77;
+                using (var store = new SqliteMatchStore(path))
+                    await new MatchRunner(cfg, store, null, TimeSpan.FromSeconds(5)).RunAsync(store.BeginBatch("b"), 5UL, Bots(), CancellationToken.None);
+                using var db = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly);
+                Assert.Equal("roundAlive=10;crystal=77;damage=1;kill=50;lastStanding=50", db.ExecuteScalar<string>("select points_config from matches"));
+            }
+            finally { Cleanup(path); }
+        }
+
         private static void Cleanup(string path)
         {
             foreach (var f in new[] { path, path + "-wal", path + "-shm" }) if (File.Exists(f)) File.Delete(f);
