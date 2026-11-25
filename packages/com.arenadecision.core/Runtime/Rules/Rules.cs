@@ -41,6 +41,7 @@ namespace ArenaDecision.Core.Game
             }
             if (!me.Defending) Add(ActionKind.Defend, null, null, c.DefendCost);
             if (me.Potions > 0 && me.Hp < c.MaxHp) Add(ActionKind.Heal, null, null, c.HealCost);
+            Add(ActionKind.Detect, null, null, c.DetectCost);
             list.Add(new GameAction(ActionKind.EndTurn, me.Id, null, null, 0));
             return list;
         }

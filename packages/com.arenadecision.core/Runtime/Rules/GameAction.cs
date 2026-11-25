@@ -57,6 +57,8 @@ namespace ArenaDecision.Core.Game
                     return "Defend (" + Cost + " AP, half damage until your next turn)";
                 case ActionKind.Heal:
                     return "Heal (" + Cost + " AP, +" + c.HealAmount + " hp, potions left " + (actor.Potions - 1) + ")";
+                case ActionKind.Detect:
+                    return "Detect traps (" + Cost + " AP, reveals traps within " + c.DetectRange + " cells)";
                 default:
                     return actor.Ap > 0 ? "End turn (" + actor.Ap + " AP left unused)" : "End turn";
             }

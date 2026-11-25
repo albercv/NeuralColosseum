@@ -53,7 +53,7 @@ namespace ArenaDecision.Tests.Core
             for (int i = 0; i < 6; i++) { if (e.BeginNextTurn() == null) break; e.EndTurn(); }
             Assert.Equal(90, b.Hp);
             Assert.Equal(0, b.BurnTurnsLeft);
-            Assert.Equal(10, s.Fighters[0].Points);
+            Assert.Equal(30, s.Fighters[0].Points); // 10 burn damage + 2 rounds alive
             Assert.Equal(2, s.Events.Count(x => x.Kind == GameEventKind.BurnTick));
         }
 
@@ -69,7 +69,7 @@ namespace ArenaDecision.Tests.Core
             Assert.False(b.Alive);
             Assert.True(e.LevelOver);
             Assert.Null(e.BeginNextTurn());
-            Assert.Equal(5 + 100 + 50, a.Points);
+            Assert.Equal(5 + 50 + 50, a.Points);
             Assert.Single(s.Events, x => x.Kind == GameEventKind.LevelEnded);
             int elim = s.Events.FindIndex(x => x.Kind == GameEventKind.Eliminated);
             Assert.Equal(1, s.Events.Count(x => x.Kind == GameEventKind.Eliminated));
@@ -108,7 +108,7 @@ namespace ArenaDecision.Tests.Core
             while (e.BeginNextTurn() != null) { e.EndTurn(); turns++; }
             Assert.Equal(30, turns);
             Assert.True(e.LevelOver);
-            Assert.All(s.Fighters, f => Assert.Equal(0, f.Points));
+            Assert.All(s.Fighters, f => Assert.Equal(150, f.Points)); // 15 rounds alive
             var end = Assert.Single(s.Events, x => x.Kind == GameEventKind.LevelEnded);
             Assert.Equal(-1, end.ActorId);
             Assert.Equal(15, s.Events.Count(x => x.Kind == GameEventKind.RoundStarted));

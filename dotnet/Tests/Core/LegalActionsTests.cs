@@ -102,7 +102,7 @@ namespace ArenaDecision.Tests.Core
             {
                 ActionKind.Move, ActionKind.Move, ActionKind.Move,
                 ActionKind.Strike, ActionKind.HeavyStrike, ActionKind.Shove,
-                ActionKind.Fireball, ActionKind.Defend, ActionKind.Heal, ActionKind.EndTurn
+                ActionKind.Fireball, ActionKind.Defend, ActionKind.Heal, ActionKind.Detect, ActionKind.EndTurn
             }, Kinds(s));
             Assert.Equal(new[] { Direction.East, Direction.South, Direction.West },
                 Rules.LegalActions(s, 0, RulesConfig.Default).Where(a => a.Kind == ActionKind.Move).Select(a => a.Dir!.Value));

@@ -29,9 +29,27 @@ namespace ArenaDecision.Core.Game
         public int HealCost { get; set; } = 3;
         public int HealAmount { get; set; } = 25;
         public int PointsPerDamage { get; set; } = 1;
-        public int KillPoints { get; set; } = 100;
+        public int KillPoints { get; set; } = 50;
         public int LastStandingPoints { get; set; } = 50;
+        public int RoundAlivePoints { get; set; } = 10;
+        public int CrystalPoints { get; set; } = 50;
+        public int DetectCost { get; set; } = 3;
+        public int DetectRange { get; set; } = 2;
+        public int HintRange { get; set; } = 3;
+        public int SpikesDamage { get; set; } = 15;
+        public int PoisonDamage { get; set; } = 5;
+        public int PoisonRounds { get; set; } = 3;
+        public int ExhaustedAp { get; set; } = 5;
+        public int ExhaustedTurns { get; set; } = 2;
+        public int EnergyBonusAp { get; set; } = 3;
+        public int MaxPotions { get; set; } = 2;
+        public int PrizeEveryRounds { get; set; } = 3;
         public int MaxRounds { get; set; } = 15;
+
+        /// <summary>Per-match points text stored with the match.</summary>
+        public string PointsText() =>
+            "roundAlive=" + RoundAlivePoints + ";crystal=" + CrystalPoints + ";damage=" + PointsPerDamage
+            + ";kill=" + KillPoints + ";lastStanding=" + LastStandingPoints;
 
         public static RulesConfig Default => new RulesConfig();
     }

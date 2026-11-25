@@ -10,6 +10,7 @@ namespace ArenaDecision.Core.Game
     {
         private readonly MatchState _s;
         private readonly RulesConfig _c;
+        private readonly SeededRng _rng;
         private readonly List<int> _order;
         private int _pos;               // next position inside the current round
         private bool _roundAnnounced;
@@ -21,7 +22,7 @@ namespace ArenaDecision.Core.Game
 
         public MatchEngine(MatchState s, RulesConfig c, SeededRng gameRng)
         {
-            _s = s; _c = c;
+            _s = s; _c = c; _rng = gameRng;
             _order = s.Fighters.Select(f => f.Id).ToList();
             gameRng.Shuffle(_order);
         }
@@ -32,7 +33,9 @@ namespace ArenaDecision.Core.Game
             var c = RulesConfig.Default;
             var fighters = new List<Fighter>();
             for (int i = 0; i < names.Count; i++) fighters.Add(new Fighter(i, names[i], map.Spawns[i], c));
-            return new MatchState(map, fighters) { Round = 1, Level = 1 };
+            var state = new MatchState(map, fighters) { Round = 1, Level = 1 };
+            PickupPlacer.PlaceInitial(state, gameRng);
+            return state;
         }
 
         public int? BeginNextTurn()
@@ -43,6 +46,7 @@ namespace ArenaDecision.Core.Game
                 if (_over || TryFinishLevel()) return null;
                 if (_pos >= n)
                 {
+                    EndRound();
                     _s.Round++; _pos = 0; _roundAnnounced = false;
                     if (TryFinishLevel()) return null;
                 }
@@ -50,12 +54,17 @@ namespace ArenaDecision.Core.Game
                 {
                     Emit(GameEventKind.RoundStarted, -1, amount: _s.Round);
                     _roundAnnounced = true;
+                    if (_c.PrizeEveryRounds > 0 && _s.Round % _c.PrizeEveryRounds == 0 && _s.Prizes.Count < _s.Fighters.Count + 2)
+                        PickupPlacer.TrySpawnPrize(_s, _rng);
                 }
                 var f = _s.Fighters[_order[(_pos + _s.Round - 1) % n]];
                 _pos++;
                 if (!f.Alive) continue;
 
-                f.Ap = _c.ActionPoints; f.Defending = false;
+                f.Ap = (f.ExhaustedTurnsLeft > 0 ? _c.ExhaustedAp : _c.ActionPoints) + f.BonusApNextTurn;
+                f.BonusApNextTurn = 0;
+                if (f.ExhaustedTurnsLeft > 0) f.ExhaustedTurnsLeft--;
+                f.Defending = false;
                 CurrentFighterId = f.Id;
                 Emit(GameEventKind.TurnStarted, f.Id);
                 if (f.BurnTurnsLeft > 0)
@@ -66,6 +75,24 @@ namespace ArenaDecision.Core.Game
                 }
                 if (!f.Alive) { Emit(GameEventKind.TurnEnded, f.Id); continue; }
                 return f.Id;
+            }
+        }
+
+        /// <summary>Round end: poison ticks (after the burn ticks of the turns), then points for being alive.</summary>
+        private void EndRound()
+        {
+            foreach (var f in _s.Fighters)
+            {
+                if (!f.Alive || f.PoisonRoundsLeft <= 0) continue;
+                f.PoisonRoundsLeft--;
+                Emit(GameEventKind.PoisonTick, f.PoisonSourceId, f.Id, f.PoisonRoundsLeft);
+                Rules.DealDamage(_s, f.PoisonSourceId, f, _c.PoisonDamage, true, _c, "poison");
+            }
+            foreach (var f in _s.Fighters)
+            {
+                if (!f.Alive) continue;
+                f.Points += _c.RoundAlivePoints;
+                Emit(GameEventKind.RoundAlive, f.Id, amount: _c.RoundAlivePoints);
             }
         }
 

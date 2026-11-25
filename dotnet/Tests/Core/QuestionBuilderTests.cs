@@ -49,7 +49,7 @@ namespace ArenaDecision.Tests.Core
         {
             var s = Crowded();
             var legal = Rules.LegalActions(s, 0, C);
-            Assert.Equal(32, legal.Count);
+            Assert.Equal(33, legal.Count);
             var plan = QuestionBuilder.ForActions(s, legal, C, new SeededRng(3));
             Assert.True(plan.IsTwoStep);
             Assert.Equal("Pick the action that gets you closest to winning soon.", plan.First.Instructions);
