@@ -25,6 +25,16 @@ namespace ArenaDecision.Live
 
         public void Tint(Renderer r, Color c) { if (_mpb == null) _mpb = new MaterialPropertyBlock(); _mpb.SetColor("_Color", c); r.SetPropertyBlock(_mpb); }
 
+        /// <summary>Texts and bars face the camera, whatever its yaw. Runs after the camera moved.</summary>
+        public void Billboard()
+        {
+            for (int i = Faces.Count - 1; i >= 0; i--)
+            {
+                if (Faces[i] == null) Faces.RemoveAt(i); // a floating damage number that expired, or an object destroyed with its match
+                else Faces[i].rotation = Cam.transform.rotation;
+            }
+        }
+
         public void DestroyMaterials() { foreach (var m in _mats.Values) Object.Destroy(m); }
 
         public SpriteRenderer AddBar(Transform parent, Vector3 local, Vector3 scale, Color c, int order)

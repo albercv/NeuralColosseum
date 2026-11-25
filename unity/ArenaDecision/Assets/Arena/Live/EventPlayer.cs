@@ -35,6 +35,7 @@ namespace ArenaDecision.Live
         public List<Direction> MoveDirs; // directions with a legal move (null: unknown)
         public TrapSnap[] Traps; // Init and every Event item: trap state after the batch, with who detected what
         public RulesConfig Rules; // Init: the match's rules (hint range, energy bonus)
+        public bool More; // a fireball's hit with later hits in the same batch: playback does not wait, all victims react together
         public int Gen; // match generation; items of an abandoned match are dropped
     }
 
@@ -130,7 +131,8 @@ namespace ArenaDecision.Live
         {
             var snap = Snap(); // state after the whole batch; shown from its first event on
             var traps = TrapSnaps(_state);
-            foreach (var e in events) Q(new LiveItem { Kind = ItemKind.Event, Event = e, Snap = snap, Traps = traps });
+            var more = AnimationMap.Concurrent(events);
+            for (int i = 0; i < events.Count; i++) Q(new LiveItem { Kind = ItemKind.Event, Event = events[i], Snap = snap, Traps = traps, More = more[i] });
         }
 
         public void Finish(MatchResult r)
@@ -312,7 +314,7 @@ namespace ArenaDecision.Live
             switch (it.Kind)
             {
                 case ItemKind.Init:
-                    view.Build(it.Map, it.Names, it.Positions, human != null);
+                    view.Build(it.Map, it.Names, it.Positions, human != null, humanId);
                     if (_pickups == null) { _pickups = new GameObject("Pickups").AddComponent<PickupView>(); _pickups.transform.SetParent(transform, false); _pickups.Init(view); }
                     _pickups.Reset(); _map = it.Map; _trapsShown = null; _rules = it.Rules ?? RulesConfig.Default; ApplyTraps(it);
                     _names = it.Names;
@@ -322,6 +324,7 @@ namespace ArenaDecision.Live
                 case ItemKind.TurnStarting:
                     _think = 0;
                     hud.SetActive(it.FighterId);
+                    view.SetActive(it.FighterId);
                     hud.SetThink(0);
                     hud.ShowLoading(it.FighterId);
                     if (human != null) { if (it.FighterId == humanId) view.SetPlayerView(humanId); else view.SetOverview(); }
@@ -339,8 +342,7 @@ namespace ArenaDecision.Live
                     if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return 0.3f;
                 case ItemKind.Event:
-                    ApplyTraps(it);
-                    return PlayEvent(it.Event);
+                    { ApplyTraps(it); float w = PlayEvent(it.Event); return it.More ? 0 : w; }
                 case ItemKind.HumanChoice:
                     if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
                     _choosing = true; _shown = it.Request; _targets = null;
@@ -399,24 +401,29 @@ namespace ArenaDecision.Live
                     if (round == 5) Shot("02-round5.png", 0.25f);
                     return 0;
                 case GameEventKind.Moved:
-                    view.Slide(e.ActorId, e.To.Value, 0.2f);
-                    return 0.2f;
+                    view.Slide(e.ActorId, e.To.Value, AnimationMap.MovePerCell);
+                    return AnimationMap.MovePerCell;
                 case GameEventKind.Pushed:
-                    view.Slide(e.TargetId.Value, e.To.Value, 0.15f);
+                    view.Push(e.TargetId.Value, e.To.Value, 0.15f);
                     return 0.15f;
                 case GameEventKind.Damaged:
-                    view.Damage(e.TargetId.Value, e.Amount ?? 0);
-                    return 0.4f;
+                    return view.Strike(e.ActorId, e.TargetId.Value, e.Amount ?? 0, e.Detail);
                 case GameEventKind.PrizeSpawned:
                     if (_pickups != null && Enum.TryParse(e.Detail, out PrizeKind pk)) _pickups.SpawnPrize(e.To.Value, pk);
                     return 0;
                 case GameEventKind.PrizeTaken:
                     if (_pickups != null) _pickups.TakePrize(e.To.Value);
                     return 0.2f;
+                case GameEventKind.TurnStarted:
+                    view.SetActive(e.ActorId); // a guard ends before a burn tick of this turn shows
+                    return 0;
+                case GameEventKind.Defended:
+                case GameEventKind.Healed:
+                    return view.Act(e.Kind, e.ActorId);
                 case GameEventKind.Eliminated:
                     view.Eliminate(e.TargetId.Value);
                     if (e.TargetId == humanId) view.SetOverview();
-                    return 0.6f;
+                    return 0.4f;
                 default:
                     return 0;
             }
