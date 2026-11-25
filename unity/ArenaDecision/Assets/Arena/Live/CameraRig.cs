@@ -65,6 +65,13 @@ namespace ArenaDecision.Live
             _follow = follow; _t0 = Time.time;
         }
 
+        public void Snap(int follow)
+        {
+            _follow = follow;
+            _t0 = _shakeT0 = -99f;
+            Apply();
+        }
+
         /// <summary>Camera for a point of the ground: the screen area the HUD leaves free is centred on it (plus `above` for what stands over the ground).</summary>
         private Pose Frame(Vector3 centre, Quaternion rot, float size, float above, float top, float bottom, float panel)
         {

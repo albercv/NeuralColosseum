@@ -97,13 +97,18 @@ namespace ArenaDecision.Live
                 player.Configure(shots, quitAtEnd);
                 var hud = player.hud;
                 hud.BindAudio(_audio);
+                hud.BindPlayback(player);
                 hud.onLayout = player.view.Refit;
                 hud.onAbandon = ToMenu; hud.onMenu = ToMenu; hud.onRematch = Rematch;
                 hud.canRematch = () => _seats != null;
                 if (menu != null) { menu.onStart = OnMenuStart; menu.reload = LoadModels; menu.ollamaUrl = ollamaUrl; menu.dbPath = _db; menu.audioView = _audio; }
 
                 _savedPoints = UseSavedPoints(rosterGiven, a);
-                if (rosterGiven || menu == null) Launch(LiveRoster.Parse(roster), seed, _arenaRounds);
+                if (rosterGiven || menu == null)
+                {
+                    Launch(LiveRoster.Parse(roster), seed, _arenaRounds);
+                    player.ConfigurePlayback(a, rosterGiven);
+                }
                 else ToMenu();
             }
             catch (Exception e)

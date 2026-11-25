@@ -22,6 +22,7 @@ namespace ArenaDecision.Live
         public ItemKind Kind;
         public int FighterId;
         public float Seconds;
+        public TurnLoad Load; // TurnStarting: a wall clock the runner stops when loading finishes
         public GameEvent Event;
         public List<KeyValuePair<string, double>> Top;
         public FighterSnap[] Snap;
@@ -61,6 +62,7 @@ namespace ArenaDecision.Live
         private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
         private readonly string[] _display, _labels;
         private int _aim = -1; // runner thread: target of the fireball just chosen, stamped on the next batch
+        private TurnLoad _load;
 
         internal MatchFeed(EventPlayer p, int gen, string[] display = null, string[] labels = null) { _p = p; _gen = gen; _display = display; _labels = labels; }
 
@@ -85,14 +87,19 @@ namespace ArenaDecision.Live
         public void OnTurnStarting(int fighterId)
         {
             if (_stepProb != null && fighterId >= 0 && fighterId < _stepProb.Length) _stepProb[fighterId] = 1; // a failed step 2 must not leak its step-1 probability into the next decision
-            Q(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = fighterId, Snap = Snap() });
+            _load = new TurnLoad();
+            Q(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = fighterId, Snap = Snap(), Load = _load });
         }
 
         /// <summary>«Agotado» shows on the turn the trap triggers (counter set) and on every reduced turn that follows.</summary>
         public static bool ShowExhausted(bool turnStartedExhausted, int turnsLeft) => turnStartedExhausted || turnsLeft > 0;
 
-        public void OnTurnStarted(int fighterId, TimeSpan load) =>
+        public void OnTurnStarted(int fighterId, TimeSpan load)
+        {
+            _load?.Finish(load);
+            _load = null;
             Q(new LiveItem { Kind = ItemKind.TurnStarted, FighterId = fighterId, Seconds = (float)load.TotalSeconds });
+        }
 
         public void OnTurnFailed(int fighterId, string error) =>
             Q(new LiveItem { Kind = ItemKind.TurnFailed, FighterId = fighterId, Text = SpanishText.Failure(error) });
@@ -234,19 +241,22 @@ namespace ArenaDecision.Live
         private PickupView _pickups;
         private ChestView _chest;
         private ArenaMap _map;
-        private TrapSnap[] _trapsShown; // what the board shows now: a trap changes when its event plays, not when the batch state arrives
         private RulesConfig _rules = RulesConfig.Default;
-        private int? _survivePoints;
-        private readonly HashSet<int> _survivors = new HashSet<int>();
+        private PlaybackHistory _history = new PlaybackHistory();
+        private PlaybackState _state = new PlaybackState();
+        private int _position, _stepTo;
+        private int _speed = PlaybackSpeed.Normal;
+        private bool _matchActive, _paused, _rewindCheck;
+        private bool AtHead => _position == _history.Head;
         private int ViewerId => human != null ? humanId : -1;
         private bool _choosing; // a human request is on screen: playback waits
+        private bool CanChoose => _choosing && AtHead && _stepTo == 0;
         private bool _turnChimed;
         private HumanRequest _shown; // the request the panel belongs to
         private ActionPad _pad;
         private Dictionary<char, string> _texts = new Dictionary<char, string>(); // Spanish Long text of the shown request's options
         private List<PadTarget> _targets; // target row on screen (keys 1-7), else null
         private PadSlot? _pending; // slot that answered a kind-level option: it decides the next (target) question
-        private float _think;
         private bool _firstDecisionShot;
         private string _shotsDir;
         private bool _quitAtEnd;
@@ -261,12 +271,27 @@ namespace ArenaDecision.Live
             Directory.CreateDirectory(_shotsDir);
         }
 
+        public void ConfigurePlayback(string[] args, bool rosterRun)
+        {
+            int index = Array.IndexOf(args, "-arenaSpeed");
+            if (index >= 0)
+            {
+                if (index + 1 < args.Length && PlaybackSpeed.TryParse(args[index + 1], out var speed))
+                    _speed = speed;
+                else Debug.LogWarning("Arena: -arenaSpeed no válido (0,25; 0,5; 1; 2; 4; 8), se usa 1");
+            }
+            _rewindCheck = rosterRun && Array.IndexOf(args, "-arenaRewindCheck") >= 0;
+            ApplyPlaybackScale();
+            RefreshPlayback();
+        }
+
         internal void Enqueue(LiveItem it) => _queue.Enqueue(it);
 
         /// <summary>Main thread: forgets the previous match completely (queue, panel, HUD, arena) and returns the observer for the next one.</summary>
         public MatchFeed NewMatch(string[] display = null, string[] labels = null)
         {
             EndMatch();
+            _matchActive = true;
             return new MatchFeed(this, _gen, display, labels);
         }
 
@@ -277,21 +302,148 @@ namespace ArenaDecision.Live
             while (_queue.TryDequeue(out _)) { }
             _choosing = false; _shown = null; human = null; humanId = -1; _pending = null; _turnChimed = false;
             audioView?.ClearMatchSounds();
-            _busyUntil = 0; _think = 0; _firstDecisionShot = false; _names = null;
+            _history = new PlaybackHistory(); _state = new PlaybackState();
+            _position = _stepTo = 0; _speed = PlaybackSpeed.Normal;
+            _matchActive = _paused = _rewindCheck = false;
+            ApplyPlaybackScale();
+            _busyUntil = 0; _firstDecisionShot = false; _names = null;
             _shots.Clear(); _quitAt = float.MaxValue;
             hud.Clear();
+            RefreshPlayback();
             view.Clear();
-            _map = null; _survivePoints = null; _survivors.Clear(); _trapsShown = null; _rules = RulesConfig.Default;
+            _map = null; _rules = RulesConfig.Default;
             if (_pickups != null) _pickups.Reset();
             if (_chest != null) _chest.Reset();
         }
 
         public void QuitSoon() { if (_quitAtEnd) _quitAt = Time.time + 2f; }
 
+        internal void TogglePlayback()
+        {
+            _paused = !_paused;
+            _stepTo = 0;
+            ApplyPlaybackScale();
+            RefreshPlayback();
+        }
+
+        internal void ChangeSpeed(int delta)
+        {
+            _speed = Mathf.Clamp(_speed + delta, 0, PlaybackSpeed.Last);
+            ApplyPlaybackScale();
+            RefreshPlayback();
+        }
+
+        internal void StepAction(bool forward)
+        {
+            _paused = true;
+            if (!forward) Jump(_history.PreviousAction(_position));
+            else
+            {
+                int target = _history.NextAction(_position);
+                _stepTo = target > _position ? target : 0;
+                ApplyPlaybackScale();
+                RefreshPlayback();
+            }
+        }
+
+        internal void StepRound(bool forward)
+        {
+            _paused = true;
+            Jump(forward ? _history.NextRound(_position) : _history.PreviousRound(_position));
+        }
+
+        internal void GoLive() => Jump(_history.Head);
+
+        private void ApplyPlaybackScale()
+        {
+            // Viewer-only pause: the match runner and models keep thinking and buffer items in the queue.
+            Time.timeScale = _paused && _stepTo == 0 ? 0f : PlaybackSpeed.At(_speed);
+            audioView?.SetPlaybackScale(Time.timeScale);
+        }
+
+        private void RefreshPlayback() =>
+            hud.SetPlayback(_history.PositionText(_position, _state), _speed, _paused, !AtHead);
+
+        private void Jump(int position)
+        {
+            _stepTo = 0;
+            if (position != _position)
+            {
+                var terminal = _state.Terminal;
+                _position = position;
+                _state = _history.At(position);
+                _busyUntil = Time.time;
+                audioView?.ClearMatchSounds();
+                view.Snap(_state);
+                _pickups.Snap(_state.Prizes);
+                _chest.Snap(_state.Chest);
+                hud.Snap(_state);
+                hud.ShowChest(SpanishText.ChestLine(_state.Chest, _names, ViewerId));
+                DrawTraps();
+                ShowTerminal();
+                if (_state.Terminal != terminal) SyncMusic();
+            }
+            hud.SetChoiceVisible(CanChoose);
+            ApplyPlaybackScale();
+            RefreshPlayback();
+        }
+
         // ---- main thread ----
         private void Update()
         {
             hud.Tick();
+            // A menu (including its points modal) ends the viewer session before showing its UI.
+            if (!_matchActive) return;
+            hud.PollPlaybackKeys();
+            if (AtHead && !_paused) TickAutomation();
+            if (_choosing && !_shown.IsOpen) CloseChoice(); // answered elsewhere or cancelled (abandon, turn limit, shutdown)
+            if (CanChoose) PollKeys();
+
+            int previous = _position;
+            while (Time.time >= _busyUntil)
+            {
+                if (_stepTo > 0 && _position == _stepTo)
+                {
+                    _stepTo = 0;
+                    ApplyPlaybackScale();
+                }
+                if ((_paused && _stepTo == 0) || (_choosing && AtHead)) break;
+                bool first = AtHead;
+                LiveItem it;
+                if (first)
+                {
+                    if (!TryDequeueCurrent(_queue, _gen, out it)) break;
+                    if (_position == 0) _history = new PlaybackHistory(ViewerId);
+                    _state = _history.Append(it, Time.time);
+                    _position++;
+                }
+                else it = _history.ApplyAt(_state, ++_position);
+
+                _busyUntil = Time.time + Play(it, first);
+                if (first && it.Event?.Kind == GameEventKind.RoundStarted && _state.Round == 5)
+                    RoundFive();
+            }
+            hud.SetChoiceVisible(CanChoose);
+            if (previous != _position) RefreshPlayback();
+        }
+
+        private void RoundFive()
+        {
+            if (_rewindCheck)
+            {
+                _rewindCheck = false;
+                StepRound(false);
+                int from = _state.Round;
+                GoLive();
+                TogglePlayback();
+                Debug.Log("Arena: comprobación de reproducción R5 → R" + from + " → R" + _state.Round);
+            }
+            Shot("02-round5.png", 0.25f);
+        }
+
+        private void TickAutomation()
+        {
+            // Capture the live presentation after its scaled animation delay.
             for (int i = _shots.Count - 1; i >= 0; i--)
             {
                 if (Time.time < _shots[i].Key) continue;
@@ -301,12 +453,6 @@ namespace ArenaDecision.Live
                 _shots.RemoveAt(i);
             }
             if (Time.time >= _quitAt) { _quitAt = float.MaxValue; Application.Quit(); }
-
-            if (_choosing && !_shown.IsOpen) CloseChoice(); // answered elsewhere or cancelled (abandon, turn limit, shutdown)
-            if (_choosing) PollKeys();
-
-            while (!_choosing && Time.time >= _busyUntil && TryDequeueCurrent(_queue, _gen, out var it))
-                _busyUntil = Time.time + Play(it);
         }
 
         /// <summary>Next item of match generation `gen`; items of abandoned matches are discarded on the way.</summary>
@@ -329,7 +475,7 @@ namespace ArenaDecision.Live
 
         private bool Pick(char letter, HumanRequest req)
         {
-            if (req != _shown || human == null || !human.Submit(letter, req)) return false;
+            if (!CanChoose || req != _shown || human == null || !human.Submit(letter, req)) return false;
             CloseChoice();
             return true;
         }
@@ -339,7 +485,7 @@ namespace ArenaDecision.Live
         /// <summary>A pad slot was pressed (key or click): answer when it maps to one option, else open its target row. A kind-level answer is remembered for the second question.</summary>
         private void Press(PadSlot s, HumanRequest req)
         {
-            if (req != _shown || !_pad.IsEnabled(s)) return;
+            if (!CanChoose || req != _shown || !_pad.IsEnabled(s)) return;
             if (_pad.Direct(s) is char l)
             {
                 bool kindLevel = req.Question.Options.First(o => o.Letter == l).Action == null;
@@ -386,7 +532,7 @@ namespace ArenaDecision.Live
 
         private void CloseChoice() { _choosing = false; _shown = null; _pad = null; _targets = null; hud.HideChoice(); }
 
-        private float Play(LiveItem it)
+        private float Play(LiveItem it, bool first)
         {
             if (it.Snap != null) { hud.SetFighters(it.Snap); view.SetHp(it.Snap); }
             switch (it.Kind)
@@ -395,18 +541,17 @@ namespace ArenaDecision.Live
                     view.Build(it.Map, it.Names, it.Positions, human != null, humanId);
                     if (_pickups == null) { _pickups = new GameObject("Pickups").AddComponent<PickupView>(); _pickups.Init(view); } // scene root (not a child of the Bootstrap): ArenaView.Clear() wipes its children
                     if (_chest == null) { _chest = new GameObject("Chest").AddComponent<ChestView>(); _chest.Init(view); }
-                    _pickups.Reset(); _chest.Reset(); _map = it.Map; _trapsShown = null; _rules = it.Rules ?? RulesConfig.Default; ApplyTraps(it);
+                    _pickups.Reset(); _chest.Reset(); _map = it.Map; _rules = it.Rules ?? RulesConfig.Default; DrawTraps();
                     _names = it.Names;
                     hud.Init(it.Names, it.TurnPositions, it.Labels, _rules.MaxRounds);
                     hud.SetFighters(it.Snap);
                     return 0;
                 case ItemKind.TurnStarting:
-                    _think = 0;
-                    _turnChimed = false;
+                    if (first) _turnChimed = false;
                     hud.SetActive(it.FighterId);
                     view.SetActive(it.FighterId);
                     hud.SetThink(0);
-                    hud.ShowLoading(it.FighterId);
+                    hud.ShowLoading(it.Load);
                     if (human != null) { if (it.FighterId == humanId) view.SetPlayerView(humanId); else view.SetOverview(); }
                     return 0;
                 case ItemKind.TurnStarted:
@@ -418,15 +563,14 @@ namespace ArenaDecision.Live
                 case ItemKind.Decision:
                     audioView?.Play(AudioMap.ForDecision(it.Action), DecisionWait +
                         (it.Action == ActionKind.Arrow ? AnimationMap.ArrowReleaseAt : AnimationMap.FireballLaunchAt));
-                    _think += it.Seconds;
-                    hud.SetThink(_think);
+                    hud.SetThink(_state.Think);
                     hud.ShowDecision(it.FighterId, it.Top, it.Why, it.Strategy, it.KeepWhy);
-                    if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
+                    if (first && !_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return DecisionWait;
                 case ItemKind.Event:
-                    { float w = PlayEvent(it.Event, it.More, it.Aim); ApplyTraps(it); return it.More ? 0 : w; }
+                    { float w = PlayEvent(it.Event, it.More, it.Aim); if (it.Traps != null) DrawTraps(); return it.More ? 0 : w; }
                 case ItemKind.HumanChoice:
-                    if (human == null || it.Request == null || !it.Request.IsOpen) return 0; // already answered or cancelled
+                    if (!first || human == null || it.Request == null || !it.Request.IsOpen) return 0;
                     _choosing = true; _shown = it.Request; _targets = null;
                     var req = it.Request;
                     _pad = ActionPad.From(req.Question, it.MoveDirs);
@@ -440,29 +584,39 @@ namespace ArenaDecision.Live
                     if (again.Open is PadSlot open) OpenTargets(open);
                     return 0;
                 case ItemKind.Result:
-                    audioView?.FinishMatch(true);
-                    hud.ShowEnd(SpanishText.EndBanner(it.Text, _survivePoints, _survivors, ViewerId));
-                    view.SetOverview();
-                    Shot("03-end.png", 0.5f);
-                    if (_quitAtEnd) _quitAt = Time.time + 2.5f;
-                    return 0;
                 case ItemKind.Failed:
-                    audioView?.FinishMatch(false);
-                    hud.ShowError("Error: " + it.Text);
+                    SyncMusic();
+                    ShowTerminal();
                     view.SetOverview();
-                    if (_quitAtEnd) _quitAt = Time.time + 2f;
+                    if (first)
+                    {
+                        if (it.Kind == ItemKind.Result) Shot("03-end.png", 0.5f);
+                        if (_quitAtEnd) _quitAt = Time.time + (it.Kind == ItemKind.Result ? 2.5f : 2f);
+                    }
                     return 0;
             }
             return 0;
         }
 
-        /// <summary>Traps and hints as the human (or the spectator, with no human) may see them; the human's position comes from the same snapshot.</summary>
-        private void ApplyTraps(LiveItem it)
+        private void ShowTerminal()
         {
-            if (_pickups == null || _map == null || it.Traps == null) return;
-            _trapsShown = PickupView.Reveal(it.Traps, _trapsShown, it.Kind == ItemKind.Event ? it.Event : null);
-            var v = PickupView.Viewer(human != null, humanId, it.Snap);
-            hud.ShowLegend(_pickups.SetTraps(_trapsShown, v.Key, v.Value, _map, _rules.HintRange, _chest?.State.Chest) > 0);
+            var terminal = _state.Terminal;
+            if (terminal?.Kind == ItemKind.Result)
+                hud.ShowEnd(SpanishText.EndBanner(terminal.Text, _state.SurvivePoints, _state.Survivors, ViewerId));
+            else if (terminal?.Kind == ItemKind.Failed) hud.ShowError("Error: " + terminal.Text);
+        }
+
+        private void SyncMusic()
+        {
+            if (_state.Terminal == null) audioView?.Music(AudioClipId.MatchMusic);
+            else audioView?.FinishMatch(_state.Terminal.Kind == ItemKind.Result);
+        }
+
+        private void DrawTraps()
+        {
+            if (_state.Traps == null) { hud.ShowLegend(false); return; }
+            var v = PickupView.Viewer(human != null, humanId, _state.TrapViewers);
+            hud.ShowLegend(_pickups.SetTraps(_state.Traps, v.Key, v.Value, _map, _rules.HintRange, _state.Chest.Chest) > 0);
         }
 
         private float PlayEvent(GameEvent e, bool more, int aim)
@@ -488,9 +642,7 @@ namespace ArenaDecision.Live
             switch (e.Kind)
             {
                 case GameEventKind.RoundStarted:
-                    int round = e.Amount ?? 0;
-                    hud.SetRound(round);
-                    if (round == 5) Shot("02-round5.png", 0.25f);
+                    hud.SetRound(_state.Round);
                     return 0;
                 case GameEventKind.Moved:
                     view.Slide(e.ActorId, e.To.Value, AnimationMap.MovePerCell);
@@ -511,9 +663,6 @@ namespace ArenaDecision.Live
                 case GameEventKind.KeyTaken:
                 case GameEventKind.ChestOpened:
                     return view.PlayPickup(e.ActorId);
-                case GameEventKind.SurviveEnd:
-                    _survivePoints = e.Amount; _survivors.Add(e.ActorId);
-                    return 0;
                 case GameEventKind.TurnStarted:
                     view.SetActive(e.ActorId); // a guard ends before a burn tick of this turn shows
                     return 0;
@@ -533,5 +682,7 @@ namespace ArenaDecision.Live
         {
             if (_shotsDir != null) _shots.Add(new KeyValuePair<float, string>(Time.time + delay, file));
         }
+
+        private void OnDestroy() { if (_matchActive) Time.timeScale = 1f; }
     }
 }
