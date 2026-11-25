@@ -26,7 +26,7 @@ namespace ArenaDecision.Live
         private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _padTargets, _abandon, _endButtons, _rematch;
         private VisualElement _notes;
         private readonly List<KeyValuePair<float, Label>> _noteList = new List<KeyValuePair<float, Label>>();
-        private Label _fx, _cardDot, _round, _overlay, _end, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
+        private Label _why, _strategy, _fx, _cardDot, _round, _overlay, _end, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
         private readonly List<Label> _optLabel = new List<Label>();
@@ -34,6 +34,7 @@ namespace ArenaDecision.Live
         private string[] _names, _labels; // display names (nicknames) and the model line shown under the card name
         private FighterSnap[] _snap;
         private List<KeyValuePair<string, double>>[] _lastTop;
+        private string[] _lastWhy, _lastStrategy;
         private int _active = -1;
         private float _loadingSince = -1, _overlayHideAt = float.MaxValue;
 
@@ -86,7 +87,10 @@ namespace ArenaDecision.Live
                 _optFill.Add(Add(row, "opt-fill"));
                 _optLabel.Add(AddLabel(row, "opt-label", ""));
             }
+            _why = AddLabel(right, "why", "");
+            _strategy = AddLabel(right, "strategy", "");
             ShowOptions(null);
+            ShowWhy(null, null);
             foreach (var e in new[] { root, _top, card }) e.RegisterCallback<GeometryChangedEvent>(_ => ReportLayout());
         }
 
@@ -106,6 +110,7 @@ namespace ArenaDecision.Live
         {
             _maxRounds = maxRounds; _names = names; _labels = labels;
             _lastTop = new List<KeyValuePair<string, double>>[names.Length];
+            _lastWhy = new string[names.Length]; _lastStrategy = new string[names.Length];
             _seatBox.EnableInClassList("seats--compact", names.Length > 4); // two compact rows of up to 4 for 5–8 seats
             for (int i = 0; i < names.Length; i++)
             {
@@ -145,14 +150,27 @@ namespace ArenaDecision.Live
             _active = id;
             SetFighters(_snap);
             ShowOptions(_lastTop[id]);
+            ShowWhy(_lastWhy[id], _lastStrategy[id]);
         }
 
         public void SetThink(float seconds) => _think.text = "Pensando " + seconds.ToString("F1", Es) + " s";
 
-        public void ShowDecision(int id, List<KeyValuePair<string, double>> top)
+        public void ShowDecision(int id, List<KeyValuePair<string, double>> top, string why = null, string strategy = null, bool keepWhy = false)
         {
             _lastTop[id] = top;
-            if (id == _active) ShowOptions(top);
+            if (!keepWhy) { _lastWhy[id] = why; _lastStrategy[id] = strategy; }
+            if (id != _active) return;
+            ShowOptions(top);
+            if (!keepWhy) ShowWhy(why, strategy);
+        }
+
+        private void ShowWhy(string why, string strategy)
+        {
+            _why.text = string.IsNullOrEmpty(why) ? "" : "Por qué: " + why;
+            _strategy.text = string.IsNullOrEmpty(strategy) ? "" : "Juego: " + strategy; // «Estrategia» is reserved for the plan the model declares
+            // Fixed-height lines (Hud.uss): hiding must not change the card height, or the camera refits and the board jumps.
+            _why.style.visibility = _why.text.Length > 0 ? Visibility.Visible : Visibility.Hidden;
+            _strategy.style.visibility = _strategy.text.Length > 0 ? Visibility.Visible : Visibility.Hidden;
         }
 
         public void ShowLoading(int id)
@@ -257,7 +275,7 @@ namespace ArenaDecision.Live
         {
             foreach (var s in _seats) s.Box.RemoveFromHierarchy();
             _seats.Clear();
-            _names = null; _labels = null; _snap = null; _lastTop = null; _active = -1;
+            _names = null; _labels = null; _snap = null; _lastTop = null; _lastWhy = _lastStrategy = null; _active = -1;
             _loadingSince = -1; _overlayHideAt = float.MaxValue;
             _notes.Clear(); _noteList.Clear();
             _round.text = "Ronda 1";
@@ -269,6 +287,7 @@ namespace ArenaDecision.Live
             _cardDot.style.backgroundColor = StyleKeyword.Null;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", false);
             ShowOptions(null);
+            ShowWhy(null, null);
         }
 
         /// <summary>One line in the notice stack under the overlay; fades out after a few seconds, at most five at a time.</summary>

@@ -41,6 +41,8 @@
 .card-right { flex-grow: 1; }
 .opt-title { color: rgb(160, 168, 180); font-size: 23px; margin-bottom: 2px; }
 .opt { height: 44px; margin-top: 6px; background-color: rgb(42, 47, 55); border-radius: 4px; overflow: hidden; }
+.why { color: rgb(230, 234, 240); font-size: 23px; margin-top: 8px; white-space: normal; height: 64px; overflow: hidden; }
+.strategy { color: rgb(150, 156, 166); font-size: 22px; margin-top: 4px; white-space: nowrap; height: 30px; overflow: hidden; text-overflow: ellipsis; }
 .opt-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
 .opt-label { position: absolute; left: 12px; right: 12px; top: 0; bottom: 0; -unity-text-align: middle-left; color: rgb(255, 255, 255); font-size: 27px; -unity-text-outline-width: 0; }
 
