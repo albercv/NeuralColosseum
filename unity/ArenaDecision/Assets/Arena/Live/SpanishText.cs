@@ -72,7 +72,7 @@ namespace ArenaDecision.Live
                     return "Bola de fuego sobre " + N(t) + " (" + pa + also + ")";
                 }
                 case ActionKind.Defend: return "Defenderse (" + pa + ")";
-                case ActionKind.Heal: return "Curarse (" + pa + (actor.Hp < c.MaxHp ? " · +" + c.HealAmount + " vida" : "") + (actor.PoisonRoundsLeft > 0 ? " · cura el veneno" : "") + ")";
+                case ActionKind.Heal: return "Curarse (" + pa + (actor.Hp < c.MaxHp || actor.PoisonRoundsLeft == 0 ? " · +" + c.HealAmount + " vida" : "") + (actor.PoisonRoundsLeft > 0 ? " · cura el veneno" : "") + ")";
                 case ActionKind.Detect: return "Detectar trampas (" + pa + " · descubre las trampas a " + c.DetectRange + " casillas o menos)";
                 default: return actor.Ap > 0 ? "Terminar turno (te quedan " + actor.Ap + " PA sin usar)" : "Terminar turno";
             }

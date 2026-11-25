@@ -54,6 +54,12 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Golpe pesado a KEV (4 PA · atraviesa la defensa)", Long(s, ActionKind.HeavyStrike, null, 1, 4));
             Assert.AreEqual("Defenderse (3 PA)", Long(s, ActionKind.Defend, null, null, 3));
             Assert.AreEqual("Curarse (3 PA · +25 vida)", Long(s, ActionKind.Heal, null, null, 3));
+            Assert.AreEqual("Detectar trampas (3 PA · descubre las trampas a 2 casillas o menos)", Long(s, ActionKind.Detect, null, null, 3));
+            s.Fighters[0].Hp = 50; s.Fighters[0].PoisonRoundsLeft = 2;
+            Assert.AreEqual("Curarse (3 PA · +25 vida · cura el veneno)", Long(s, ActionKind.Heal, null, null, 3));
+            s.Fighters[0].Hp = 100;
+            Assert.AreEqual("Curarse (3 PA · cura el veneno)", Long(s, ActionKind.Heal, null, null, 3));
+            s.Fighters[0].Hp = 100; s.Fighters[0].PoisonRoundsLeft = 0;
             var far = MatchState.ForTest(ArenaMap.FromAscii(".....", ".....", ".....", "....."), ("TÚ", "c1"), ("KEV", "c3"));
             Assert.AreEqual("Mover arriba (a c2) · te acercas a KEV: 2 → 1 pasos", Long(far, ActionKind.Move, Direction.North, null, 1)); // a legal move
             Assert.AreEqual("Terminar turno (te quedan 10 PA sin usar)", Long(s, ActionKind.EndTurn, null, null, 0));

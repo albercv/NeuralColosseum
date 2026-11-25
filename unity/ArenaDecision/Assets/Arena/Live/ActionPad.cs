@@ -73,6 +73,7 @@ namespace ArenaDecision.Live
             {
                 var kind = o.Kind ?? o.Action?.Kind;
                 if (kind == null) continue;
+                if (kind == ActionKind.Detect) continue; // no pad slot yet (Task D2 adds PadSlot.Detect); it must not share «Terminar turno»'s slot
                 if (kind != ActionKind.Move) p.Add(KindSlot(kind.Value), o);
                 else if (o.Action?.Dir is Direction d) p.Add(DirSlot(d), o);
                 else foreach (var d2 in moveDirs ?? new[] { Direction.North, Direction.South, Direction.West, Direction.East }) p.Add(DirSlot(d2), o); // «Moverse…»: the direction comes with the next question
