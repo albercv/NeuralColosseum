@@ -387,9 +387,9 @@ namespace ArenaDecision.EditorTests
         public void EndBanner_UsesTheBonusAndAddressesOnlyASurvivingHuman()
         {
             var survivors = new[] { 0, 2 };
-            Assert.AreEqual("Fin del nivel · gana Flash · +50 a los supervivientes", SpanishText.EndBanner("Flash", 50, survivors));
-            Assert.AreEqual("Fin del nivel · gana Flash · +7 por seguir vivo", SpanishText.EndBanner("Flash", 7, survivors, humanId: 2));
-            Assert.AreEqual("Fin del nivel · gana Flash · +50 a los supervivientes", SpanishText.EndBanner("Flash", 50, survivors, humanId: 1));
+            Assert.AreEqual("Fin del nivel · gana Flash\n+50 a los supervivientes", SpanishText.EndBanner("Flash", 50, survivors));
+            Assert.AreEqual("Fin del nivel · gana Flash\n+7 por seguir vivo", SpanishText.EndBanner("Flash", 7, survivors, humanId: 2));
+            Assert.AreEqual("Fin del nivel · gana Flash\n+50 a los supervivientes", SpanishText.EndBanner("Flash", 50, survivors, humanId: 1));
             Assert.AreEqual("Fin del nivel · gana Flash", SpanishText.EndBanner("Flash", null, new int[0], humanId: 0));
         }
 

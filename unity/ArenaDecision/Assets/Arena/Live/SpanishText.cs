@@ -129,7 +129,7 @@ namespace ArenaDecision.Live
         {
             string text = "Fin del nivel · gana " + winner;
             if (!points.HasValue) return text;
-            return text + " · +" + points.Value + (humanId >= 0 && survivors.Contains(humanId) ? " por seguir vivo" : " a los supervivientes");
+            return text + "\n+" + points.Value + (humanId >= 0 && survivors.Contains(humanId) ? " por seguir vivo" : " a los supervivientes");
         }
 
         // Same data as ChestText.Option, in Spanish: «arma legendaria» / «tesoro, +150 puntos» / «elixir (vida 40 → 100, +2 frascos)».
