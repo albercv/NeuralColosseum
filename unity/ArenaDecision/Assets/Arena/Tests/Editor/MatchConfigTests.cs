@@ -86,6 +86,28 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
+        public void SetKind_Model_ReplacesStaleModelButKeepsInstalledOne()
+        {
+            var c = MatchConfig.Default(Models);
+            c.Seats[1].Model = "gone:1b"; // uninstalled since it was picked
+            c.SetKind(1, SeatKind.Model, Models);
+            Assert.AreEqual("tev1:4b-nvfp4", c.Seats[1].Model);
+            c.Seats[1].Model = "z:9b";
+            c.SetKind(1, SeatKind.Model, Models);
+            Assert.AreEqual("z:9b", c.Seats[1].Model);
+        }
+
+        [Test]
+        public void Normalize_ListingFailed_KeepsTheUsersModel()
+        {
+            var c = MatchConfig.Default(Models);
+            c.Seats[1].Model = "z:9b";
+            c.SetPlayers(4); c.SetKind(3, SeatKind.Model); // model-less seat: nothing to keep
+            c.Normalize(new string[0], listFailed: true);
+            Assert.AreEqual("human,ollama:z:9b,simple,simple", c.ToRoster());
+        }
+
+        [Test]
         public void Normalize_NoModels_ModelSeatsBecomeSimple()
         {
             var c = MatchConfig.Default(Models);

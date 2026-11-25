@@ -54,7 +54,9 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Golpe pesado a KEV (4 PA · atraviesa la defensa)", Long(s, ActionKind.HeavyStrike, null, 1, 4));
             Assert.AreEqual("Defenderse (3 PA)", Long(s, ActionKind.Defend, null, null, 3));
             Assert.AreEqual("Curarse (3 PA · +25 vida)", Long(s, ActionKind.Heal, null, null, 3));
-            Assert.AreEqual("Mover al norte (a c3)", Long(s, ActionKind.Move, Direction.North, null, 1));
+            Assert.AreEqual("Mover al norte (a c3) · te acercas a KEV: 1 → 0 pasos", Long(s, ActionKind.Move, Direction.North, null, 1));
+            Assert.AreEqual("Terminar turno (te quedan 10 PA sin usar)", Long(s, ActionKind.EndTurn, null, null, 0));
+            s.Fighters[0].Ap = 0;
             Assert.AreEqual("Terminar turno", Long(s, ActionKind.EndTurn, null, null, 0));
         }
 
@@ -66,6 +68,35 @@ namespace ArenaDecision.EditorTests
             Assert.AreEqual("Golpear…", o.Single().Value);
             Assert.AreEqual('A', o.Single().Key);
         }
+
+        [Test]
+        public void Long_Move_HintCloserAwayAndNoRival()
+        {
+            var s = State(); // TÚ c2, KEV c3 (1 step), PPLX e3
+            Assert.AreEqual("Mover al sur (a c1) · te alejas de KEV: 1 → 2 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
+            s.Fighters[1].Alive = false; s.Fighters[2].Alive = false;
+            Assert.AreEqual("Mover al sur (a c1)", Long(s, ActionKind.Move, Direction.South, null, 1));
+        }
+
+        [Test]
+        public void Long_Move_HintUsesPathAroundWall()
+        {
+            var s = MatchState.ForTest(ArenaMap.FromAscii("..#..", "..#..", "..#..", "..#..", "....."), ("TÚ", "b3"), ("KEV", "d3"));
+            Assert.AreEqual("Mover al sur (a b2) · te acercas a KEV: 6 → 5 pasos", Long(s, ActionKind.Move, Direction.South, null, 1));
+        }
+
+        [Test]
+        public void Failure_HttpErrorsShowInSpanish()
+        {
+            Assert.AreEqual("no se puede conectar con Ollama (HTTP request failed: Connection refused)", SpanishText.Failure("HTTP request failed: Connection refused"));
+            Assert.AreEqual("el modelo no está instalado en Ollama (HTTP 404: model 'm:1b' not found)", SpanishText.Failure("HTTP 404: model 'm:1b' not found"));
+            Assert.AreEqual("Ollama tardó demasiado en responder (HTTP request timed out: x)", SpanishText.Failure("HTTP request timed out: x"));
+            Assert.AreEqual("Ollama devolvió un error (HTTP 500: boom)", SpanishText.Failure("HTTP 500: boom"));
+        }
+
+        [Test]
+        public void Error_MalformedUrl_SaysSo() =>
+            Assert.AreEqual("la dirección de Ollama no es válida: foo bar", SpanishText.Error(new System.UriFormatException("Invalid URI"), "foo bar"));
 
         [Test]
         public void Failure_MapsKnownErrorsAndKeepsUnknown()

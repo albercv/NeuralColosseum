@@ -67,28 +67,43 @@ namespace ArenaDecision.Live
             for (int i = 0; i < names.Length; i++) _bodies.Add(NewBody(i, names[i], positions[i]));
             AddBoardLabels(map);
 
-            // Fit the orthographic camera (rotation set by the scene, 30°/45°) on the arena centre.
+            FitCamera(map, names.Length > 4, dockRight);
+        }
+
+        // HUD sizes in UI reference px (Hud.uss, 1920x1080 reference, match 0.5); the camera leaves them free of the board.
+        private const float TopRef = 96f, TopRef2Rows = 160f, CardRef = 225f, PanelRef = 608f; // PanelRef: choice panel 600 + 8 margin
+
+        /// <summary>Orthographic camera (rotation set by the scene, 30°/45°) framing the board in the screen area the HUD leaves free: below the scoreboard, above the card and left of the choice panel.</summary>
+        private void FitCamera(ArenaMap map, bool twoRows, bool dockRight)
+        {
+            float w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
+            float scale = Mathf.Sqrt(w * h / (1920f * 1080f)); // UI scale of PanelSettings: reference 1920x1080, match 0.5
+            float top = (twoRows ? TopRef2Rows : TopRef) * scale / h, bottom = CardRef * scale / h;
+            float panel = dockRight ? PanelRef * scale / w : 0f; // fraction of the screen width under the choice panel
+            float side = Mathf.Max(map.Size, map.Height) + 2f;    // + coordinate labels and the north marker
+            float needV = 0.7071f * side + 2.2f;                  // ground depth at 30° plus nameplates, world units
+            float orthoV = needV / (2f * (1f - top - bottom));
+            float orthoH = 0.7071f * side / (cam.aspect * (1f - panel));
+            cam.orthographicSize = Mathf.Max(orthoV, orthoH) * 1.03f;
             var centre = new Vector3((map.Size - 1) / 2f, 0.5f, (map.Height - 1) / 2f);
-            float side = Mathf.Max(map.Size, map.Height);
-            bool tall = names.Length > 4; // two scoreboard rows: leave more room above (arena lower, a bit smaller)
-            cam.orthographicSize = side * (tall ? 0.74f : 0.68f);
-            cam.transform.position = centre - cam.transform.forward * 40f - cam.transform.up * side * (tall ? 0.02f : 0.12f);
-            if (dockRight) cam.transform.position += cam.transform.right * (0.275f * cam.orthographicSize * cam.aspect); // half of the 528 px panel, in world units
+            float lift = 0.5f - (top + 1f - bottom) / 2f; // the free band's centre is above (+) or below the screen centre
+            cam.transform.position = centre - cam.transform.forward * 40f + cam.transform.up * (-lift) * 2f * cam.orthographicSize
+                + cam.transform.right * (panel * cam.orthographicSize * cam.aspect);
         }
 
         // Column letters on the south edge, row numbers on the west edge (both face the camera), and an «N» with an arrow on the north edge.
         private void AddBoardLabels(ArenaMap map)
         {
             var grey = new Color(0.92f, 0.94f, 0.97f);
-            for (int x = 0; x < map.Size; x++) AddText(transform, ColumnLabel(x), new Vector3(x, 0.3f, -0.95f), 0.06f, grey);
-            for (int y = 0; y < map.Height; y++) AddText(transform, RowLabel(y), new Vector3(-0.95f, 0.3f, y), 0.06f, grey);
+            for (int x = 0; x < map.Size; x++) AddText(transform, ColumnLabel(x), new Vector3(x, 0.3f, -0.95f), 0.084f, grey);
+            for (int y = 0; y < map.Height; y++) AddText(transform, RowLabel(y), new Vector3(-0.95f, 0.3f, y), 0.084f, grey);
 
             var gold = new Color(1f, 0.85f, 0.3f);
             float cx = (map.Size - 1) / 2f, edge = map.Height - 0.5f; // z of the north edge
             AddBar3D(new Vector3(cx, 0.06f, edge + 0.3f), new Vector3(0.1f, 0.04f, 0.6f), 0f, gold);                        // shaft, pointing +Z (north)
             AddBar3D(new Vector3(cx - 0.11f, 0.06f, edge + 0.49f), new Vector3(0.1f, 0.04f, 0.34f), 45f, gold);            // arrow head
             AddBar3D(new Vector3(cx + 0.11f, 0.06f, edge + 0.49f), new Vector3(0.1f, 0.04f, 0.34f), -45f, gold);
-            AddText(transform, "N", new Vector3(cx, 0.35f, edge + 1.05f), 0.09f, gold).fontStyle = FontStyle.Bold;
+            AddText(transform, "N", new Vector3(cx, 0.35f, edge + 1.05f), 0.126f, gold).fontStyle = FontStyle.Bold;
         }
 
         private void AddBar3D(Vector3 pos, Vector3 scale, float yaw, Color c)
@@ -125,7 +140,7 @@ namespace ArenaDecision.Live
             Tint(b.Renderer, b.Color);
 
             // Nameplate: emblem (initial) + name, always visible.
-            AddText(b.Root, "[" + name.Substring(0, 1) + "] " + name, new Vector3(0, 2.05f, 0), 0.055f, Color.white);
+            AddText(b.Root, "[" + name.Substring(0, 1) + "] " + name, new Vector3(0, 2.05f, 0), 0.077f, Color.white);
 
             var bar = new GameObject("hp").transform;
             bar.SetParent(b.Root, false);
@@ -134,7 +149,7 @@ namespace ArenaDecision.Live
             AddBar(bar, new Vector3(0, 0, 0.01f), new Vector3(1f, 0.14f, 1f), new Color(0.1f, 0.1f, 0.12f), 0);
             b.HpFillSprite = AddBar(bar, Vector3.zero, new Vector3(1f, 0.14f, 1f), Color.white, 1);
             b.HpFill = b.HpFillSprite.transform;
-            b.Warn = AddText(bar, "!", new Vector3(0.62f, 0, 0), 0.07f, Palette.Danger); // ❗ is not in the legacy font
+            b.Warn = AddText(bar, "!", new Vector3(0.62f, 0, 0), 0.098f, Palette.Danger); // ❗ is not in the legacy font
             b.Warn.fontStyle = FontStyle.Bold;
             b.Warn.gameObject.SetActive(false);
             return b;
@@ -190,7 +205,7 @@ namespace ArenaDecision.Live
         {
             var b = _bodies[id];
             b.FlashT0 = Time.time;
-            var n = AddText(transform, "-" + amount, b.Root.position + new Vector3(0, 1.3f, 0), 0.08f, Palette.Danger);
+            var n = AddText(transform, "-" + amount, b.Root.position + new Vector3(0, 1.3f, 0), 0.112f, Palette.Danger);
             _numbers.Add(new KeyValuePair<float, TextMesh>(Time.time, n));
         }
 

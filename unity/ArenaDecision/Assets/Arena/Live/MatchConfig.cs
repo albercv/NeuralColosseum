@@ -43,13 +43,15 @@ namespace ArenaDecision.Live
                 for (int i = 0; i < Seats.Count; i++)
                     if (i != seat && Seats[i].Kind == SeatKind.Human) Seats[i].Kind = SeatKind.Simple;
             Seats[seat].Kind = k;
-            if (k == SeatKind.Model && Seats[seat].Model == null) Seats[seat].Model = Pick(models);
+            if (k == SeatKind.Model && models != null && models.Count > 0 && (Seats[seat].Model == null || !models.Contains(Seats[seat].Model)))
+                Seats[seat].Model = Pick(models); // missing or stale (uninstalled) model
         }
 
-        /// <summary>Model seats whose model is missing or not installed get the preferred (else first) one; with no models at all they become simple bots. What the dropdown shows is then what the roster uses.</summary>
-        public void Normalize(IReadOnlyList<string> models)
+        /// <summary>Model seats whose model is missing or not installed (and the list did not fail) get the preferred (else first) one; with no models at all they become simple bots. What the dropdown shows is then what the roster uses.</summary>
+        public void Normalize(IReadOnlyList<string> models, bool listFailed = false)
         {
-            foreach (var s in Seats.Where(x => x.Kind == SeatKind.Model && (x.Model == null || !models.Contains(x.Model))))
+            // A failed listing says nothing about what is installed: keep the user's model.
+            foreach (var s in Seats.Where(x => x.Kind == SeatKind.Model && (x.Model == null || (!listFailed && !models.Contains(x.Model)))))
             {
                 s.Model = Pick(models);
                 if (s.Model == null) s.Kind = SeatKind.Simple;

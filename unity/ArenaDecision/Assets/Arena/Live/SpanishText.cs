@@ -44,7 +44,16 @@ namespace ArenaDecision.Live
             string pa = a.Cost + " PA";
             switch (a.Kind)
             {
-                case ActionKind.Move: return "Mover al " + d + " (a " + actor.Pos.Step(a.Dir.Value).Name + ")";
+                case ActionKind.Move:
+                {
+                    string head = "Mover al " + d + " (a " + actor.Pos.Step(a.Dir.Value).Name + ")";
+                    var h = MoveHint.For(s, a); // same core helper as the English text
+                    if (h == null) return head;
+                    string to = h.Before + " → " + h.After + " pasos";
+                    return head + (h.After < h.Before ? " · te acercas a " + h.Rival.Name + ": " + to
+                        : h.After > h.Before ? " · te alejas de " + h.Rival.Name + ": " + to
+                        : " · misma distancia a " + h.Rival.Name + ": " + h.Before + " pasos");
+                }
                 case ActionKind.Strike: return "Golpe a " + t.Name + " (" + pa + (t.Defending ? " · se defiende: mitad de daño" : "") + ")";
                 case ActionKind.HeavyStrike: return "Golpe pesado a " + t.Name + " (" + pa + " · atraviesa la defensa)";
                 case ActionKind.Shove: return "Empujar a " + t.Name + " al " + d + " (" + pa + " · cae en " + Rules.ShoveLanding(s, t, a.Dir.Value, c).Name + ")";
@@ -60,7 +69,7 @@ namespace ArenaDecision.Live
                 }
                 case ActionKind.Defend: return "Defenderse (" + pa + ")";
                 case ActionKind.Heal: return "Curarse (" + pa + " · +" + c.HealAmount + " vida)";
-                default: return "Terminar turno";
+                default: return actor.Ap > 0 ? "Terminar turno (te quedan " + actor.Ap + " PA sin usar)" : "Terminar turno";
             }
         }
 
@@ -82,6 +91,7 @@ namespace ArenaDecision.Live
             bool connect = false, timeout = false;
             for (var x = e; x != null; x = x.InnerException)
             {
+                if (x is UriFormatException) return "la dirección de Ollama no es válida: " + url;
                 if (x is HttpRequestException || x.Message.StartsWith("HTTP request failed", StringComparison.Ordinal)) connect = true;
                 if (x is OperationCanceledException || x is TimeoutException || x.Message.Contains("timed out")) timeout = true;
             }
@@ -92,13 +102,21 @@ namespace ArenaDecision.Live
             return text + " (" + e.Message + ")";
         }
 
-        /// <summary>Known MatchRunner turn errors in Spanish; unknown ones keep their text.</summary>
+        /// <summary>Known MatchRunner turn errors in Spanish (Ollama/HTTP ones share the mapping of Error); unknown ones keep their text.</summary>
         public static string Failure(string error)
         {
             if (error == "turn time limit") return "tiempo agotado";
             if (error == "preload time limit") return "el modelo tardó demasiado en cargar";
             const string pf = "preload failed: ";
             if (error != null && error.StartsWith(pf, StringComparison.Ordinal)) return "no se pudo cargar el modelo: " + error.Substring(pf.Length);
+            if (error != null && error.StartsWith("HTTP ", StringComparison.Ordinal))
+            {
+                string text = error.StartsWith("HTTP request failed", StringComparison.Ordinal) ? "no se puede conectar con Ollama"
+                    : error.StartsWith("HTTP 404", StringComparison.Ordinal) ? "el modelo no está instalado en Ollama"
+                    : error.Contains("timed out") ? "Ollama tardó demasiado en responder"
+                    : "Ollama devolvió un error";
+                return text + " (" + error + ")";
+            }
             return error;
         }
     }

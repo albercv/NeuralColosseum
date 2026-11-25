@@ -19,18 +19,23 @@ namespace ArenaDecision.EditorTests
     {
         private sealed class MemStore : IMatchStore
         {
-            public readonly List<(int Step, char? Letter, string Error)> Decisions = new List<(int, char?, string)>();
+            public readonly List<(int Fighter, int Step, char? Letter, string Error)> Decisions = new List<(int, int, char?, string)>();
+            private readonly Dictionary<long, int> _turnFighter = new Dictionary<long, int>();
             public bool Ended;
             public long BeginBatch(string label) => 1;
             public long BeginMatch(long batchId, ulong seed, string rulesVersion, IReadOnlyList<string> seatNames) => 1;
-            public long RecordTurn(long matchId, int round, int fighterId, TimeSpan load) => 1;
-            public void RecordDecision(long turnId, int step, DecisionQuestion q, BrainChoice c, TimeSpan think, string error) => Decisions.Add((step, c?.Letter, error));
+            public long RecordTurn(long matchId, int round, int fighterId, TimeSpan load) { long id = _turnFighter.Count + 1; _turnFighter[id] = fighterId; return id; }
+            public void RecordDecision(long turnId, int step, DecisionQuestion q, BrainChoice c, TimeSpan think, string error) => Decisions.Add((_turnFighter[turnId], step, c?.Letter, error));
             public void FinishTurn(long turnId, TimeSpan think, bool failed, string error) { }
             public void RecordEvents(long matchId, IReadOnlyList<GameEvent> events) { }
             public void EndMatch(long matchId, MatchResult r) => Ended = true;
         }
 
         private static ArenaMap Open(int n) => ArenaMap.FromAscii(Enumerable.Repeat(new string('.', n), n).ToArray());
+
+        /// <summary>The "UI" answers from another task after a short delay, like the real one (a click arrives on the main thread, not inside the runner's callback).</summary>
+        private static void AnswerLater(HumanBrain human, HumanRequest r, char letter, List<bool> accepted) =>
+            Task.Run(async () => { await Task.Delay(30); bool ok = human.Submit(letter, r); lock (accepted) accepted.Add(ok); });
 
         private static char EndTurnLetter(DecisionQuestion q) => q.Options.First(o => o.Action != null && o.Action.Kind == ActionKind.EndTurn).Letter;
 
@@ -39,12 +44,13 @@ namespace ArenaDecision.EditorTests
         {
             var store = new MemStore();
             var asked = new List<(HumanRequest Req, char Letter)>();
+            var accepted = new List<bool>();
             HumanBrain human = null;
             human = new HumanBrain(r =>
             {
                 char l = EndTurnLetter(r.Question);
                 asked.Add((r, l));
-                Assert.IsTrue(human.Submit(l, r));
+                AnswerLater(human, r, l, accepted);
             });
             var runner = new MatchRunner(RulesConfig.Default, store, null, TimeSpan.FromMinutes(1))
             {
@@ -54,7 +60,10 @@ namespace ArenaDecision.EditorTests
             Assert.IsNotNull(result);
             Assert.IsTrue(store.Ended);
             Assert.GreaterOrEqual(asked.Count, 1);
-            Assert.AreEqual(asked.Count, store.Decisions.Count(d => d.Error == null && d.Step == 1 && asked.Any(a => a.Letter == d.Letter)));
+            lock (accepted) Assert.IsTrue(accepted.Count == asked.Count && accepted.All(x => x));
+            // Fighter 0 is the human: its recorded decisions are exactly the answers given (the bot's decisions belong to fighter 1).
+            Assert.AreEqual(asked.Count, store.Decisions.Count(d => d.Fighter == 0 && d.Error == null && d.Step == 1 && asked.Any(a => a.Letter == d.Letter)));
+            Assert.AreEqual(asked.Count, store.Decisions.Count(d => d.Fighter == 0));
             Assert.AreEqual(0, store.Decisions.Count(d => d.Error != null));
             Assert.IsFalse(asked[0].Req.IsOpen);
         }
@@ -77,6 +86,7 @@ namespace ArenaDecision.EditorTests
             var store = new MemStore();
             var reqs = new List<HumanRequest>();
             var letters = new List<char>();
+            var accepted = new List<bool>();
             using (var cts = new CancellationTokenSource())
             {
                 HumanBrain human = null;
@@ -87,14 +97,14 @@ namespace ArenaDecision.EditorTests
                     {
                         var kind = r.Question.Options.First(o => o.Action == null); // «Golpear a un vecino — elige a cuál»
                         letters.Add(kind.Letter);
-                        Assert.IsTrue(human.Submit(kind.Letter, r));
+                        AnswerLater(human, r, kind.Letter, accepted);
                     }
                     else if (reqs.Count == 2)
                     {
                         Assert.AreEqual("target", r.Question.Name);
                         Assert.IsTrue(r.Question.Options.All(o => o.Action != null));
                         letters.Add(r.Question.Options[0].Letter);
-                        Assert.IsTrue(human.Submit(r.Question.Options[0].Letter, r));
+                        AnswerLater(human, r, r.Question.Options[0].Letter, accepted);
                     }
                     else cts.Cancel(); // the third question (next action): stop the match
                 });
@@ -103,10 +113,11 @@ namespace ArenaDecision.EditorTests
                 var runner = new MatchRunner(RulesConfig.Default, store, null, TimeSpan.FromMinutes(1)) { StateFactory = (names, rng) => crowded() };
                 Assert.Catch<OperationCanceledException>(() => runner.RunAsync(1, seed, brains, cts.Token).GetAwaiter().GetResult());
             }
+            lock (accepted) Assert.IsTrue(accepted.Count == 2 && accepted.All(x => x));
             Assert.AreEqual(3, reqs.Count);
             Assert.AreEqual(2, letters.Count);
             Assert.IsTrue(reqs[0].Question.Options.Any(o => o.Action == null), "first request is the kind question");
-            CollectionAssert.AreEqual(new[] { (1, (char?)letters[0]), (2, (char?)letters[1]) }, store.Decisions.Where(d => d.Error == null).Select(d => (d.Step, d.Letter)).ToArray());
+            CollectionAssert.AreEqual(new[] { (1, (char?)letters[0]), (2, (char?)letters[1]) }, store.Decisions.Where(d => d.Fighter == 0 && d.Error == null).Select(d => (d.Step, d.Letter)).ToArray());
         }
 
         [Test]

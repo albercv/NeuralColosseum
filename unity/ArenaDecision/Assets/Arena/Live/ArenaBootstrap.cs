@@ -124,7 +124,9 @@ namespace ArenaDecision.Live
         {
             var cts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
             cts.CancelAfter(TimeSpan.FromSeconds(20));
-            var client = Client;
+            OllamaClient client;
+            try { client = Client; }
+            catch (Exception e) { cts.Dispose(); return Task.FromException<IReadOnlyList<string>>(e); } // e.g. a malformed -arenaOllama: the menu shows it as text
             var list = Task.Run(() => client.ListDecisionModelsAsync(cts.Token));
             list.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
             return list;
@@ -181,7 +183,7 @@ namespace ArenaDecision.Live
             {
                 if (_appCts.IsCancellationRequested) return;
                 Debug.LogWarning("Arena: " + e.Message);
-                menu.ShowError(e.Message);
+                menu.ShowError(e.Message, retry: true); // Reintentar re-checks Ollama and the model list
             }
             finally { _starting = false; }
         }
