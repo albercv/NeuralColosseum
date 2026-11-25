@@ -39,6 +39,22 @@ namespace ArenaDecision.Live
         private int _active = -1;
         private float _loadingSince = -1, _overlayHideAt = float.MaxValue;
 
+        public void BindAudio(AudioView audio)
+        {
+            var root = GetComponent<UIDocument>().rootVisualElement;
+            root.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (e.button == 0) PlayButton(e.target);
+            }, TrickleDown.TrickleDown);
+            root.RegisterCallback<NavigationSubmitEvent>(e => PlayButton(e.target), TrickleDown.TrickleDown);
+
+            void PlayButton(IEventHandler target)
+            {
+                for (var element = target as VisualElement; element != null; element = element.parent)
+                    if (element is Button button && button.enabledInHierarchy) { audio.Play(AudioMap.UiClick); return; }
+            }
+        }
+
         private void Start()
         {
             var root = GetComponent<UIDocument>().rootVisualElement;

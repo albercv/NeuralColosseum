@@ -50,6 +50,8 @@ namespace ArenaDecision.Live
     public static class AnimationMap
     {
         public const float AttackBudget = 0.9f, MovePerCell = 0.25f, HitTime = 0.4f;
+        internal const float ArrowReleaseAt = 0.4f, FireballLaunchAt = 0.1f;
+        private const float StrikeImpact = 0.3f, HeavyImpact = 0.5f, ShoveImpact = 0.25f, ArrowImpact = 0.55f, FireballImpact = 0.3f;
         // Skeletons carry Skeleton_* stand-ins for the per-action props (crossbow, staff, axe, small shield): ruled acceptable.
         // They attach to the same handslot bones; the adventurer props would work on them too.
         public static readonly string[] Props = { "bow_withString", "arrow_bow", "staff", "sword_2handed", "shield_round", "mug_full", "Skeleton_Crossbow", "Skeleton_Arrow", "Skeleton_Staff", "Skeleton_Axe", "Skeleton_Shield_Small_A" };
@@ -69,16 +71,29 @@ namespace ArenaDecision.Live
 
         private static Step S(string c, float s) => new Step(c, s);
 
+        internal static float ImpactAt(string detail)
+        {
+            switch (detail)
+            {
+                case "strike": return StrikeImpact;
+                case "heavy": return HeavyImpact;
+                case "shove": return ShoveImpact;
+                case "arrow": return ArrowImpact;
+                case "fireball": return FireballImpact;
+                default: return 0f;
+            }
+        }
+
         /// <summary>Plan of an attack by the `detail` of its Damaged event (strike, heavy, arrow, shove, fireball); null for burn and anything else.</summary>
         public static Plan ForDetail(string detail, bool sk)
         {
             switch (detail)
             {
-                case "strike": return new Plan { Steps = new[] { S("Melee_1H_Attack_Chop", 0.6f) }, Wait = 0.6f, HitAt = 0.3f };
-                case "heavy": return new Plan { Steps = new[] { S("Melee_2H_Attack_Chop", 0.9f) }, Wait = 0.9f, Right = Skin("sword_2handed", sk), Left = "", HitAt = 0.5f };
-                case "shove": return new Plan { Steps = new[] { S("Melee_Unarmed_Attack_Kick", 0.5f) }, Wait = 0.5f, Left = Skin("shield_round", sk), HitAt = 0.25f };
-                case "arrow": return new Plan { Steps = new[] { S("Ranged_Bow_Draw", 0.4f), new Step("Ranged_Bow_Release", 1.33f, true) }, Wait = 0.9f, Right = Skin("bow_withString", sk), Left = "", HitAt = 0.55f, Projectile = true };
-                case "fireball": return new Plan { Steps = new[] { S("Ranged_Magic_Spellcasting", 0.5f) }, Wait = 0.5f, Right = Skin("staff", sk), Left = "", HitAt = 0.3f };
+                case "strike": return new Plan { Steps = new[] { S("Melee_1H_Attack_Chop", 0.6f) }, Wait = 0.6f, HitAt = StrikeImpact };
+                case "heavy": return new Plan { Steps = new[] { S("Melee_2H_Attack_Chop", 0.9f) }, Wait = 0.9f, Right = Skin("sword_2handed", sk), Left = "", HitAt = HeavyImpact };
+                case "shove": return new Plan { Steps = new[] { S("Melee_Unarmed_Attack_Kick", 0.5f) }, Wait = 0.5f, Left = Skin("shield_round", sk), HitAt = ShoveImpact };
+                case "arrow": return new Plan { Steps = new[] { S("Ranged_Bow_Draw", ArrowReleaseAt), new Step("Ranged_Bow_Release", 1.33f, true) }, Wait = 0.9f, Right = Skin("bow_withString", sk), Left = "", HitAt = ArrowImpact, Projectile = true };
+                case "fireball": return new Plan { Steps = new[] { S("Ranged_Magic_Spellcasting", 0.5f) }, Wait = 0.5f, Right = Skin("staff", sk), Left = "", HitAt = FireballImpact };
                 default: return null;
             }
         }

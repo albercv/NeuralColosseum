@@ -31,6 +31,7 @@ namespace ArenaDecision.Live
         public int[] TurnPositions; // Init: 1-based turn position indexed by fighter ID
         public string Text;
         public bool KeepWhy; // Decision: a kind-level step, the card keeps the previous sentence and tally
+        public ActionKind? Action; // Decision: the concrete action, if chosen
         public string Why, Strategy; // Decision: sentence for the chosen option and the fighter's intent split so far (built on the runner thread; null when unknown)
         public HumanRequest Request;
         public List<KeyValuePair<char, string>> Choices;
@@ -142,10 +143,12 @@ namespace ArenaDecision.Live
                 .Select(x => new KeyValuePair<string, double>(SpanishText.Short(x.Opt, _names), x.P))
                 .ToList();
             string why = null, strategy = null; bool keep = false;
+            ActionKind? kind = null;
             try // the chosen option explained from the state as it is now (runner paused here); any oddity just drops the sentence
             {
                 bool model = IsModel != null && fighterId < IsModel.Length && IsModel[fighterId];
                 var action = q.Options.FirstOrDefault(o => o.Letter == c.Letter)?.Action;
+                kind = action?.Kind;
                 if (action == null) // kind-level step of a two-step question: keep the previous sentence, remember its probability for the concrete step
                 {
                     _stepProb[fighterId] = c.ChosenProbability; keep = true;
@@ -164,7 +167,7 @@ namespace ArenaDecision.Live
                 }
             }
             catch (Exception) { why = null; keep = false; }
-            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap(), Why = why, Strategy = strategy, KeepWhy = keep });
+            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap(), Why = why, Strategy = strategy, KeepWhy = keep, Action = kind });
         }
 
         /// <summary>A TurnStarted batch arrives after the counter was lowered: `exhLeft` still holds the previous snapshot, so a fighter whose counter was above 0 plays a reduced turn.</summary>
@@ -217,8 +220,10 @@ namespace ArenaDecision.Live
     /// </summary>
     public sealed class EventPlayer : MonoBehaviour
     {
+        private const float DecisionWait = 0.3f;
         public ArenaView view;
         public HudView hud;
+        [NonSerialized] public AudioView audioView;
         [System.NonSerialized] public HumanBrain human; // set by ArenaBootstrap when a human is seated
         [System.NonSerialized] public int humanId = -1; // that human's fighter id (camera)
 
@@ -235,6 +240,7 @@ namespace ArenaDecision.Live
         private readonly HashSet<int> _survivors = new HashSet<int>();
         private int ViewerId => human != null ? humanId : -1;
         private bool _choosing; // a human request is on screen: playback waits
+        private bool _turnChimed;
         private HumanRequest _shown; // the request the panel belongs to
         private ActionPad _pad;
         private Dictionary<char, string> _texts = new Dictionary<char, string>(); // Spanish Long text of the shown request's options
@@ -269,7 +275,8 @@ namespace ArenaDecision.Live
         {
             _gen++;
             while (_queue.TryDequeue(out _)) { }
-            _choosing = false; _shown = null; human = null; humanId = -1; _pending = null;
+            _choosing = false; _shown = null; human = null; humanId = -1; _pending = null; _turnChimed = false;
+            audioView?.ClearMatchSounds();
             _busyUntil = 0; _think = 0; _firstDecisionShot = false; _names = null;
             _shots.Clear(); _quitAt = float.MaxValue;
             hud.Clear();
@@ -395,6 +402,7 @@ namespace ArenaDecision.Live
                     return 0;
                 case ItemKind.TurnStarting:
                     _think = 0;
+                    _turnChimed = false;
                     hud.SetActive(it.FighterId);
                     view.SetActive(it.FighterId);
                     hud.SetThink(0);
@@ -408,11 +416,13 @@ namespace ArenaDecision.Live
                     hud.ShowTurnFailed(_names[it.FighterId], it.Text); // text already Spanish (SpanishText.Failure)
                     return 3f; // hold playback so the next turn's overlay can't replace the message at once
                 case ItemKind.Decision:
+                    audioView?.Play(AudioMap.ForDecision(it.Action), DecisionWait +
+                        (it.Action == ActionKind.Arrow ? AnimationMap.ArrowReleaseAt : AnimationMap.FireballLaunchAt));
                     _think += it.Seconds;
                     hud.SetThink(_think);
                     hud.ShowDecision(it.FighterId, it.Top, it.Why, it.Strategy, it.KeepWhy);
                     if (!_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
-                    return 0.3f;
+                    return DecisionWait;
                 case ItemKind.Event:
                     { float w = PlayEvent(it.Event, it.More, it.Aim); ApplyTraps(it); return it.More ? 0 : w; }
                 case ItemKind.HumanChoice:
@@ -424,17 +434,20 @@ namespace ArenaDecision.Live
                     var again = ActionPad.FollowUp(_pending, req.Question); _pending = null;
                     // Second question of a two-step turn: the direction already chosen answers it, an attack kind goes straight to its targets.
                     if (again.Submit is char dl && Pick(dl, req)) return 0;
+                    if (!_turnChimed) { audioView?.Play(AudioMap.YourTurn); _turnChimed = true; }
                     var details = it.Details;
                     hud.ShowPad(_pad, s => PadDetail(s, details), s => Press(s, req));
                     if (again.Open is PadSlot open) OpenTargets(open);
                     return 0;
                 case ItemKind.Result:
+                    audioView?.FinishMatch(true);
                     hud.ShowEnd(SpanishText.EndBanner(it.Text, _survivePoints, _survivors, ViewerId));
                     view.SetOverview();
                     Shot("03-end.png", 0.5f);
                     if (_quitAtEnd) _quitAt = Time.time + 2.5f;
                     return 0;
                 case ItemKind.Failed:
+                    audioView?.FinishMatch(false);
                     hud.ShowError("Error: " + it.Text);
                     view.SetOverview();
                     if (_quitAtEnd) _quitAt = Time.time + 2f;
@@ -455,6 +468,17 @@ namespace ArenaDecision.Live
         private float PlayEvent(GameEvent e, bool more, int aim)
         {
             view.Effect(e, more, aim);
+            if (audioView != null)
+            {
+                var cue = AudioMap.ForEvent(e.Kind, e.Detail);
+                if (!(more && cue.Clip == AudioClipId.Explosion))
+                {
+                    float delay = e.Kind == GameEventKind.Damaged ? AnimationMap.ImpactAt(e.Detail) :
+                        e.Kind == GameEventKind.Eliminated && more ? AnimationMap.ImpactAt(e.Detail) + 0.1f : 0f;
+                    audioView.Play(cue, delay);
+                    if (e.Kind == GameEventKind.Damaged && delay > 0f) audioView.Play(AudioMap.Hurt, delay);
+                }
+            }
             if (_names != null) hud.Notice(SpanishText.Notice(e, _names, _rules, ViewerId));
             if (_chest != null && ChestState.IsChestEvent(e.Kind))
             {

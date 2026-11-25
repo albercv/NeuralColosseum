@@ -71,6 +71,10 @@
 .menu-title { color: rgb(255, 255, 255); font-size: 57px; -unity-font-style: bold; margin-bottom: 18px; -unity-text-align: middle-center; }
 .menu-row { flex-direction: row; align-items: center; margin-top: 8px; }
 .menu-label { color: rgb(201, 209, 217); font-size: 31px; width: 150px; }
+.menu-volume, .menu-mute { color: rgb(201, 209, 217); font-size: 24px; margin-right: 24px; }
+.menu-volume { width: 305px; }
+.menu-volume > .unity-base-field__label, .menu-mute > .unity-base-field__label { min-width: 90px; }
+.menu-volume .unity-base-text-field__input { min-width: 50px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); }
 .menu-count { color: rgb(255, 255, 255); font-size: 36px; -unity-font-style: bold; min-width: 50px; -unity-text-align: middle-center; }
 .menu-small { font-size: 34px; width: 48px; height: 40px; padding: 0; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); border-width: 0; border-radius: 6px; }
 .menu-seats { margin-top: 10px; margin-bottom: 8px; }
