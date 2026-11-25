@@ -37,10 +37,11 @@ namespace ArenaDecision.Core.Prompt
                 + c.PoisonRounds + " rounds (Heal cures it), exhaustion " + c.ExhaustedAp + " AP per turn for " + c.ExhaustedTurns
                 + " turns. A hint marks a hidden trap on a cell next to it (up, down, left or right). Detect traps " + c.DetectCost + " AP: reveals traps within "
                 + c.DetectRange + " cells, only to you.\n"
-                + "A special chest may appear in the middle of the match: it blocks movement like a wall and the CHEST line shows what it holds. Step on its key to carry it, then Open chest "
+                + "Hints: \"" + HintText(TrapKind.Spikes) + "\" = spikes, \"" + HintText(TrapKind.Poison) + "\" = poison, \"" + HintText(TrapKind.Exhaustion) + "\" = exhaustion.\n"
+                + "A special chest may appear in the middle of the match: it blocks movement like a wall (not arrows) and the CHEST line shows what it holds. Step on its key to carry it, then Open chest "
                 + c.OpenChestCost + " AP next to the chest: treasure +" + c.ChestTreasurePoints + " points, legendary weapon (double damage for strike, heavy strike, shove and arrow) or elixir (full hp, +"
                 + Rules.ElixirPotions + " potions). The key drops where its carrier is eliminated.\n"
-                + "Table: dist = distance to rival; hit_you = damage that rival did to you; you_hit = damage you did to it.\n";
+                + "Table: dist = distance to rival; hit_you = damage that rival did to you; you_hit = damage you did to it; state KEY = carries the chest key, LEGENDARY = double weapon damage.\n";
         }
 
         public static string Build(MatchState s, int fighterId, RulesConfig c)
@@ -88,6 +89,8 @@ namespace ArenaDecision.Core.Prompt
                 var flags = new List<string>();
                 if (r.Defending) flags.Add("DEFENDING");
                 if (r.BurnTurnsLeft > 0) flags.Add("BURNING");
+                if (s.KeyCarrierId == r.Id) flags.Add("KEY");
+                if (r.HasLegendaryWeapon) flags.Add("LEGENDARY");
                 me.DamageTakenFrom.TryGetValue(r.Id, out int hitYou);
                 me.DamageDealtTo.TryGetValue(r.Id, out int youHit);
                 head.Append(r.Name).Append("  ").Append(r.Pos.Name).Append("  ").Append(r.Hp).Append("  ").Append(me.Pos.Manhattan(r.Pos))

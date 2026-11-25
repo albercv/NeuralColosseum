@@ -289,7 +289,11 @@ namespace ArenaDecision.Tests.Core
             s.Chest = new Chest(P("d4"), ChestContent.Treasure);
             Assert.Equal("Open chest (2 AP): treasure, +150 points", Find(s, 0, ActionKind.OpenChest).Describe(s, C));
             s.Chest = new Chest(P("d4"), ChestContent.Elixir);
-            Assert.Equal("Open chest (2 AP): elixir (full hp, +2 potions)", Find(s, 0, ActionKind.OpenChest).Describe(s, C));
+            Assert.Equal("Open chest (2 AP): elixir (+1 potion)", Find(s, 0, ActionKind.OpenChest).Describe(s, C)); // default potions 1, cap 2
+            s.Fighters[0].Hp = 40; s.Fighters[0].Potions = 0;
+            Assert.Equal("Open chest (2 AP): elixir (hp 40 -> 100, +2 potions)", Find(s, 0, ActionKind.OpenChest).Describe(s, C));
+            s.Fighters[0].Hp = 100; s.Fighters[0].Potions = 2;
+            Assert.Equal("Open chest (2 AP): elixir (no effect now)", Find(s, 0, ActionKind.OpenChest).Describe(s, C));
         }
 
         // ---- survive end ----
@@ -365,7 +369,7 @@ namespace ArenaDecision.Tests.Core
             Assert.Contains("(contains: elixir)", FichaBuilder.Build(s, 0, C));
             s.Chest = null; s.KeyCarrierId = -1;
             Assert.DoesNotContain("CHEST at", FichaBuilder.Build(s, 0, C));
-            Assert.DoesNotContain("LEGENDARY", FichaBuilder.Build(s, 0, C));
+            Assert.DoesNotContain("LEGENDARY", FichaBuilder.Build(s, 0, C).Substring(FichaBuilder.RulesPrefix(C).Length));
             s.Fighters[0].HasLegendaryWeapon = true;
             Assert.Contains("LEGENDARY WEAPON (double damage)", FichaBuilder.Build(s, 0, C).Split('\n').First(l => l.StartsWith("STATUS")));
             Assert.DoesNotContain("LEGENDARY", FichaBuilder.Build(s, 1, C).Split('\n').First(l => l.StartsWith("STATUS")));
@@ -393,8 +397,8 @@ namespace ArenaDecision.Tests.Core
             string West() => Find(s, 0, ActionKind.Move, dir: Direction.West).Describe(s, C);
             Assert.Contains("; closer to the key at f4: 3 -> 2 steps; ", East());
             Assert.Contains("; away from the key at f4: 3 -> 4 steps; ", West());
-            s.KeyPos = null; s.KeyCarrierId = 0; // carrying: head for the chest at k1 (8 + 3 = 11 steps away)
-            Assert.Contains("closer to the chest at k1: 11 -> 10 steps", East());
+            s.KeyPos = null; s.KeyCarrierId = 0; // carrying: head for a cell next to the chest at k1 (11 steps to the chest cell, 10 to its side)
+            Assert.Contains("closer to the chest at k1: 10 -> 9 steps", East());
             Assert.DoesNotContain("the key", East());
             s.KeyCarrierId = 1; // someone else carries it: no hint
             Assert.DoesNotContain("the key at", East()); Assert.DoesNotContain("the chest at", East());
@@ -419,13 +423,13 @@ namespace ArenaDecision.Tests.Core
             s.KeyPos = null; s.KeyCarrierId = 3;
             foreach (var t in s.Traps) s.Fighters[0].KnownTraps.Add(t.Id);
             s.Fighters[0].HasLegendaryWeapon = true; s.Fighters[0].Hp = 20; s.Fighters[0].BurnTurnsLeft = 2; s.Fighters[0].PoisonRoundsLeft = 2;
-            for (int i = 0; i < 20; i++) s.Events.Add(new GameEvent(GameEventKind.Moved, 12, 0, null, new Coord(1, 1), new Coord(1, 2)));
+            foreach (int who in new[] { 0, 3 }) for (int i = 0; i < 20; i++) s.Events.Add(new GameEvent(GameEventKind.Moved, 12, who, null, new Coord(1, 1), new Coord(1, 2)));
             foreach (int id in new[] { 0, 3 })
             {
                 var f = FichaBuilder.Build(s, id, C);
                 Assert.True(f.Length <= FichaBuilder.MaxChars, f.Length.ToString());
                 Assert.Contains("CHEST at " + s.Chest!.Pos.Name, f);
-                Assert.Contains("LAST:", f);
+                Assert.Equal(FichaBuilder.MaxLast, f.Substring(f.IndexOf("LAST:", StringComparison.Ordinal)).Split('\n').Skip(1).Count(l => l.Length > 0)); // memory not pushed out
             }
         }
 

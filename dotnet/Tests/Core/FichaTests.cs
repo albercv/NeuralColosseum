@@ -24,7 +24,7 @@ namespace ArenaDecision.Tests.Core
         {
             var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
             Assert.StartsWith("RULES", p);
-            Assert.True(p.Length <= 2000, p.Length.ToString());
+            Assert.True(p.Length <= 2300, p.Length.ToString());
             Assert.Equal(p, FichaBuilder.RulesPrefix(RulesConfig.Default));
             Assert.StartsWith(p, FichaBuilder.Build(S(), 0, RulesConfig.Default));
         }
@@ -121,7 +121,7 @@ namespace ArenaDecision.Tests.Core
             Assert.Contains("HINTS: cracked floor at d2\n", f);
             Assert.DoesNotContain("c2", f.Substring(f.IndexOf("PRIZES", StringComparison.Ordinal)));
             Assert.DoesNotContain("e5", f.Substring(f.IndexOf("PRIZES", StringComparison.Ordinal)));
-            Assert.DoesNotContain("sulphur", f);
+            Assert.DoesNotContain("sulphur at", f);
             s.Fighters[0].KnownTraps.Add(0);
             s.Traps[1].Triggered = true; // triggered traps are known to all
             f = FichaBuilder.Build(s, 0, RulesConfig.Default);
@@ -154,7 +154,7 @@ namespace ArenaDecision.Tests.Core
             s.Traps.Add(new Trap(1, Coord.Parse("b5"), TrapKind.Poison, Coord.Parse("c5")));  // 4 steps
             var f = FichaBuilder.Build(s, 0, RulesConfig.Default);
             Assert.Contains("HINTS: cracked floor at c4\n", f);
-            Assert.DoesNotContain("sulphur", f);
+            Assert.DoesNotContain("sulphur at", f);
         }
 
         [Fact] public void Ficha_Last_DetectWithOnlyKnownTraps_SaysNoNew()

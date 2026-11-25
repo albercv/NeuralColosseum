@@ -119,7 +119,7 @@ namespace ArenaDecision.Core.Game
                 foreach (var f in alive)
                 {
                     f.Points += _c.SurviveEndPoints;
-                    Emit(GameEventKind.SurviveEnd, f.Id, amount: _c.SurviveEndPoints);
+                    _s.Events.Add(new GameEvent(GameEventKind.SurviveEnd, System.Math.Min(_s.Round, _c.MaxRounds), f.Id, null, null, null, _c.SurviveEndPoints)); // last played round
                 }
             int winner = -1, bonus = 0;
             if (alive.Count == 1)

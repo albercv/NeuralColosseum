@@ -115,10 +115,10 @@ namespace ArenaDecision.Tests.Storage
                 {
                     Assert.Equal("2", s.Get("x"));
                     var c = PointsSettings.Load(s);
-                    Assert.Equal("surviveEnd=7;crystal=0;damage=1000;kill=3;lastStanding=9;chestTreasure=150", c.PointsText());
+                    Assert.Equal("surviveEnd=7;crystal=0;damage=1000;kill=3;lastStanding=9;chestTreasure=150;rounds=15", c.PointsText());
                     s.Set("points.surviveEnd", "-1"); s.Set("points.roundAlive", "5"); s.Set("points.crystal", "abc"); s.Set("points.damage", "1001");
                     s.Set("points.kill", "12.5"); // lastStanding stays valid
-                    Assert.Equal("surviveEnd=50;crystal=50;damage=1;kill=50;lastStanding=9;chestTreasure=150", PointsSettings.Load(s).PointsText());
+                    Assert.Equal("surviveEnd=50;crystal=50;damage=1;kill=50;lastStanding=9;chestTreasure=150;rounds=15", PointsSettings.Load(s).PointsText());
                 }
                 using (var s = new SqliteSettings(path + ".none"))
                     Assert.Equal(RulesConfig.Default.PointsText(), PointsSettings.Load(s).PointsText());
@@ -136,7 +136,7 @@ namespace ArenaDecision.Tests.Storage
                 using (var store = new SqliteMatchStore(path))
                     await new MatchRunner(cfg, store, null, TimeSpan.FromSeconds(5)).RunAsync(store.BeginBatch("b"), 5UL, Bots(), CancellationToken.None);
                 using var db = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly);
-                Assert.Equal("surviveEnd=50;crystal=77;damage=1;kill=50;lastStanding=50;chestTreasure=150", db.ExecuteScalar<string>("select points_config from matches"));
+                Assert.Equal("surviveEnd=50;crystal=77;damage=1;kill=50;lastStanding=50;chestTreasure=150;rounds=15", db.ExecuteScalar<string>("select points_config from matches"));
             }
             finally { Cleanup(path); }
         }

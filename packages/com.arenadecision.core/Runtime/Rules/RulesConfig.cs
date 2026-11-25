@@ -55,7 +55,7 @@ namespace ArenaDecision.Core.Game
         public string PointsText() =>
             "surviveEnd=" + SurviveEndPoints + ";crystal=" + CrystalPoints + ";damage=" + PointsPerDamage
             + ";kill=" + KillPoints + ";lastStanding=" + LastStandingPoints
-            + ";chestTreasure=" + ChestTreasurePoints;
+            + ";chestTreasure=" + ChestTreasurePoints + ";rounds=" + MaxRounds;
 
         public static RulesConfig Default => new RulesConfig();
     }
