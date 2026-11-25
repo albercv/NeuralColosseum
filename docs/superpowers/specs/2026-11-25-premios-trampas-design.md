@@ -64,3 +64,25 @@ Los 5 niveles seguidos, la jaula, la niebla, la lava, la zona que se cierra, alt
 - Pruebas EditMode: el modal valida, restablece, guarda y carga entre sesiones (base de datos de prueba); el botón «Detectar» y la tecla V.
 - Partidas solo de modelos con la CLI (las 3 de siempre): cuántos premios recogen, trampas pisadas, cuántas veces persiguen al rival más cercano frente a ir a por premios, quién gana sin eliminar a nadie.
 - Prueba del propietario en la app.
+
+## 9. Decisiones tras la revisión del diseño **[decisiones mías; el propietario delegó: «tienes mi aprobación para todo»]**
+1. **Las frases que empujan a perseguir se quitan.**
+   - «Every AP you leave unused and every move that does not bring you closer to a rival is wasted» pasa a ser `Unused AP are lost at the end of your turn.`
+   - La instrucción de la pregunta pasa a ser `Pick the action that earns you the most points over the whole match.`
+   - Se quedan «End turn (N AP left unused)», que es un dato, y las pistas de movimiento hacia el rival y hacia el premio más cercanos.
+   - Se mide con partidas solo de modelos (punto 4). Si hace falta, se ajusta la redacción hasta 2 veces.
+2. **Con un humano sentado, el tablero muestra solo lo que sabe el humano:**
+   - las trampas que vio saltar o que detectó;
+   - los indicios a 3 pasos o menos de su luchador, como en la ficha.
+
+   En una partida solo de modelos, quien mira ve todas las trampas en tenue. Las que ha detectado algún modelo llevan una marca pequeña con el color de ese asiento. Las que han saltado se ven en rojo para todos.
+3. **Empujar a un rival sobre una trampa cuenta para quien empuja:** el daño, el veneno y la posible eliminación, igual que la quemadura de la bola de fuego.
+   - La opción de empujar avisa si la casilla de llegada es una trampa conocida (`lands on c4 - KNOWN TRAP: spikes`).
+   - Solo cuenta la casilla donde acaba el empujón; las casillas por las que pasa no hacen saltar trampas.
+4. **Medida de éxito.** Se juegan 6 partidas solo de modelos (los 3 de siempre, con las semillas rotando). Pasa si se cumplen las dos cosas:
+   - de media, cada modelo recoge al menos 1 premio por partida;
+   - menos del 70 % de los movimientos son «closer to» el rival más cercano.
+
+   Si no pasa, se ajusta la redacción (punto 1) hasta 2 veces. Después se informa con los números, se cumpla o no.
+5. **La puerta PASA / NO PASA del hito 1** solo se calcula para las reglas `m1*`. Con las reglas nuevas, `arena report` dice «sin veredicto: el umbral es del hito 1». Se recalibrará más adelante.
+6. **Orden:** este trabajo empieza cuando la tanda rápida esté junta en `feat/tanda-rapida`, porque el botón «Detectar» va en el panel fijo y la tecla V no puede chocar con las letras de opción. Las formas provisionales de premios y trampas van en un archivo propio de la vista, sin tocar los personajes, para no chocar con la estética que se hace en paralelo.
