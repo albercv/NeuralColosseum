@@ -15,6 +15,7 @@ namespace ArenaDecision.Live
         public Action<MatchConfig> onStart; // set by ArenaBootstrap
         public Func<Task<IReadOnlyList<string>>> reload; // «Reintentar»: starts a fresh model-list request (off the main thread)
         [NonSerialized] public string ollamaUrl; // for the Spanish connection errors
+        [NonSerialized] public string dbPath; // where «Puntos…» keeps its settings (set by ArenaBootstrap after Start)
 
         private static readonly string[] KindNames = { "Tú (humano)", "Modelo IA", "Bot aleatorio", "Bot cazador" };
 
@@ -22,6 +23,7 @@ namespace ArenaDecision.Live
         private Label _count, _status;
         private TextField _seedField;
         private Button _start, _retry;
+        private PointsModal _points;
         private bool _canRetry;
         private MatchConfig _cfg;
         private bool _dirty; // the user edited the config: a late model list must not replace it
@@ -68,6 +70,8 @@ namespace ArenaDecision.Live
                 _seedField.SetValueWithoutNotify(_cfg.Seed.ToString(CultureInfo.InvariantCulture));
             }));
 
+            seed.Add(Btn("menu-btn", "Puntos…", OnPointsClicked));
+
             var statusRow = new VisualElement();
             statusRow.AddToClassList("menu-status-row");
             panel.Add(statusRow);
@@ -92,6 +96,7 @@ namespace ArenaDecision.Live
 
         public void Hide()
         {
+            _points?.DoCancel();
             _menu.panel?.focusController?.focusedElement?.Blur(); // a focused «Empezar partida» must not fire again on Enter/Space mid-match
             _menu.style.display = DisplayStyle.None;
         }
@@ -123,7 +128,15 @@ namespace ArenaDecision.Live
             Render();
         }
 
-        private void SetPlayers(int n) { if (_busy) return; _dirty = true; _cfg.SetPlayers(n); Render(); }
+        private void SetPlayers(int n) { if (_busy || PointsOpen) return; _dirty = true; _cfg.SetPlayers(n); Render(); }
+
+        private void OnPointsClicked()
+        {
+            if (_busy || PointsOpen || string.IsNullOrEmpty(dbPath)) return;
+            if (_points == null) { _points = new PointsModal(dbPath, Refresh); _menu.Add(_points.Root); } // overlay above the panel
+            _points.Open();
+            Refresh(); // disabled elements cannot take focus: Tab stays inside the modal
+        }
 
         private void OnRetryClicked()
         {
@@ -133,9 +146,11 @@ namespace ArenaDecision.Live
             Render();
         }
 
+        private bool PointsOpen => _points != null && _points.IsOpen;
+
         private void OnStartClicked()
         {
-            if (_busy) return;
+            if (_busy || PointsOpen) return;
             if (!_cfg.TrySetSeed(_seedField.value)) { ShowError("La semilla debe ser un número entero positivo."); return; }
             if (_listTask != null) { ShowError("Espera: todavía se están buscando los modelos."); return; }
             onStart?.Invoke(_cfg);
@@ -160,7 +175,7 @@ namespace ArenaDecision.Live
                     var kind = (SeatKind)k;
                     var b = Btn("menu-kind", KindNames[k], () =>
                     {
-                        if (_busy) return;
+                        if (_busy || PointsOpen) return;
                         _dirty = true; _cfg.SetKind(seat, kind, _models); Render();
                     });
                     b.EnableInClassList("menu-kind--on", choice.Kind == kind);
@@ -193,8 +208,10 @@ namespace ArenaDecision.Live
 
         private void Refresh()
         {
-            _start.SetEnabled(!_busy);
-            _controls.SetEnabled(!_busy);
+            bool on = !_busy && !PointsOpen;
+            _start.SetEnabled(on);
+            _controls.SetEnabled(on);
+            _retry.SetEnabled(!PointsOpen);
             _retry.style.display = _canRetry ? DisplayStyle.Flex : DisplayStyle.None;
         }
 

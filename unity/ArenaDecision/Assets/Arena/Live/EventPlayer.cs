@@ -76,17 +76,18 @@ namespace ArenaDecision.Live
         public static LiveItem HumanItem(HumanRequest r, IReadOnlyList<string> names)
         {
             List<KeyValuePair<char, string>> choices;
-            try { choices = SpanishText.Options(r.Question, r.State, RulesConfig.Default, names); }
+            var rules = r.Rules ?? RulesConfig.Default;
+            try { choices = SpanishText.Options(r.Question, r.State, rules, names); }
             catch (Exception) { choices = r.Question.Options.Select(o => new KeyValuePair<char, string>(o.Letter, SpanishText.Short(o, names))).ToList(); }
             var details = new Dictionary<PadSlot, string>();
             var dirs = new List<Direction>();
             try
             {
                 // The legal moves, not the question's options: a two-step question only has a kind-level «Moverse…».
-                foreach (var m in Rules.LegalActions(r.State, r.FighterId, RulesConfig.Default).Where(x => x.Kind == ActionKind.Move && x.Dir.HasValue))
+                foreach (var m in Rules.LegalActions(r.State, r.FighterId, rules).Where(x => x.Kind == ActionKind.Move && x.Dir.HasValue))
                 {
                     dirs.Add(m.Dir.Value);
-                    details[ActionPad.DirSlot(m.Dir.Value)] = MoveDetail(r.State, m, names);
+                    details[ActionPad.DirSlot(m.Dir.Value)] = MoveDetail(r.State, m, names, rules);
                 }
             }
             catch (Exception) { dirs = null; } // a missing hint must not abort the match: the pad falls back to the question's own options
@@ -94,9 +95,9 @@ namespace ArenaDecision.Live
         }
 
         /// <summary>Cross-button second line: destination cell + the hint of the long text, with display names.</summary>
-        public static string MoveDetail(MatchState state, GameAction m, IReadOnlyList<string> names)
+        public static string MoveDetail(MatchState state, GameAction m, IReadOnlyList<string> names, RulesConfig rules = null)
         {
-            string text = SpanishText.Long(new DecisionOption(' ', "", m, ActionKind.Move), state, RulesConfig.Default, names);
+            string text = SpanishText.Long(new DecisionOption(' ', "", m, ActionKind.Move), state, rules ?? RulesConfig.Default, names);
             int i = text.IndexOf(" · ", StringComparison.Ordinal);
             return state.Fighters[m.ActorId].Pos.Step(m.Dir.Value).Name + (i >= 0 ? "\n" + text.Substring(i + 3) : "");
         }

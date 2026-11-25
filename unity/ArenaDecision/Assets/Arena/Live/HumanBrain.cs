@@ -13,6 +13,7 @@ namespace ArenaDecision.Live
         public int FighterId;
         public DecisionQuestion Question;
         public ArenaDecision.Core.Game.MatchState State; // read on the runner thread only (it is paused while the human chooses)
+        public ArenaDecision.Core.Game.RulesConfig Rules; // the match's config (point values etc.)
         internal Task Done;
 
         /// <summary>True until this very request is answered or cancelled.</summary>
@@ -46,7 +47,7 @@ namespace ArenaDecision.Live
                 Tcs = new TaskCompletionSource<BrainChoice>(TaskCreationOptions.RunContinuationsAsynchronously),
                 Letters = new HashSet<char>(r.Question.Options.Select(o => o.Letter)),
             };
-            p.Request = new HumanRequest { FighterId = r.FighterId, Question = r.Question, State = r.State, Done = p.Tcs.Task };
+            p.Request = new HumanRequest { FighterId = r.FighterId, Question = r.Question, State = r.State, Rules = r.Rules, Done = p.Tcs.Task };
             _pending = p;
             p.Reg = ct.Register(() => { Interlocked.Increment(ref _cancelCallbacks); p.Tcs.TrySetCanceled(ct); }); // also covers the turn limit, abandon and app shutdown
             _onRequest(p.Request);
