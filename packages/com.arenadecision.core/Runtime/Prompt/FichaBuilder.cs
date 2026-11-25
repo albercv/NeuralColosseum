@@ -18,11 +18,14 @@ namespace ArenaDecision.Core.Prompt
         {
             return "RULES\n"
                 + "You control one fighter in a grid arena, free-for-all.\n"
-                + "GOAL: have the most points when the match ends (after round " + c.MaxRounds
-                + ", or when only one fighter is left). Points: +" + c.SurviveEndPoints + " if you are alive at the end, +" + c.CrystalPoints
-                + " per crystal, +" + c.PointsPerDamage + " per hp of damage you deal, +" + c.KillPoints
-                + " per rival you eliminate, +" + c.LastStandingPoints + " for being the last one standing, +" + c.ChestTreasurePoints
-                + " for opening a treasure chest. Hidden traps hurt you; staying alive matters. "
+                + "GOAL: be alive when the match ends AND have the most points among the survivors. Both are equally important. "
+                + "If you are eliminated, you cannot win, whatever your score. Tied leaders share the win.\n"
+                + "The match ends after round " + c.MaxRounds + " or when at most one fighter is alive.\n"
+                + (c.ModelsKnowPoints
+                    ? "Points: " + Award(c.SurviveEndPoints) + " for surviving to the end, " + Award(c.CrystalPoints) + " per crystal, "
+                        + Award(c.PointsPerDamage) + " per hp of damage to a rival, " + Award(c.KillPoints) + " per rival eliminated, "
+                        + Award(c.LastStandingPoints) + " for being last alive, " + Award(c.ChestTreasurePoints) + " for opening a treasure chest.\n"
+                    : "")
                 + "Unused AP are lost at the end of your turn.\n"
                 + "Each turn you have " + c.ActionPoints + " AP. Distances are Manhattan. Steps = shortest walking path around walls.\n"
                 + "Move " + c.MoveCost + " AP. Strike " + c.StrikeCost + " AP, " + c.StrikeDamage + " dmg, adjacent. Heavy strike " + c.HeavyStrikeCost + " AP, "
@@ -34,20 +37,25 @@ namespace ArenaDecision.Core.Prompt
                 + "Shove " + c.ShoveCost + " AP, " + c.ShoveDamage + " dmg, adjacent, pushes " + c.ShoveDistance + " cells; stops at walls, fighters and the edge.\n"
                 + "Defend " + c.DefendCost + " AP: halves damage until your next turn, except heavy strike.\n"
                 + "Heal " + c.HealCost + " AP: +" + c.HealAmount + " hp, uses a potion.\n"
-                + "Prizes are taken by stepping on them: crystal +" + c.CrystalPoints + " points, potion +1 potion (max " + c.MaxPotions + "), energy +" + c.EnergyBonusAp
+                + "Prizes are taken by stepping on them: crystal" + PointsLabel(c.CrystalPoints, c) + ", potion +1 potion (max " + c.MaxPotions + "), energy +" + c.EnergyBonusAp
                 + " AP next turn. Hidden traps trigger every time you step on them: spikes -" + c.SpikesDamage + " hp, poison -" + c.PoisonDamage + " hp per round for "
                 + c.PoisonRounds + " rounds (Heal cures it), exhaustion " + c.ExhaustedAp + " AP per turn for " + c.ExhaustedTurns
                 + " turns. A hint marks a hidden trap on a cell next to it (up, down, left or right). Detect traps " + c.DetectCost + " AP: reveals traps within "
                 + c.DetectRange + " cells, only to you.\n"
                 + "Hints: \"" + HintText(TrapKind.Spikes) + "\" = spikes, \"" + HintText(TrapKind.Poison) + "\" = poison, \"" + HintText(TrapKind.Exhaustion) + "\" = exhaustion.\n"
                 + "A special chest may appear in the middle of the match: it blocks movement like a wall (not arrows) and the CHEST line shows what it holds. Step on its key to carry it, then Open chest "
-                + c.OpenChestCost + " AP on a cell next to it (up, down, left or right): treasure +" + c.ChestTreasurePoints + " points, legendary weapon (double damage for strike, heavy strike, shove and arrow) or elixir (full hp, +"
+                + c.OpenChestCost + " AP on a cell next to it (up, down, left or right): treasure" + PointsLabel(c.ChestTreasurePoints, c) + ", legendary weapon (double damage for strike, heavy strike, shove and arrow) or elixir (full hp, +"
                 + Rules.ElixirPotions + " potions). The key drops where its carrier is eliminated.\n"
                 + (s != null && s.TurnOrder.Count > 0
                     ? "Turn order is fixed for the whole match: " + string.Join(", ", s.TurnOrder.Select(id => s.Fighters[id].Name)) + ".\n"
                     : "")
                 + "Table: dist = distance to rival; hit_you = damage that rival did to you; you_hit = damage you did to it; state KEY = carries the chest key, LEGENDARY = double weapon damage.\n";
         }
+
+        private static string Award(int points) => points == 0 ? "no points" : points.ToString("+0;-0");
+
+        private static string PointsLabel(int points, RulesConfig c) =>
+            !c.ModelsKnowPoints ? "" : points == 0 ? " (no points)" : " " + Award(points) + " points";
 
         public static string Build(MatchState s, int fighterId, RulesConfig c)
         {
@@ -144,7 +152,9 @@ namespace ArenaDecision.Core.Prompt
                 case GameEventKind.TrapsDetected:
                     return e.ActorId == me ? r + "you detected " + (e.Amount > 0 ? e.Amount + (e.Amount == 1 ? " trap" : " traps") : NoNewTraps(s, c, meF)) : null;
                 case GameEventKind.PrizeTaken:
-                    return e.ActorId == me ? r + "you picked up " + (e.Detail == "Crystal" ? "a crystal (+" + e.Amount + ")" : e.Detail == "Potion" ? "a potion" : "an energy boost") : null;
+                    if (e.ActorId != me) return null;
+                    if (e.Detail == "Crystal") return r + "you picked up a crystal" + (c.ModelsKnowPoints ? " (" + Award(e.Amount ?? 0) + ")" : "");
+                    return r + "you picked up " + (e.Detail == "Potion" ? "a potion" : "an energy boost");
                 case GameEventKind.KeyTaken: return e.ActorId == me ? r + "you took the key" : null;
                 case GameEventKind.KeyDropped: return e.ActorId == me ? r + "you dropped the key" : null;
                 case GameEventKind.ChestOpened:

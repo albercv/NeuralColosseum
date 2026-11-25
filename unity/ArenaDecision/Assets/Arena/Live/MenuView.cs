@@ -33,7 +33,7 @@ namespace ArenaDecision.Live
         private TextField _seedField, _roundsField;
         private SliderInt _music, _sfx;
         private Toggle _mute;
-        private Button _start, _retry, _exit, _fewer, _more;
+        private Button _start, _retry, _exit, _fewer, _more, _modelsKnowPoints;
         private PointsModal _points;
         private bool _canRetry;
         private MatchConfig _cfg;
@@ -91,7 +91,15 @@ namespace ArenaDecision.Live
                 _seedField.SetValueWithoutNotify(_cfg.Seed.ToString(CultureInfo.InvariantCulture));
             }));
 
-            options.Add(Btn("menu-btn", "Puntos…", OnPointsClicked));
+            var points = Add(options, "menu-setting");
+            points.Add(Btn("menu-btn", "Puntos…", OnPointsClicked));
+            _modelsKnowPoints = Btn("menu-btn", "", () =>
+            {
+                if (_busy || PointsOpen) return;
+                _cfg.ModelsKnowPoints = !_cfg.ModelsKnowPoints;
+                Refresh();
+            });
+            points.Add(_modelsKnowPoints);
 
             var sound = Row(settings);
             sound.AddToClassList("menu-sound");
@@ -122,7 +130,15 @@ namespace ArenaDecision.Live
         {
             _cfg = config; _dirty = config != null; _busy = false;
             _listTask = models; _models = new string[0]; _modelsError = null; _listFailed = false; _badUrl = false;
-            if (_cfg == null) { _cfg = MatchConfig.Default(_models); if (!string.IsNullOrEmpty(dbPath)) _cfg.Rounds = MatchConfig.LoadRounds(dbPath); } // first menu of the session: the saved limit
+            if (_cfg == null)
+            {
+                _cfg = MatchConfig.Default(_models);
+                if (!string.IsNullOrEmpty(dbPath))
+                {
+                    _cfg.Rounds = MatchConfig.LoadRounds(dbPath);
+                    _cfg.ModelsKnowPoints = MatchConfig.LoadModelsKnowPoints(dbPath);
+                }
+            }
             else _cfg.FillCharacters();
             var sound = audioView != null ? audioView.Preferences : AudioPreferences.Defaults;
             _music.SetValueWithoutNotify(sound.Music);
@@ -337,6 +353,7 @@ namespace ArenaDecision.Live
         private void Refresh()
         {
             bool on = !_busy && !PointsOpen;
+            _modelsKnowPoints.text = "Los modelos conocen los puntos · " + (_cfg.ModelsKnowPoints ? "Sí" : "No");
             _start.SetEnabled(on);
             _controls.SetEnabled(on);
             _exit.SetEnabled(!PointsOpen);

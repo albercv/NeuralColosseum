@@ -57,15 +57,20 @@ namespace ArenaDecision.Cli
                 // per-match mean first (two RANDOM seats count as one match), then mean of means
                 var perMatch = mine.GroupBy(x => x.MatchId).ToList();
                 double pts = perMatch.Average(g => g.Average(x => x.Points));
-                int wins = mine.Count(x => x.Rank == 1);
+                int wins = mine.Count(x => x.Alive && x.Rank == 1);
                 double ms = mine.Average(x => x.MeanThinkMs);
                 double sec = mine.Average(x => x.MeanChosenProb) * 100;
                 int fails = mine.Sum(x => x.Failures);
                 sb.AppendLine(name.PadRight(26) + perMatch.Count.ToString(Inv).PadRight(10) + F(pts).PadRight(12) + wins.ToString(Inv).PadRight(11)
                     + F(ms).PadRight(17) + (F(sec) + "%").PadRight(11) + fails.ToString(Inv));
             }
-            if (matches != null && matches.Select(m => m.PointsConfig ?? "").Distinct().Count() > 1)
-                sb.AppendLine("aviso: el lote mezcla puntos distintos");
+            if (matches != null)
+            {
+                if (matches.Select(m => m.PointsConfig ?? "").Distinct().Count() > 1)
+                    sb.AppendLine("aviso: el lote mezcla puntos distintos");
+                foreach (var match in matches.Where(m => !string.IsNullOrEmpty(m.PointsConfig)))
+                    sb.AppendLine("partida " + match.Id.ToString(Inv) + " · " + match.PointsConfig);
+            }
             foreach (var name in names.Where(x => !IsBot(x)))
             {
                 int failed = rows.Where(x => x.Name == name).Sum(x => x.Failures);

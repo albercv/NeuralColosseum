@@ -34,7 +34,7 @@ namespace ArenaDecision.Cli
 
         static readonly Dictionary<string, string[]> Allowed = new Dictionary<string, string[]>
         {
-            ["run"] = new[] { "roster", "matches", "seed", "db", "label", "ollama", "turn-limit" },
+            ["run"] = new[] { "roster", "matches", "seed", "db", "label", "ollama", "turn-limit", "hide-points" },
             ["report"] = new[] { "db", "batch" },
             ["probe"] = new[] { "model", "ollama", "notes" },
         };
@@ -43,11 +43,15 @@ namespace ArenaDecision.Cli
         {
             if (!Allowed.TryGetValue(command, out var allowed)) throw new ArgumentException("Comando desconocido: " + command);
             var d = new Dictionary<string, string>();
-            for (int i = 0; i < a.Length; i += 2)
+            for (int i = 0; i < a.Length; i++)
             {
-                if (!a[i].StartsWith("--") || i + 1 >= a.Length) throw new ArgumentException("Opción mal formada: " + a[i]);
-                if (!allowed.Contains(a[i].Substring(2))) throw new ArgumentException("opción desconocida: " + a[i]);
-                d[a[i].Substring(2)] = a[i + 1];
+                string option = a[i];
+                if (!option.StartsWith("--")) throw new ArgumentException("Opción mal formada: " + option);
+                string key = option.Substring(2);
+                if (!allowed.Contains(key)) throw new ArgumentException("opción desconocida: " + option);
+                if (key == "hide-points") { d[key] = "1"; continue; }
+                if (i + 1 >= a.Length || a[i + 1] == "--hide-points") throw new ArgumentException("Opción mal formada: " + option);
+                d[key] = a[++i];
             }
             return d;
         }
@@ -72,7 +76,9 @@ namespace ArenaDecision.Cli
             if (client != null && !await Roster.PreloadAllAsync(roster, client, Console.Error, cts.Token)) return 1;
             using var store = new SqliteMatchStore(db);
             long batch = store.BeginBatch(Get(o, "label", "batch"));
-            var runner = new MatchRunner(RulesConfig.Default, store, null, TimeSpan.FromSeconds(turnLimit));
+            var rules = RulesConfig.Default;
+            rules.ModelsKnowPoints = !o.ContainsKey("hide-points");
+            var runner = new MatchRunner(rules, store, null, TimeSpan.FromSeconds(turnLimit));
             for (int i = 0; i < matches; i++)
             {
                 int rot = i % roster.Count;
@@ -81,10 +87,11 @@ namespace ArenaDecision.Cli
                 var brains = Roster.Build(order.Select(k => roster[k]).ToList(), ms, order, client);
                 var t = System.Diagnostics.Stopwatch.StartNew();
                 var r = await runner.RunAsync(batch, ms, brains, cts.Token);
-                var w = r.Seats.OrderBy(x => x.Rank).First();
+                var winners = r.Seats.Where(x => x.Alive && x.Rank == 1).Select(x => x.Name + " (" + x.Points + ")").ToList();
+                string outcome = winners.Count == 0 ? "nadie gana: no queda nadie vivo" : "gana " + string.Join(" y ", winners);
                 int fails = r.Seats.Sum(x => x.Failures);
-                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "partida {0}/{1} · semilla {2} · gana {3} ({4}) · {5:F1} s{6}",
-                    i + 1, matches, ms, w.Name, w.Points, t.Elapsed.TotalSeconds, fails > 0 ? " · " + fails + " turnos fallidos" : ""));
+                Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "partida {0}/{1} · semilla {2} · {3} · {4:F1} s{5}",
+                    i + 1, matches, ms, outcome, t.Elapsed.TotalSeconds, fails > 0 ? " · " + fails + " turnos fallidos" : ""));
             }
             Console.WriteLine("lote " + batch);
             return 0;

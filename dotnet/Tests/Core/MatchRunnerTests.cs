@@ -161,6 +161,42 @@ namespace ArenaDecision.Tests.Core
             Assert.Equal(0, res.Seats[0].Failures);
         }
 
+        [Fact] public async Task Ranks_SurvivorsFirst_ThenPoints_WithTiesInBothGroups()
+        {
+            var runner = new MatchRunner(new RulesConfig { MaxRounds = 1 }, new InMemoryMatchStore(), null, TimeSpan.FromSeconds(5));
+            runner.StateFactory = (names, rng) =>
+            {
+                var s = MatchState.ForTest(Open(7), ("A", "a1"), ("B", "b1"), ("C", "c1"), ("D", "d1"), ("E", "e1"), ("F", "f1"));
+                var points = new[] { 200, 15, 10, 15, 180, 200 };
+                for (int i = 0; i < points.Length; i++)
+                {
+                    s.Fighters[i].Points = points[i];
+                    s.Fighters[i].Alive = i >= 1 && i <= 3;
+                    if (!s.Fighters[i].Alive) s.Fighters[i].Hp = 0;
+                }
+                return s;
+            };
+            var seats = "ABCDEF".Select(n => new FakeBrain(n.ToString(), EndTurn)).ToArray();
+            var result = await runner.RunAsync(1, 3, seats, CancellationToken.None);
+            Assert.Equal(new[] { 200, 65, 60, 65, 180, 200 }, result.Seats.Select(s => s.Points));
+            Assert.Equal(new[] { 4, 1, 3, 1, 6, 4 }, result.Seats.Select(s => s.Rank));
+        }
+
+        [Fact] public async Task Ranks_NoSurvivorsAfterFireball_LeavesRankOneEmpty()
+        {
+            var runner = Runner(new InMemoryMatchStore());
+            runner.StateFactory = (names, rng) =>
+            {
+                var s = MatchState.ForTest(Open(5), ("A", "c3"), ("B", "c4"));
+                foreach (var f in s.Fighters) f.Hp = 10;
+                return s;
+            };
+            Task<char> Fireball(DecisionRequest r, CancellationToken ct) => Task.FromResult(Find(r, ActionKind.Fireball));
+            var result = await runner.RunAsync(1, 3, new[] { new FakeBrain("A", Fireball), new FakeBrain("B", Fireball) }, CancellationToken.None);
+            Assert.All(result.Seats, s => Assert.False(s.Alive));
+            Assert.Equal(new[] { 2, 3 }, result.Seats.OrderByDescending(s => s.Points).Select(s => s.Rank));
+        }
+
         [Fact] public async Task LoadTime_NotInThinkTime()
         {
             var store = new InMemoryMatchStore();

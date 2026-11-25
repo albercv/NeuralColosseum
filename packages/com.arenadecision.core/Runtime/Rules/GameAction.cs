@@ -82,7 +82,7 @@ namespace ArenaDecision.Core.Game
         {
             var h = Outcome.Single(this, s, c)!;
             return ": " + h.Dmg + " dmg" + (h.SpikesDmg > 0 ? " (" + (h.Dmg - h.SpikesDmg) + " shove + " + h.SpikesDmg + " spikes)" : "") + ", " + h.Target.Name + " hp " + h.Before + " -> " + h.After
-                + (h.Kills ? ", ELIMINATES " + h.Target.Name : "") + ", +" + h.Points(ActorId, c) + " points"
+                + (h.Kills ? ", ELIMINATES " + h.Target.Name : "") + (c.ModelsKnowPoints ? PointsSuffix(h.Points(ActorId, c)) : "")
                 + (h.Poisons ? ", then poisoned (-" + c.PoisonDamage + " hp per round for " + c.PoisonRounds + " rounds)" : "");
         }
 
@@ -92,9 +92,11 @@ namespace ArenaDecision.Core.Game
             var hits = Outcome.Fireball(this, s, c);
             var parts = hits.Select(h => (h.Target.Id == ActorId ? "you" : h.Target.Name) + " -" + h.Dmg + " (hp " + h.Before + " -> " + h.After
                 + (h.Kills ? (h.Target.Id == ActorId ? ", you die" : ", ELIMINATES " + h.Target.Name) : "") + ")");
-            return ": " + string.Join(", ", parts) + ", +" + hits.Sum(h => h.Points(ActorId, c)) + " points"
+            return ": " + string.Join(", ", parts) + (c.ModelsKnowPoints ? PointsSuffix(hits.Sum(h => h.Points(ActorId, c))) : "")
                 + (hits.Any(h => !h.Kills) ? ", burns " + c.BurnTurns + (c.BurnTurns == 1 ? " round" : " rounds") : "");
         }
+
+        private static string PointsSuffix(int points) => points == 0 ? "" : ", " + points.ToString("+0;-0") + " points";
 
         private string MoveHints(MatchState s, Fighter actor, RulesConfig c)
         {

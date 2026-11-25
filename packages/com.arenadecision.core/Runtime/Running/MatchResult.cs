@@ -14,6 +14,7 @@ namespace ArenaDecision.Core.Running
         public int Seat { get; }
         public string Name { get; }
         public int Points { get; }
+        /// <summary>Competition rank, with survivors ahead of eliminated fighters. Rank 1 is reserved for living winners.</summary>
         public int Rank { get; }
         public bool Alive { get; }
         public int Decisions { get; }

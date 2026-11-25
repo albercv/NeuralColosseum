@@ -5,7 +5,7 @@
 ## 1. Puntos por sobrevivir solo al final (pedido)
 - Se quita «+10 por cada ronda viva». Al acabar la partida (ronda máxima o queda uno), **cada luchador vivo recibe +50** («Seguir vivo al final»). El «último en pie» (+50) se mantiene.
 - En el modal «Puntos…», «Ronda viva» pasa a «Seguir vivo al final» (50). Clave de ajustes `points.surviveEnd`. Se añade «Cofre: tesoro» (150, clave `points.chestTreasure`).
-- Texto del objetivo para los modelos: `GOAL: have the most points when the match ends (after round {MaxRounds}, or when only one fighter is left). Points: +{SurviveEndPoints} if you are alive at the end, +{CrystalPoints} per crystal, +{PointsPerDamage} per hp of damage you deal, +{KillPoints} per rival you eliminate, +{LastStandingPoints} for being the last one standing, +{ChestTreasurePoints} for opening a treasure chest. Hidden traps hurt you; staying alive matters.`
+- El objetivo vigente para los modelos es seguir vivo al acabar y tener más puntos entre los supervivientes. La ficha incluye los seis valores de la partida si está activado «Los modelos conocen los puntos». Un valor de cero se describe como «no points». [Puntuación](../../juego.md#5-puntuación).
 
 ## 2. Rondas configurables (pedido: «límite de turnos configurable en la escena principal»)
 - Campo «Rondas» en el menú de la partida (junto a Jugadores y Semilla), de 5 a 50, por defecto 15, guardado en SQLite (`match.maxRounds`) y usado como `RulesConfig.MaxRounds`. **[decisión mía]** Las partidas automáticas (`-arenaRoster`) usan 15 salvo `-arenaRounds N`.

@@ -382,12 +382,13 @@ namespace ArenaDecision.Tests.Core
             Assert.Contains("treasure +150 points", l1); Assert.Contains("legendary weapon (double damage", l1); Assert.Contains("elixir (full hp, +2 potions)", l1);
         }
 
-        [Fact] public void Goal_UsesConfiguredValues_Verbatim()
+        [Fact] public void Rules_UseConfiguredPointsAndRounds()
         {
             var c = new RulesConfig { MaxRounds = 9, SurviveEndPoints = 3, CrystalPoints = 7, PointsPerDamage = 2, KillPoints = 11, LastStandingPoints = 13, ChestTreasurePoints = 17 };
-            Assert.Contains("GOAL: have the most points when the match ends (after round 9, or when only one fighter is left). "
-                + "Points: +3 if you are alive at the end, +7 per crystal, +2 per hp of damage you deal, +11 per rival you eliminate, "
-                + "+13 for being the last one standing, +17 for opening a treasure chest. Hidden traps hurt you; staying alive matters. ", FichaBuilder.RulesPrefix(c));
+            var lines = FichaBuilder.RulesPrefix(c).Split('\n');
+            Assert.Contains("The match ends after round 9 or when at most one fighter is alive.", lines);
+            Assert.Contains("Points: +3 for surviving to the end, +7 per crystal, +2 per hp of damage to a rival, +11 per rival eliminated, "
+                + "+13 for being last alive, +17 for opening a treasure chest.", lines);
         }
 
         [Fact] public void MoveHints_KeyAndChest()

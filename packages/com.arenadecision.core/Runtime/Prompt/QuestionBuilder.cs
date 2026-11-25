@@ -33,16 +33,17 @@ namespace ArenaDecision.Core.Prompt
         public const int MaxOptions = 26;
         /// <summary>Option texts are cut here (never reached by real games: the longest Move option with three hints is far shorter).</summary>
         public const int MaxOptionChars = 400;
+        private const string ActionInstructions = "Pick the action that best helps you stay alive and finish with the most points among survivors.";
 
         public static ActionQuestionPlan ForActions(MatchState s, IReadOnlyList<GameAction> legal, RulesConfig c, SeededRng shuffleRng)
         {
             if (legal.Count < 2) throw new ArgumentException("Need at least 2 legal actions", nameof(legal));
             if (legal.Count <= MaxOptions)
-                return new ActionQuestionPlan(s, c, legal, Make("action", "Pick the action that earns you the most points over the whole match.", legal,
+                return new ActionQuestionPlan(s, c, legal, Make("action", ActionInstructions, legal,
                     a => new DecisionOption(' ', a.Describe(s, c), a, a.Kind), shuffleRng), false);
 
             var kinds = legal.Select(a => a.Kind).Distinct().ToList();
-            var first = Make("action", "Pick the action that earns you the most points over the whole match.", kinds, k =>
+            var first = Make("action", ActionInstructions, kinds, k =>
             {
                 var of = legal.Where(a => a.Kind == k).ToList();
                 if (of.Count == 1) return new DecisionOption(' ', of[0].Describe(s, c), of[0], k);

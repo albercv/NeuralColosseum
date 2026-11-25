@@ -30,6 +30,14 @@ namespace ArenaDecision.Tests.Cli
             Assert.Equal(3, Program.ParseOptions("probe", new[] { "--model", "m", "--ollama", "u", "--notes", "n" }).Count);
         }
 
+        [Fact] public void ParseOptions_HidePointsIsAStandaloneRunFlag()
+        {
+            var options = Program.ParseOptions("run", new[] { "--roster", "a", "--hide-points", "--matches", "1" });
+            Assert.True(options.ContainsKey("hide-points"));
+            Assert.Equal("1", options["matches"]);
+            Assert.Throws<ArgumentException>(() => Program.ParseOptions("report", new[] { "--hide-points" }));
+        }
+
         [Fact] public void Roster_RejectsDifferentEntriesWithSameDisplayName()
         {
             var ex = Assert.Throws<ArgumentException>(() => Roster.Parse("ollama:tev1:4b-nvfp4,ollama:tev1:4b-q4_K_M"));

@@ -193,10 +193,10 @@ namespace ArenaDecision.Tests.Core
             Assert.Contains("blocks movement like a wall (not arrows)", p);
         }
 
-        [Fact] public void PointsText_RecordsTheRoundLimit()
+        [Fact] public void PointsText_RecordsTheRoundLimitAndDisclosureSetting()
         {
-            Assert.EndsWith(";chestTreasure=150;rounds=15", C.PointsText());
-            Assert.EndsWith(";rounds=9", new RulesConfig { MaxRounds = 9 }.PointsText());
+            Assert.EndsWith(";chestTreasure=150;rounds=15;modelsKnowPoints=1", C.PointsText());
+            Assert.EndsWith(";rounds=9;modelsKnowPoints=0", new RulesConfig { MaxRounds = 9, ModelsKnowPoints = false }.PointsText());
         }
 
         [Fact] public void SurviveEnd_IsStampedWithTheLastPlayedRound()

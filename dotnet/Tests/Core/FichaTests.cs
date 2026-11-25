@@ -11,6 +11,9 @@ namespace ArenaDecision.Tests.Core
 {
     public class FichaTests
     {
+        private const string Goal = "GOAL: be alive when the match ends AND have the most points among the survivors. Both are equally important. "
+            + "If you are eliminated, you cannot win, whatever your score. Tied leaders share the win.";
+
         private readonly ITestOutputHelper _out;
         public FichaTests(ITestOutputHelper o) { _out = o; }
 
@@ -45,13 +48,40 @@ namespace ArenaDecision.Tests.Core
         [Fact] public void Ficha_HasGoalAndStepsLines()
         {
             var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
-            Assert.Contains("GOAL: have the most points when the match ends (after round 15, or when only one fighter is left). "
-                + "Points: +50 if you are alive at the end, +50 per crystal, +1 per hp of damage you deal, +50 per rival you eliminate, "
-                + "+50 for being the last one standing, +150 for opening a treasure chest. Hidden traps hurt you; staying alive matters. Unused AP are lost at the end of your turn.\n", p);
-            var c = new RulesConfig { MaxRounds = 9, SurviveEndPoints = 3, CrystalPoints = 7, PointsPerDamage = 2, KillPoints = 11, LastStandingPoints = 13, ChestTreasurePoints = 17 };
-            Assert.Contains("(after round 9, or when only one fighter is left). Points: +3 if you are alive at the end, +7 per crystal, "
-                + "+2 per hp of damage you deal, +11 per rival you eliminate, +13 for being the last one standing, +17 for opening a treasure chest. Hidden traps", FichaBuilder.RulesPrefix(c));
+            Assert.Contains(Goal, p.Split('\n'));
+            Assert.Contains("The match ends after round 15 or when at most one fighter is alive.", p);
+            Assert.Contains("Points: +50 for surviving to the end, +50 per crystal, +1 per hp of damage to a rival, +50 per rival eliminated, "
+                + "+50 for being last alive, +150 for opening a treasure chest.", p.Split('\n'));
             Assert.Contains("Distances are Manhattan. Steps = shortest walking path around walls.", p);
+        }
+
+        [Fact] public void Ficha_StatesThatZeroValueSourcesGiveNoPoints()
+        {
+            var c = new RulesConfig { SurviveEndPoints = 0, CrystalPoints = 0, PointsPerDamage = 0, KillPoints = 0, LastStandingPoints = 0, ChestTreasurePoints = 0 };
+            var p = FichaBuilder.RulesPrefix(c);
+            Assert.Contains("Points: no points for surviving to the end, no points per crystal, no points per hp of damage to a rival, no points per rival eliminated, "
+                + "no points for being last alive, no points for opening a treasure chest.", p.Split('\n'));
+            Assert.Contains("crystal (no points)", p);
+            Assert.Contains("treasure (no points)", p);
+            Assert.DoesNotContain("+0", p);
+        }
+
+        [Fact] public void Ficha_HiddenPoints_KeepsGoalAndContentsButOmitsScoringRulesAndAwards()
+        {
+            var c = new RulesConfig { ModelsKnowPoints = false, SurviveEndPoints = 731, CrystalPoints = 732, PointsPerDamage = 733,
+                KillPoints = 734, LastStandingPoints = 735, ChestTreasurePoints = 736 };
+            var s = S();
+            s.Prizes.Add(new Prize(new Coord(0, 0), PrizeKind.Crystal));
+            s.Chest = new Chest(new Coord(0, 2), ChestContent.Treasure);
+            s.KeyCarrierId = 0;
+            s.Events.Add(new GameEvent(GameEventKind.PrizeTaken, 1, 0, amount: c.CrystalPoints, detail: "Crystal"));
+            var f = FichaBuilder.Build(s, 0, c);
+            Assert.Contains(Goal, f.Split('\n'));
+            Assert.DoesNotContain("point", f.Replace(Goal, ""), StringComparison.OrdinalIgnoreCase);
+            for (int award = 731; award <= 736; award++) Assert.DoesNotContain(award.ToString(), f);
+            Assert.Contains("PRIZES: crystal a1", f);
+            Assert.Contains("CHEST at a3 (contains: treasure) · KEY: carried by you", f);
+            Assert.Equal(new[] { "R1 you picked up a crystal" }, LastLines(f));
         }
 
         [Fact] public void Ficha_HasHeaderAndRivalRow()

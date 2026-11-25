@@ -49,14 +49,15 @@ namespace ArenaDecision.EditorTests
         }
 
         [Test]
-        public void EliminatedActiveFighterHasNoHaloEvenWhenLeading()
+        public void EliminatedFightersAreIgnoredEvenWhenTheyOutscoreOrTieTheLeader()
         {
-            var snap = new[] { Seat(9, false), Seat(1, false), Seat(4) };
+            var snap = new[] { Seat(9, false), Seat(4, false), Seat(4) };
             int top = FighterHighlight.TopScore(snap);
-            Assert.AreEqual(9, top);
-            Assert.AreEqual(HighlightKind.Crown, FighterHighlight.ForSeat(0, 0, snap[0], top));
-            Assert.AreEqual(HighlightKind.None, FighterHighlight.ForSeat(1, 1, snap[1], top));
-            Assert.AreEqual(HighlightKind.ActiveHalo, FighterHighlight.ForSeat(2, 2, snap[2], top));
+            Assert.AreEqual(4, top);
+            Assert.AreEqual(HighlightKind.None, FighterHighlight.ForSeat(0, 0, snap[0], top));
+            Assert.AreEqual(HighlightKind.None, FighterHighlight.ForSeat(1, -1, snap[1], top));
+            Assert.AreEqual(HighlightKind.GoldHalo, FighterHighlight.ForSeat(2, 2, snap[2], top));
+            Assert.AreEqual(0, FighterHighlight.TopScore(new[] { snap[0], snap[1] }));
         }
 
         [Test]

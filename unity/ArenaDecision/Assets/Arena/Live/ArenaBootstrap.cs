@@ -43,6 +43,7 @@ namespace ArenaDecision.Live
         private AudioView _audio;
         private bool _starting;
         private bool _savedPoints = true; // false for -arenaRoster automation: RulesConfig defaults, like the CLI (unless -arenaUseSavedPoints)
+        private bool _modelsKnowPoints = true; // the running (or last) match's disclosure setting
         private int _rounds = MatchConfig.DefaultRounds; // the running (or last) match's round limit
         private int _arenaRounds = MatchConfig.DefaultRounds; // -arenaRounds: automation matches (default 15, never the saved menu value)
 
@@ -107,7 +108,8 @@ namespace ArenaDecision.Live
                 _savedPoints = UseSavedPoints(rosterGiven, a);
                 if (rosterGiven || menu == null)
                 {
-                    Launch(LiveRoster.Parse(roster), seed, _arenaRounds);
+                    bool modelsKnowPoints = !rosterGiven || Array.IndexOf(a, "-arenaHidePoints") < 0;
+                    Launch(LiveRoster.Parse(roster), seed, _arenaRounds, modelsKnowPoints);
                     player.ConfigurePlayback(a, rosterGiven);
                 }
                 else ToMenu();
@@ -120,7 +122,7 @@ namespace ArenaDecision.Live
         }
 
         /// <summary>Main thread. Starts a match with these seats; whatever ran before is cancelled and wiped from the screen.</summary>
-        private void Launch(List<string> seats, ulong s, int rounds, CharacterSpec[] characters = null)
+        private void Launch(List<string> seats, ulong s, int rounds, bool modelsKnowPoints, CharacterSpec[] characters = null)
         {
             MatchFeed feed = null;
             var client = seats.Any(e => e.StartsWith("ollama:")) ? Client : null;
@@ -134,7 +136,7 @@ namespace ArenaDecision.Live
             player.hud.SetVisible(true);
             player.human = brains.OfType<HumanBrain>().FirstOrDefault();
             player.humanId = brains.FindIndex(x => x is HumanBrain);
-            _seats = seats; _characters = characters; _seed = s; _rounds = rounds;
+            _seats = seats; _characters = characters; _seed = s; _rounds = rounds; _modelsKnowPoints = modelsKnowPoints;
             _matchCts = CancellationTokenSource.CreateLinkedTokenSource(_appCts.Token);
             var token = _matchCts.Token; string db = _db; bool saved = _savedPoints;
             var limit = TimeSpan.FromSeconds(player.human != null ? 1800 : 300); // R15 turn limit; humans get 30 min
@@ -143,7 +145,7 @@ namespace ArenaDecision.Live
             _running = Task.Run(async () =>
             {
                 try { await prev.ConfigureAwait(false); } catch (Exception) { } // Run never throws; just be safe
-                await Run(db, s, rounds, brains, limit, feed, token, saved).ConfigureAwait(false);
+                await Run(db, s, rounds, modelsKnowPoints, brains, limit, feed, token, saved).ConfigureAwait(false);
             });
         }
 
@@ -190,7 +192,7 @@ namespace ArenaDecision.Live
             if (_seats == null) return;
             _seed++; // same seats, next seed
             if (_config != null) _config.Seed = _seed;
-            try { Launch(_seats, _seed, _rounds, _characters); }
+            try { Launch(_seats, _seed, _rounds, _modelsKnowPoints, _characters); }
             catch (Exception e) { Debug.LogException(e); player.NewMatch().Fail(e); }
         }
 
@@ -223,7 +225,8 @@ namespace ArenaDecision.Live
                 if (_appCts.IsCancellationRequested) return;
                 _savedPoints = true; // the menu path plays with the points saved in «Puntos…»
                 try { MatchConfig.SaveRounds(_db, cfg.Rounds); } catch (Exception e) { Debug.LogWarning("Arena: no se pudieron guardar las rondas: " + e.Message); }
-                Launch(seats, cfg.Seed, cfg.Rounds, cfg.ToCharacters());
+                try { MatchConfig.SaveModelsKnowPoints(_db, cfg.ModelsKnowPoints); } catch (Exception e) { Debug.LogWarning("Arena: no se pudo guardar si los modelos conocen los puntos: " + e.Message); }
+                Launch(seats, cfg.Seed, cfg.Rounds, cfg.ModelsKnowPoints, cfg.ToCharacters());
             }
             catch (Exception e)
             {
@@ -234,7 +237,7 @@ namespace ArenaDecision.Live
             finally { _starting = false; }
         }
 
-        private async Task Run(string db, ulong s, int rounds, List<IBrain> brains, TimeSpan turnLimit, MatchFeed feed, CancellationToken ct, bool useSavedPoints)
+        private async Task Run(string db, ulong s, int rounds, bool modelsKnowPoints, List<IBrain> brains, TimeSpan turnLimit, MatchFeed feed, CancellationToken ct, bool useSavedPoints)
         {
             try
             {
@@ -246,6 +249,7 @@ namespace ArenaDecision.Live
                 else try { using (var settings = new SqliteSettings(db)) rules = PointsSettings.Load(settings); } // points set in «Puntos…», read per match
                 catch (Exception e) { Debug.LogWarning("Arena: no se pudieron leer los puntos guardados, se usan los de serie: " + e.Message); rules = RulesConfig.Default; }
                 rules.MaxRounds = rounds;
+                rules.ModelsKnowPoints = modelsKnowPoints;
                 using (var store = new SqliteMatchStore(db))
                 {
                     long batch = store.BeginBatch("unity-live");

@@ -100,9 +100,11 @@ Qué se ve en pantalla:
 | Por ser el último en pie | +50 |
 
 - El daño que te haces a ti mismo (tu propia bola de fuego) o el de las trampas que pisas no da puntos a nadie.
-- **Gana quien tenga más puntos** al acabar, esté vivo o no. Si hay empate, ganan todos los empatados.
-- El cartel final dice quién gana y el «+50» de los supervivientes («por seguir vivo» si eres tú).
+- **Gana quien siga vivo al acabar y tenga más puntos entre los supervivientes.** Si hay empate en cabeza entre los supervivientes, comparten la victoria.
+- La clasificación sitúa a los supervivientes por delante de los eliminados. Cada grupo se ordena por puntos y los empates comparten puesto. Si todos quedan eliminados, nadie gana y la clasificación empieza en el puesto 2, reservando el puesto 1 para quienes ganan.
+- El cartel final indica quién gana o si todos quedaron eliminados. Si hay una bonificación por sobrevivir, muestra el importe («por seguir vivo» si eres tú).
 - En el menú, «Puntos…» deja cambiar seis valores: seguir vivo al final, cristal, daño, eliminar, último en pie y cofre (tesoro). Se guardan para las siguientes partidas.
+- «Los modelos conocen los puntos» está en Sí de serie. En No, los modelos conocen el objetivo de sobrevivir y quedar primeros entre los vivos. Sus textos ocultan cómo se consiguen los puntos y cuánto vale cada acción. El ajuste se guarda al empezar y se registra con la partida como `modelsKnowPoints=0` o `modelsKnowPoints=1`. Los textos del jugador humano muestran los valores en ambos casos.
 
 ## 6. Personajes
 
@@ -124,13 +126,13 @@ En el menú, cada asiento elige su personaje con el selector a la derecha (retra
 ## 7. Cómo se juega
 
 ### Menú
-Cada asiento es una tarjeta con su color, el tipo, el modelo de IA (si lo es) y el personaje. Los ajustes van en un panel aparte: jugadores, rondas, semilla, «Puntos…» y sonido. Abajo están «Empezar» y «Salir» (cierra el programa).
+Cada asiento es una tarjeta con su color, el tipo, el modelo de IA (si lo es) y el personaje. El panel de ajustes reúne jugadores, rondas, semilla, «Puntos…», «Los modelos conocen los puntos» y sonido. Abajo están «Empezar» y «Salir» (cierra el programa).
 
 ### Pantalla de la partida
 - **Arriba**: la ronda («Ronda 3/15»), los controles de reproducción, «Abandonar» y el marcador, con el orden de turno, el color, la vida y los puntos de cada uno.
 - **En el tablero**:
   - El luchador en turno lleva un halo blanco-cian.
-  - Si además va ganando (más puntos que nadie y más de 0; los empatados lo comparten), el halo es dorado.
+  - Si además va ganando (la mayor puntuación entre los vivos y más de 0 puntos), el halo es dorado. Si hay empate en cabeza, cada líder recibe el halo dorado en su turno.
   - Cuando no es su turno, el que va ganando conserva una pequeña corona dorada junto a su nombre.
 - **Abajo a la izquierda**: la ficha del luchador activo, con su vida, sus PA, el tiempo pensando y sus estados («Lleva la llave», «Veneno 2 rondas», «Agotado»…).
 - **Abajo a la derecha**:

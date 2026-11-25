@@ -9,19 +9,20 @@ namespace ArenaDecision.Live
     /// <summary>Board highlights for a seat-indexed snapshot and the current turn.</summary>
     public static class FighterHighlight
     {
-        /// <summary>The leading score, or zero when nobody has positive points.</summary>
+        /// <summary>The leading score among living fighters, or zero when none have positive points.</summary>
         public static int TopScore(FighterSnap[] snap)
         {
             int top = 0;
-            // MatchResult ranks all seats by points alone, so eliminated leaders keep their crowns.
-            foreach (var f in snap) top = Math.Max(top, f.Points);
+            foreach (var f in snap)
+                if (f.Alive) top = Math.Max(top, f.Points);
             return top;
         }
 
         public static HighlightKind ForSeat(int id, int activeId, FighterSnap fighter, int top)
         {
+            if (!fighter.Alive) return HighlightKind.None;
             bool leader = top > 0 && fighter.Points == top;
-            if (id == activeId && fighter.Alive) return leader ? HighlightKind.GoldHalo : HighlightKind.ActiveHalo;
+            if (id == activeId) return leader ? HighlightKind.GoldHalo : HighlightKind.ActiveHalo;
             return leader ? HighlightKind.Crown : HighlightKind.None;
         }
     }
