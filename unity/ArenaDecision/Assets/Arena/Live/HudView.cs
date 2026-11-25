@@ -27,7 +27,7 @@ namespace ArenaDecision.Live
         private VisualElement _notes;
         private Label _legend, _chestLine;
         private readonly List<KeyValuePair<float, Label>> _noteList = new List<KeyValuePair<float, Label>>();
-        private Label _why, _strategy, _fx, _cardDot, _round, _overlay, _end, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
+        private Label _why, _strategy, _fx, _cardDot, _round, _overlay, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
         private readonly List<Label> _optLabel = new List<Label>();
@@ -40,6 +40,7 @@ namespace ArenaDecision.Live
         private float _loadingSince = -1, _overlayHideAt = float.MaxValue;
         private TurnLoad _loading;
         private PlaybackBar _playback;
+        private MatchStatsView _stats;
 
         internal void BindPlayback(EventPlayer player) => _playback.Player = player;
         internal void PollPlaybackKeys() => _playback.PollKeys();
@@ -79,7 +80,6 @@ namespace ArenaDecision.Live
 
             var middle = _middle = Add(root, "middle");
             _overlay = AddLabel(middle, "overlay", "");
-            _end = AddLabel(middle, "end", "");
             _error = AddLabel(middle, "error", "");
             _endButtons = Add(middle, "end-buttons");
             _rematch = AddButton(_endButtons, "end-btn", "Revancha", () => onRematch?.Invoke());
@@ -91,7 +91,7 @@ namespace ArenaDecision.Live
             _chestLine = AddLabel(legends, "legend", ""); Show(_chestLine, false);
             _choice = Add(middle, "choice");
             _choice.pickingMode = PickingMode.Position;
-            Show(_overlay, false); Show(_end, false); Show(_error, false); Show(_choice, false);
+            Show(_overlay, false); Show(_error, false); Show(_choice, false);
 
             var card = _card = Add(root, "card");
             var left = Add(card, "card-left");
@@ -119,6 +119,7 @@ namespace ArenaDecision.Live
             _strategy = AddLabel(right, "strategy", "");
             ShowOptions(null);
             ShowWhy(null, null);
+            _stats = new MatchStatsView(root, () => onRematch?.Invoke(), () => onMenu?.Invoke());
             foreach (var e in new[] { root, _top, card }) e.RegisterCallback<GeometryChangedEvent>(_ => ReportLayout());
         }
 
@@ -127,11 +128,12 @@ namespace ArenaDecision.Live
         private void ReportLayout()
         {
             var tree = _top.panel?.visualTree;
-            if (tree == null || onLayout == null) return;
+            if (tree == null) return;
             float w = tree.layout.width, h = tree.layout.height;
             if (!(w > 0) || !(h > 0)) return;
             float top = _top.layout.height / h, bottom = _card.layout.height / h;
-            onLayout(float.IsNaN(top) ? 0 : top, float.IsNaN(bottom) ? 0 : bottom, ChoiceRefWidth / w);
+            if (!float.IsNaN(top)) _stats.SetTop(_top.layout.height);
+            onLayout?.Invoke(float.IsNaN(top) ? 0 : top, float.IsNaN(bottom) ? 0 : bottom, ChoiceRefWidth / w);
         }
 
         public void Init(string[] names, int[] turnPositions, string[] labels = null, int maxRounds = MatchConfig.DefaultRounds)
@@ -302,9 +304,15 @@ namespace ArenaDecision.Live
             Show(_choice, on);
         }
 
-        public void ShowEnd(string text) { ClearNotices(); _end.text = text; Show(_end, true); HideOverlay(); ShowEndButtons(); }
+        internal void ShowEnd(string text, MatchStats stats)
+        {
+            ClearNotices();
+            HideOverlay();
+            Keep(_abandon, false);
+            _stats.Present(text, stats, _names, _labels, canRematch?.Invoke() ?? true);
+        }
 
-        public void ShowError(string text) { ClearNotices(); _error.text = text; Show(_error, true); HideOverlay(); ShowEndButtons(); }
+        public void ShowError(string text) { _stats.Hide(); ClearNotices(); _error.text = text; Show(_error, true); HideOverlay(); ShowEndButtons(); }
 
         private void HideOverlay()
         {
@@ -325,7 +333,8 @@ namespace ArenaDecision.Live
             HideOverlay();
             _notes.Clear(); _noteList.Clear(); Show(_legend, false); ShowChest(null);
             _round.text = "Ronda 1";
-            foreach (var e in new[] { _overlay, _end, _error }) { e.text = ""; Show(e, false); }
+            _stats.Hide();
+            foreach (var e in new[] { _overlay, _error }) { e.text = ""; Show(e, false); }
             HideChoice();
             _top.panel?.focusController?.focusedElement?.Blur(); // a focused «Revancha»/«Abandonar» must not react to Enter/Space once hidden
             Show(_endButtons, false); Keep(_abandon, true);
@@ -345,7 +354,8 @@ namespace ArenaDecision.Live
         {
             ClearNotices();
             HideOverlay();
-            Show(_end, false); Show(_error, false); Show(_endButtons, false); Keep(_abandon, true);
+            _stats.Hide();
+            Show(_error, false); Show(_endButtons, false); Keep(_abandon, true);
             _round.text = "Ronda 1";
             if (state.Round > 0) SetRound(state.Round);
             _active = -1;
@@ -424,7 +434,7 @@ namespace ArenaDecision.Live
             }
         }
 
-        private static VisualElement Add(VisualElement parent, string cls)
+        internal static VisualElement Add(VisualElement parent, string cls)
         {
             var e = new VisualElement { pickingMode = PickingMode.Ignore };
             e.AddToClassList(cls);
@@ -440,7 +450,7 @@ namespace ArenaDecision.Live
             return b;
         }
 
-        private static Label AddLabel(VisualElement parent, string cls, string text)
+        internal static Label AddLabel(VisualElement parent, string cls, string text)
         {
             var l = new Label(text) { pickingMode = PickingMode.Ignore };
             l.AddToClassList(cls);
@@ -448,7 +458,7 @@ namespace ArenaDecision.Live
             return l;
         }
 
-        private static void Show(VisualElement e, bool on) => e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+        internal static void Show(VisualElement e, bool on) => e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
         private static void Keep(VisualElement e, bool on) => e.style.visibility = on ? Visibility.Visible : Visibility.Hidden; // hidden but keeps its space: the top row never shifts
     }
 }

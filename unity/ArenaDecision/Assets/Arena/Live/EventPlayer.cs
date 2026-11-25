@@ -32,6 +32,7 @@ namespace ArenaDecision.Live
         public CharacterSpec[] Characters; // Init: menu picks in fighter ID order
         public int[] TurnPositions; // Init: 1-based turn position indexed by fighter ID
         public string Text;
+        public MatchStats Stats; // Result: immutable final statistics retained by playback
         public bool KeepWhy; // Decision: a kind-level step, the card keeps the previous sentence and tally
         public ActionKind? Action; // Decision: the concrete action, if chosen
         public string Why, Strategy; // Decision: sentence for the chosen option and the fighter's intent split so far (built on the runner thread; null when unknown)
@@ -204,7 +205,10 @@ namespace ArenaDecision.Live
         public void Finish(MatchResult r)
         {
             var winners = r.Seats.Where(x => x.Rank == 1).Select(x => _names[x.Seat]);
-            Q(new LiveItem { Kind = ItemKind.Result, Text = string.Join(" y ", winners) });
+            MatchStats stats = null;
+            try { stats = MatchStats.Build(_state.Events, r.Seats, MatchRules, IsModel, HumanId); }
+            catch (Exception e) { UnityEngine.Debug.LogWarning("Arena: estadísticas no disponibles: " + e.Message); } // the end banner must still arrive
+            Q(new LiveItem { Kind = ItemKind.Result, Text = string.Join(" y ", winners), Stats = stats });
         }
 
         public void Fail(Exception e) => Q(new LiveItem { Kind = ItemKind.Failed, Text = e.GetType().Name + ": " + e.Message });
@@ -612,7 +616,7 @@ namespace ArenaDecision.Live
         {
             var terminal = _state.Terminal;
             if (terminal?.Kind == ItemKind.Result)
-                hud.ShowEnd(SpanishText.EndBanner(terminal.Text, _state.SurvivePoints, _state.Survivors, ViewerId));
+                hud.ShowEnd(SpanishText.EndBanner(terminal.Text, _state.SurvivePoints, _state.Survivors, ViewerId), terminal.Stats);
             else if (terminal?.Kind == ItemKind.Failed) hud.ShowError("Error: " + terminal.Text);
         }
 
