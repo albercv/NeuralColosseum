@@ -38,15 +38,16 @@
 .plan-dot { width: 7px; height: 7px; border-radius: 4px; background-color: #95d9f0; margin-right: 4px; }
 .plan-name { color: #c3e8f5; font-size: 16px; margin: 0; padding: 0; }
 .seats--compact .plan-name { font-size: 14px; }
-.seat-id { min-width: 155px; }
-.seats--compact .seat-id { min-width: 0; flex-grow: 1; }
 .seat-name-row { flex-direction: row; align-items: center; }
-.seat-betrayal { color: #f4dca6; width: 16px; font-size: 14px; margin: 0; padding: 0; flex-shrink: 0; }
-.seat-diplomacy-line { height: 18px; }
+/* Pacts take no width: the betrayal mark sits on the corner and the pact line along the bottom (four seats stay in one row). */
+.seat { padding-bottom: 20px; }
+.seats--compact .seat { padding-bottom: 16px; }
+.seat-betrayal { position: absolute; left: 3px; top: 0; color: #f4dca6; font-size: 14px; margin: 0; padding: 0; }
 .seat-diplomacy {
-    position: absolute; top: 0; left: 0; right: 0; margin: 0; padding: 0;
+    position: absolute; left: 12px; right: 12px; bottom: 2px; margin: 0; padding: 0;
     color: #f4dca6; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.seats--compact .seat-diplomacy { left: 8px; right: 8px; bottom: 1px; font-size: 13px; }
 
 .middle { flex-grow: 1; align-items: center; padding-top: 20px; }
 .overlay { font-size: 36px; color: rgb(255, 255, 255); background-color: rgba(12, 14, 18, 0.85); padding: 10px 22px; border-radius: 8px; }

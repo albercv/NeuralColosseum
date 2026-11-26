@@ -168,7 +168,7 @@ namespace ArenaDecision.Live
                 // The strategy goes under the name: beside it, four seats no longer fit one row.
                 var id = Add(s.Box, "seat-id");
                 var nameRow = Add(id, "seat-name-row");
-                s.Betrayal = AddLabel(nameRow, "seat-betrayal", SpanishText.BetrayalMark);
+                s.Betrayal = AddLabel(s.Box, "seat-betrayal", SpanishText.BetrayalMark);
                 s.Betrayal.tooltip = SpanishText.BetrayalTooltip;
                 s.Betrayal.pickingMode = PickingMode.Position;
                 Keep(s.Betrayal, false);
@@ -177,7 +177,7 @@ namespace ArenaDecision.Live
                 Add(s.Plan, "plan-dot");
                 s.PlanName = AddLabel(s.Plan, "plan-name", "");
                 Keep(s.Plan, false); // hidden but keeps its line: the scoreboard height never jumps
-                s.Diplomacy = AddLabel(Add(id, "seat-diplomacy-line"), "seat-diplomacy", "");
+                s.Diplomacy = AddLabel(s.Box, "seat-diplomacy", "");
                 s.Diplomacy.pickingMode = PickingMode.Position;
                 Keep(s.Diplomacy, false);
                 var hp = Add(s.Box, "hp");
