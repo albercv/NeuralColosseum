@@ -112,13 +112,28 @@ namespace ArenaDecision.Live
                     Launch(LiveRoster.Parse(roster), seed, _arenaRounds, modelsKnowPoints);
                     player.ConfigurePlayback(a, rosterGiven);
                 }
-                else ToMenu();
+                else
+                {
+                    ToMenu();
+                    if (shots != null) StartCoroutine(MenuShot(Path.Combine(Path.GetFullPath(shots), "00-menu.png"), quitAtEnd));
+                }
             }
             catch (Exception e)
             {
                 Debug.LogException(e); player.NewMatch().Fail(e);
                 if (quitAtEnd) player.QuitSoon();
             }
+        }
+
+        /// <summary>Menu smoke check (-arenaScreenshots without -arenaRoster): one capture once the menu has laid out, then quit if asked.</summary>
+        private static System.Collections.IEnumerator MenuShot(string path, bool quit)
+        {
+            Debug.Log("Arena: menú, captura en 2 s");
+            yield return new WaitForSecondsRealtime(2f); // real time: the menu does not depend on the playback speed
+            ScreenCapture.CaptureScreenshot(path);
+            Debug.Log("Arena: captura " + path);
+            yield return new WaitForSecondsRealtime(1f);
+            if (quit) Application.Quit();
         }
 
         /// <summary>Main thread. Starts a match with these seats; whatever ran before is cancelled and wiped from the screen.</summary>

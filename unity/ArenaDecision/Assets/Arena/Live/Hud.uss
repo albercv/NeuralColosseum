@@ -134,9 +134,11 @@
     background-color: #191d25; border-width: 1px; border-top-width: 3px; border-color: #343b48;
     border-top-color: #c3a16a; border-radius: 12px;
 }
-.menu-header { margin: 0 0.6% 16px; }
+.menu-header { flex-direction: row; align-items: center; margin: 0 0.6% 16px; }
+.menu-logo { width: 150px; height: 110px; flex-shrink: 0; margin-right: 20px; -unity-background-scale-mode: scale-to-fit; }
+.menu-titles { flex-grow: 1; flex-shrink: 1; }
 .menu-title {
-    color: #f7ebd5; font-size: 62px; -unity-font-style: bold;
+    color: #f4dca6; font-size: 62px; -unity-font-style: bold;
     margin: 0; padding: 0;
 }
 .menu-subtitle { color: #b8c0ce; font-size: 23px; margin: 2px 0 0; padding: 0; }
