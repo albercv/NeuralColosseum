@@ -9,7 +9,7 @@ namespace ArenaDecision.Live
         private readonly Button _toggle, _slower, _faster, _live, _prevAction, _prevRound, _nextAction, _nextRound;
         private readonly Label _speed, _position, _tip;
         private readonly VisualElement _top;
-        private Button _hovered;
+        private VisualElement _hovered;
         private bool _paused;
 
         public EventPlayer Player { private get; set; }
@@ -18,6 +18,7 @@ namespace ArenaDecision.Live
         {
             _top = top;
             _tip = Label(top, "playback-tip"); // above the seat boxes, outside the measured row
+            _tip.pickingMode = PickingMode.Position;
             _tip.style.display = DisplayStyle.None;
             var row = new VisualElement { pickingMode = PickingMode.Ignore };
             row.AddToClassList("playback");
@@ -78,30 +79,50 @@ namespace ArenaDecision.Live
         {
             var b = HudView.AddButton(parent, "playback-btn", text, click);
             b.tooltip = tip;
-            b.RegisterCallback<PointerEnterEvent>(e =>
+            RegisterTooltip(b);
+            return b;
+        }
+
+        // UI Toolkit's built-in tooltip is Editor-only.
+        public void RegisterTooltip(VisualElement source)
+        {
+            source.RegisterCallback<PointerEnterEvent>(e =>
             {
                 if (e.pointerType != UnityEngine.UIElements.PointerType.mouse) return;
-                _hovered = b;
+                _hovered = source;
                 UpdateTooltip();
             });
-            b.RegisterCallback<PointerLeaveEvent>(_ =>
+            source.RegisterCallback<PointerLeaveEvent>(_ =>
             {
-                if (_hovered != b) return;
-                _hovered = null;
-                _tip.style.display = DisplayStyle.None;
+                if (_hovered == source) ClearTooltip();
             });
-            return b;
+        }
+
+        public void RefreshTooltip(VisualElement source)
+        {
+            if (_hovered == source) UpdateTooltip();
+        }
+
+        public void ClearTooltip()
+        {
+            _hovered = null;
+            _tip.style.display = DisplayStyle.None;
         }
 
         private void UpdateTooltip()
         {
-            bool visible = _hovered.style.display != DisplayStyle.None;
+            string text = _hovered.tooltip;
+            bool visible = _hovered.style.display != DisplayStyle.None && !string.IsNullOrEmpty(text);
             _tip.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             if (!visible) return;
-            var at = _top.WorldToLocal(_hovered.worldBound.position);
-            _tip.style.left = at.x;
-            _tip.style.top = at.y + _hovered.layout.height + 4f;
-            _tip.text = _hovered.tooltip;
+            _tip.BringToFront();
+            var bounds = _hovered.worldBound;
+            var at = _top.WorldToLocal(new Vector2(bounds.xMin, bounds.yMax));
+            float width = _tip.MeasureTextSize(text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined).x + 14f;
+            _tip.style.maxWidth = _top.layout.width;
+            _tip.style.left = Mathf.Clamp(at.x, 0f, Mathf.Max(0f, _top.layout.width - width));
+            _tip.style.top = at.y + 4f;
+            _tip.text = text;
         }
 
         private static Label Label(VisualElement parent, string cls)

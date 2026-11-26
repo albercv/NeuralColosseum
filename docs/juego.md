@@ -137,12 +137,14 @@ En el menú, cada asiento elige su personaje con el selector a la derecha (retra
 Cada asiento es una tarjeta con su color, el tipo, el modelo de IA (si lo es) y el personaje. El panel de ajustes reúne jugadores, rondas, semilla, «Puntos…», «Los modelos conocen los puntos» y sonido. Abajo están «Empezar» y «Salir» (cierra el programa).
 
 ### Pantalla de la partida
-- **Arriba**: la ronda («Ronda 3/15»), los controles de reproducción, «Abandonar» y el marcador, con el orden de turno, el color, la vida, los puntos y la estrategia declarada de cada luchador que tenga una. Debajo aparecen sus pactos y alianzas vigentes, propuestas pendientes e ira. Pasa el cursor por esa línea para leer la situación completa. El rombo ◆ marca a quien haya traicionado durante la partida.
+- **Arriba**: la ronda («Ronda 3/15»), los controles de reproducción, «Abandonar» y el marcador, con el orden de turno, el color, la vida, los puntos y la estrategia declarada de cada luchador que tenga una. Pasa el cursor por la estrategia para leer cómo busca sumar puntos. Debajo aparecen sus pactos y alianzas vigentes, propuestas pendientes e ira. Pasa el cursor por esa línea para leer la situación completa. El rombo ◆ marca a quien haya traicionado durante la partida.
 - **En el tablero**:
+  - En la vista general, desplaza dos dedos en vertical en el trackpad del Mac o gira la rueda del ratón sobre el tablero para acercar o alejar la vista alrededor del cursor (de 1× a 4×). Con la vista ampliada, mantén pulsado el botón principal y arrastra para mover el tablero.
+  - Haz doble clic sobre el tablero o pulsa **0** con el cursor sobre él para recuperar el encuadre. «Revancha», una partida nueva y volver al menú restablecen el zoom.
   - El luchador en turno lleva un halo blanco-cian.
   - Si además va ganando (la mayor puntuación entre los vivos y más de 0 puntos), el halo es dorado. Si hay empate en cabeza, cada líder recibe el halo dorado en su turno.
   - Cuando no es su turno, el que va ganando conserva una pequeña corona dorada junto a su nombre.
-- **Abajo a la izquierda**: la ficha del luchador activo, con su vida, sus PA, el tiempo pensando, su estrategia con la probabilidad elegida («Estrategia: Sigilo (64 %)») y sus estados («Lleva la llave», «Veneno 2 rondas», «Agotado»…). La ficha también detalla los acuerdos, las propuestas pendientes y la ira del luchador.
+- **Abajo a la izquierda**: la ficha del luchador activo, con su vida, sus PA, el tiempo pensando, su estrategia con la probabilidad elegida («Estrategia: Sigilo (64 %)»), una descripción breve debajo y sus estados («Lleva la llave», «Veneno 2 rondas», «Agotado»…). La ficha también detalla los acuerdos, las propuestas pendientes y la ira del luchador. Al retroceder en la reproducción ves la estrategia que tenía en ese momento.
 - **Abajo a la derecha**:
   - las 3 opciones más probables de su última decisión, con su porcentaje;
   - «Por qué», una frase sobre lo que ha hecho;

@@ -14,6 +14,7 @@ namespace ArenaDecision.Live
 
         private readonly ViewKit _k;
         private readonly FighterView _fighters;
+        private readonly BoardNavigation _navigation = new BoardNavigation();
         private ArenaMap _map;
         private bool _twoRows, _dock;
         private int _maxName; // longest nameplate in characters
@@ -21,6 +22,7 @@ namespace ArenaDecision.Live
         private Quaternion _overviewRot = Quaternion.identity;
         private bool _rotKnown;
         private Pose _over, _from;
+        private Rect _boardBounds;
         private int _follow = -1; // fighter the camera follows (player view), -1 = overview
         private float _t0 = -99, _shakeT0 = -99, _shakeDur = 0.25f, _shakeAmp;
 
@@ -35,7 +37,23 @@ namespace ArenaDecision.Live
             Cam.transform.rotation = _overviewRot;
         }
 
-        public void Clear() { _follow = -1; _map = null; _shakeT0 = -99; }
+        public void Clear()
+        {
+            _follow = -1;
+            _t0 = _shakeT0 = -99f;
+            _navigation.Reset();
+            Apply();
+            _map = null;
+        }
+
+        public void PollBoard(HudView hud, bool matchOnScreen)
+        {
+            // Leave the human's following camera and its transition to the existing rig.
+            bool overview = matchOnScreen && _map != null && _follow < 0 && Time.time - _t0 >= CamTime;
+            hud.ShowBoardHint(overview);
+            if (overview && Application.isFocused) _navigation.Poll(Cam, hud, _boardBounds);
+            else _navigation.StopInput();
+        }
 
         /// <summary>A short camera jolt (heavy strike): an offset applied on top of the fitted pose each frame, so the fit itself never moves.</summary>
         public void Shake(float amp, float dur, float now) { _shakeAmp = amp; _shakeDur = dur; _shakeT0 = now; }
@@ -105,8 +123,32 @@ namespace ArenaDecision.Live
             float halfPlate = 0.135f * _maxName;                   // half the widest nameplate: ~0.27 world units per character
             float orthoH = (0.7071f * side + halfPlate) / (Cam.aspect * (1f - panel));
             float size = Mathf.Max(orthoV, orthoH) * 1.03f;
-            _over = Frame(new Vector3((map.Size - 1) / 2f, 0.5f, (map.Height - 1) / 2f), _overviewRot, size, above, top, bottom, panel);
+            var centre = new Vector3((map.Size - 1) / 2f, 0.5f, (map.Height - 1) / 2f);
+            _over = Frame(centre, _overviewRot, size, above, top, bottom, panel);
+
+            // Project the board and its edge labels into the fitted viewport for hit testing and pan limits.
+            var inverse = Quaternion.Inverse(_over.Rot);
+            var at = inverse * (centre - _over.Pos);
+            var x = inverse * (Vector3.right * (map.Size / 2f + 0.5f));
+            var z = inverse * (Vector3.forward * (map.Height / 2f + 0.5f));
+            var scale = new Vector2(1f / (2f * size * Cam.aspect), 1f / (2f * size));
+            var mid = Vector2.one * 0.5f + Vector2.Scale(at, scale);
+            var half = Vector2.Scale(new Vector2(Mathf.Abs(x.x) + Mathf.Abs(z.x), Mathf.Abs(x.y) + Mathf.Abs(z.y)), scale);
+            _boardBounds = new Rect(mid - half, 2f * half);
+            _navigation.Refit(_boardBounds);
             Apply();
+        }
+
+        private Pose OverviewPose()
+        {
+            var view = _navigation.View;
+            var offset = view.Offset * (2f * _over.Size);
+            return new Pose
+            {
+                Pos = _over.Pos + _over.Rot * new Vector3(offset.x * Cam.aspect, offset.y, 0f),
+                Rot = _over.Rot,
+                Size = _over.Size / view.Zoom,
+            };
         }
 
         private Pose PlayerPose()
@@ -123,7 +165,7 @@ namespace ArenaDecision.Live
         public void Apply()
         {
             if (_map == null) return;
-            var goal = _follow >= 0 && _follow < _fighters.Count ? PlayerPose() : _over;
+            var goal = _follow >= 0 && _follow < _fighters.Count ? PlayerPose() : OverviewPose();
             float m = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.time - _t0) / CamTime));
             var t = Cam.transform;
             if (m >= 1f) { t.SetPositionAndRotation(goal.Pos, goal.Rot); Cam.orthographicSize = goal.Size; }

@@ -25,9 +25,9 @@ namespace ArenaDecision.Live
 
         private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _padTargets, _abandon, _endButtons, _rematch;
         private VisualElement _notes, _endDiplomacyNotes;
-        private Label _legend, _chestLine;
+        private Label _legend, _chestLine, _zoomHint;
         private readonly List<KeyValuePair<float, Label>> _noteList = new List<KeyValuePair<float, Label>>();
-        private Label _why, _strategy, _plan, _cardDiplomacy, _fx, _cardDot, _round, _overlay, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
+        private Label _why, _strategy, _plan, _planDescription, _cardDiplomacy, _fx, _cardDot, _round, _overlay, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
         private PlaybackState _diplomacy;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
@@ -36,7 +36,8 @@ namespace ArenaDecision.Live
         private string[] _names, _labels; // display names (nicknames) and the model line shown under the card name
         private FighterSnap[] _snap;
         private List<KeyValuePair<string, double>>[] _lastTop;
-        private string[] _lastWhy, _lastStrategy, _lastPlan;
+        private string[] _lastWhy, _lastStrategy;
+        private DeclaredPlan?[] _lastPlan;
         private int _active = -1;
         private float _loadingSince = -1, _overlayHideAt = float.MaxValue;
         private TurnLoad _loading;
@@ -68,6 +69,11 @@ namespace ArenaDecision.Live
         {
             var root = GetComponent<UIDocument>().rootVisualElement;
             root.styleSheets.Add(style);
+            Build(root);
+        }
+
+        internal void Build(VisualElement root)
+        {
             root.AddToClassList("hud");
 
             _top = Add(root, "top");
@@ -86,6 +92,7 @@ namespace ArenaDecision.Live
             var middle = _middle = Add(root, "middle");
             _overlay = AddLabel(middle, "overlay", "");
             _error = AddLabel(middle, "error", "");
+            _overlay.pickingMode = _error.pickingMode = PickingMode.Position;
             _endButtons = Add(middle, "end-buttons");
             _rematch = AddButton(_endButtons, "end-btn", "Revancha", () => onRematch?.Invoke());
             AddButton(_endButtons, "end-btn", "Menú", () => onMenu?.Invoke());
@@ -94,6 +101,8 @@ namespace ArenaDecision.Live
             var legends = Add(middle, "legends");
             _legend = AddLabel(legends, "legend", SpanishText.HintLegend); Show(_legend, false);
             _chestLine = AddLabel(legends, "legend", ""); Show(_chestLine, false);
+            _zoomHint = AddLabel(legends, "legend", SpanishText.BoardHint); Show(_zoomHint, false);
+            _legend.pickingMode = _chestLine.pickingMode = _zoomHint.pickingMode = PickingMode.Position;
             _choice = Add(middle, "choice");
             _choice.pickingMode = PickingMode.Position;
             Show(_overlay, false); Show(_error, false); Show(_choice, false);
@@ -111,6 +120,8 @@ namespace ArenaDecision.Live
             for (int i = 0; i < MaxAp; i++) Add(_pips, "pip");
             _think = AddLabel(left, "stat", "");
             _plan = AddLabel(left, "card-plan", "");
+            _planDescription = AddLabel(left, "card-plan-description", "");
+            Keep(_planDescription, false);
             _fx = AddLabel(left, "stat", ""); _fx.AddToClassList("fx");
             var diplomacy = new ScrollView(ScrollViewMode.Vertical);
             diplomacy.AddToClassList("card-diplomacy");
@@ -137,6 +148,29 @@ namespace ArenaDecision.Live
 
         private const float ChoiceRefWidth = 608f; // .choice width 600 + right margin 8 (Hud.uss)
 
+        internal bool IsBoardArea(Vector2 screenPoint)
+        {
+            var panel = _middle.panel;
+            if (panel == null || _middle.style.display == DisplayStyle.None) return false;
+            // Legacy input starts at the bottom left, while the panel starts at the top left.
+            var at = RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screenPoint.x, Screen.height - screenPoint.y));
+            return IsBoardArea(at, _middle.worldBound, panel.Pick(at), _middle);
+        }
+
+        internal static bool IsBoardArea(Vector2 at, Rect middle, VisualElement picked, VisualElement boardArea)
+        {
+            if (!middle.Contains(at)) return false; // The scoreboard and card span the full width.
+            if (picked == null) return true;
+            for (var area = boardArea; area != null; area = area.parent)
+                if (picked == area) return true; // Only the board area and its structural ancestors are clear.
+            return false;
+        }
+
+        internal void ShowBoardHint(bool on)
+        {
+            if ((_zoomHint.style.display == DisplayStyle.Flex) != on) Show(_zoomHint, on);
+        }
+
         private void ReportLayout()
         {
             var tree = _top.panel?.visualTree;
@@ -157,7 +191,7 @@ namespace ArenaDecision.Live
             _maxRounds = maxRounds; _names = names; _labels = labels;
             _lastTop = new List<KeyValuePair<string, double>>[names.Length];
             _lastWhy = new string[names.Length]; _lastStrategy = new string[names.Length];
-            _lastPlan = new string[names.Length];
+            _lastPlan = new DeclaredPlan?[names.Length];
             _seatBox.EnableInClassList("seats--compact", names.Length > 4); // two compact rows of up to 4 for 5–8 seats
             for (int i = 0; i < names.Length; i++)
             {
@@ -176,6 +210,8 @@ namespace ArenaDecision.Live
                 s.Plan = Add(id, "seat-plan");
                 Add(s.Plan, "plan-dot");
                 s.PlanName = AddLabel(s.Plan, "plan-name", "");
+                s.Plan.pickingMode = PickingMode.Position;
+                _playback.RegisterTooltip(s.Plan);
                 Keep(s.Plan, false); // hidden but keeps its line: the scoreboard height never jumps
                 s.Diplomacy = AddLabel(s.Box, "seat-diplomacy", "");
                 s.Diplomacy.pickingMode = PickingMode.Position;
@@ -235,7 +271,7 @@ namespace ArenaDecision.Live
             SetFighters(_snap);
             ShowOptions(_lastTop[id]);
             ShowWhy(_lastWhy[id], _lastStrategy[id]);
-            _plan.text = _lastPlan[id] ?? "";
+            RefreshPlanCard(_lastPlan[id]);
         }
 
         public void SetThink(float seconds) => _think.text = "Pensando " + seconds.ToString("F1", Es) + " s";
@@ -244,9 +280,18 @@ namespace ArenaDecision.Live
         {
             var seat = _seats[id];
             seat.PlanName.text = plan.HasValue ? SpanishText.PlanName(plan.Value.Strategy) : "";
+            seat.Plan.tooltip = plan.HasValue ? SpanishText.PlanDescription(plan.Value.Strategy) : "";
             Keep(seat.Plan, plan.HasValue);
-            _lastPlan[id] = plan.HasValue ? SpanishText.PlanCard(plan.Value) : "";
-            if (id == _active) _plan.text = _lastPlan[id];
+            _playback.RefreshTooltip(seat.Plan);
+            _lastPlan[id] = plan;
+            if (id == _active) RefreshPlanCard(plan);
+        }
+
+        private void RefreshPlanCard(DeclaredPlan? plan)
+        {
+            _plan.text = plan.HasValue ? SpanishText.PlanCard(plan.Value) : "";
+            _planDescription.text = plan.HasValue ? SpanishText.PlanDescription(plan.Value.Strategy) : "";
+            Keep(_planDescription, plan.HasValue);
         }
 
         public void ShowDecision(int id, List<KeyValuePair<string, double>> top, string why = null, string strategy = null, bool keepWhy = false)
@@ -396,9 +441,10 @@ namespace ArenaDecision.Live
         {
             foreach (var s in _seats) s.Box.RemoveFromHierarchy();
             _seats.Clear();
-            _names = null; _labels = null; _snap = null; _diplomacy = null; _lastTop = null; _lastWhy = _lastStrategy = _lastPlan = null; _active = -1;
+            _names = null; _labels = null; _snap = null; _diplomacy = null; _lastTop = null; _lastWhy = _lastStrategy = null; _lastPlan = null; _active = -1;
             HideOverlay();
-            ClearNotices(); Show(_legend, false); ShowChest(null);
+            ClearNotices(); Show(_legend, false); ShowChest(null); ShowBoardHint(false);
+            _playback.ClearTooltip();
             _round.text = "Ronda 1";
             _stats.Hide();
             foreach (var e in new[] { _overlay, _error }) { e.text = ""; Show(e, false); }
@@ -410,7 +456,8 @@ namespace ArenaDecision.Live
 
         private void ClearCard()
         {
-            _cardName.text = _cardModel.text = _cardDot.text = _hp.text = _ap.text = _think.text = _fx.text = _plan.text = _cardDiplomacy.text = "";
+            _cardName.text = _cardModel.text = _cardDot.text = _hp.text = _ap.text = _think.text = _fx.text = _cardDiplomacy.text = "";
+            RefreshPlanCard(null);
             _cardDot.style.backgroundColor = StyleKeyword.Null;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", false);
             ShowOptions(null);
@@ -461,6 +508,7 @@ namespace ArenaDecision.Live
         {
             if (string.IsNullOrEmpty(text) || _notes == null) return;
             var label = AddLabel(_notes, "note", text);
+            label.pickingMode = PickingMode.Position;
             label.EnableInClassList("note-diplomacy", diplomacy);
             _noteList.Add(new KeyValuePair<float, Label>(Time.time + 4f, label));
             while (_noteList.Count > 5) { _noteList[0].Value.RemoveFromHierarchy(); _noteList.RemoveAt(0); }
