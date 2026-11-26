@@ -33,7 +33,7 @@ namespace ArenaDecision.Live
         private TextField _seedField, _roundsField;
         private SliderInt _music, _sfx;
         private Toggle _mute;
-        private Button _start, _retry, _exit, _fewer, _more, _modelsKnowPoints;
+        private Button _start, _retry, _exit, _fewer, _more, _modelsKnowPoints, _fullScreen;
         private PointsModal _points;
         private bool _canRetry;
         private MatchConfig _cfg;
@@ -102,6 +102,8 @@ namespace ArenaDecision.Live
                 Refresh();
             });
             points.Add(_modelsKnowPoints);
+            _fullScreen = Btn("menu-btn", "", () => { ArenaBootstrap.SetScreenMode(!ArenaBootstrap.FullScreen, save: true); Refresh(); });
+            points.Add(_fullScreen);
 
             var sound = Row(settings);
             sound.AddToClassList("menu-sound");
@@ -356,6 +358,7 @@ namespace ArenaDecision.Live
         {
             bool on = !_busy && !PointsOpen;
             _modelsKnowPoints.text = "Los modelos conocen los puntos · " + (_cfg.ModelsKnowPoints ? "Sí" : "No");
+            _fullScreen.text = "Pantalla completa · " + (ArenaBootstrap.FullScreen ? "Sí" : "No");
             _start.SetEnabled(on);
             _controls.SetEnabled(on);
             _exit.SetEnabled(!PointsOpen);
