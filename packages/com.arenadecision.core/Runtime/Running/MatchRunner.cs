@@ -205,6 +205,15 @@ namespace ArenaDecision.Core.Running
                     while (turnError == null && me.Alive && !engine.LevelOver)
                     {
                         var legal = Rules.LegalActions(state, fid, _rules);
+                        if (legal.Count == 1 && legal[0].Kind != ActionKind.EndTurn && brain is IModelBrain)
+                        {
+                            // WRATH can leave a single legal action: it is forced, and a one-option question is invalid for
+                            // the model server. Strategy and diplomacy wait for the next real decision.
+                            Rules.Apply(state, fid, legal[0], _rules);
+                            engine.TryFinishLevel();
+                            Flush();
+                            continue;
+                        }
                         var replies = Array.Empty<Pact>(); // answered above
                         var recipients = firstDecision && me.CanProposePacts ? Rules.PactRecipients(state, fid, _rules).ToArray() : Array.Empty<int>();
                         var diplomacy = replies.Select(p => PactQuestions.Reply(state, p, _rules)).ToList();

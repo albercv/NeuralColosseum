@@ -200,6 +200,30 @@ namespace ArenaDecision.Tests.Core
         }
 
         [Fact]
+        public async Task WrathWithOneLegalActionIsPlayedWithoutAOneOptionQuestion()
+        {
+            var flash = new Model("Flash");
+            var kev = new Model("Kev");
+            var runner = new MatchRunner(new RulesConfig { MaxRounds = 1 }, new InMemoryMatchStore(), null, TimeSpan.FromSeconds(5))
+            {
+                StateFactory = (names, _) =>
+                {
+                    // A corridor: Kev, in WRATH against Flash far away, can only step towards it until it is in range.
+                    var s = MatchState.ForTest(ArenaMap.FromAscii(new[] { "............" }), (names[0], "a1"), (names[1], "b1"));
+                    s.Fighters[0].CanProposePacts = true;
+                    s.Fighters[0].Points = C.PactCostPerRound;
+                    Accept(s);
+                    Hit(s, 0, 1, ActionKind.Strike, C);
+                    s.Fighters[0].Pos = Coord.Parse("l1");
+                    return s;
+                }
+            };
+            await runner.RunAsync(1, 1, new IBrain[] { flash, kev }, CancellationToken.None);
+            Assert.NotEmpty(kev.Calls);
+            Assert.All(kev.Calls, call => Assert.True(call.Request.Question.Options.Count >= 2, call.Request.Question.Name));
+        }
+
+        [Fact]
         public void WrathFiltersDirectAreaAndWalkingActionsForExactlyThreeTurns()
         {
             var s = Arena();
