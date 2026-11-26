@@ -18,7 +18,7 @@ namespace ArenaDecision.Core.Prompt
         {
             return "RULES\n"
                 + "You control one fighter in a grid arena, free-for-all.\n"
-                + "GOAL: be alive when the match ends AND have the most points among the survivors. Both are equally important. "
+                + "GOAL: finish the match with the most points. Only fighters alive at the end can win: staying alive is the entry ticket, points decide the winner. "
                 + "If you are eliminated, you cannot win, whatever your score. Tied leaders share the win.\n"
                 + "The match ends after round " + c.MaxRounds + " or when at most one fighter is alive.\n"
                 + (c.ModelsKnowPoints
@@ -64,6 +64,14 @@ namespace ArenaDecision.Core.Prompt
             head.Append("R").Append(s.Round).Append(" of ").Append(c.MaxRounds).Append(" · you are ").Append(me.Name).Append(" at ").Append(me.Pos.Name)
                 .Append(" · hp ").Append(me.Hp).Append(" · AP ").Append(me.Ap).Append("/").Append(c.ActionPoints)
                 .Append(" · potions ").Append(me.Potions).Append('\n');
+            if (c.ModelsKnowPoints) // where you stand: playing safe only makes sense when you are ahead, and the model has to see that
+            {
+                var alive = s.Fighters.Where(f => f.Alive).OrderByDescending(f => f.Points).ToList();
+                int place = 1 + alive.Count(f => f.Points > me.Points);
+                head.Append("SCORE: ").Append(string.Join(", ", alive.Select(f => (f.Id == fighterId ? "you" : f.Name) + " " + f.Points)))
+                    .Append(" · you are ").Append(place).Append(place == 1 ? "st" : place == 2 ? "nd" : place == 3 ? "rd" : "th")
+                    .Append(" of ").Append(alive.Count).Append(" alive · rounds left after this one: ").Append(System.Math.Max(0, c.MaxRounds - s.Round)).Append('\n');
+            }
             if (strategy is FighterStrategy plan) head.Append("YOUR STRATEGY: ").Append(StrategyPlan.Text(plan)).Append('\n');
 
             var st = new List<string>();

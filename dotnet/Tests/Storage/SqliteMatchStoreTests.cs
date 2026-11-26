@@ -50,7 +50,7 @@ namespace ArenaDecision.Tests.Storage
                     Assert.NotEmpty(declarations);
                     Assert.All(declarations, d =>
                     {
-                        Assert.Equal("opportunist — attack the weakest rival when it pays off", d.OptionText);
+                        Assert.Equal("opportunist — score by attacking the weakest rival when it pays off", d.OptionText);
                         Assert.Equal("A=0;B=0;C=0;D=0;E=0;F=1", d.Probabilities);
                     });
                     Assert.Equal(3, db.ExecuteScalar<int>("select count(*) from seats"));

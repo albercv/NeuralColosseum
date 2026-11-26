@@ -11,7 +11,7 @@ namespace ArenaDecision.Tests.Core
 {
     public class FichaTests
     {
-        private const string Goal = "GOAL: be alive when the match ends AND have the most points among the survivors. Both are equally important. "
+        private const string Goal = "GOAL: finish the match with the most points. Only fighters alive at the end can win: staying alive is the entry ticket, points decide the winner. "
             + "If you are eliminated, you cannot win, whatever your score. Tied leaders share the win.";
 
         private readonly ITestOutputHelper _out;
@@ -22,6 +22,15 @@ namespace ArenaDecision.Tests.Core
         private static MatchState S() => MatchState.ForTest(Open(5), ("A", "c1"), ("B", "c3"));
         private static string[] LastLines(string f) =>
             f.Substring(f.IndexOf("LAST:", StringComparison.Ordinal)).Split('\n').Skip(1).Where(l => l.Length > 0).ToArray();
+
+        [Fact] public void Ficha_Score_ShowsStandingOnlyWhenModelsKnowPoints()
+        {
+            var s = MatchState.ForTest(Open(5), ("A", "c1"), ("B", "c3"), ("C", "a1"));
+            s.Round = 4; s.Fighters[0].Points = 10; s.Fighters[1].Points = 60; s.Fighters[2].Points = 90; s.Fighters[2].Alive = false;
+            var line = FichaBuilder.Build(s, 0, RulesConfig.Default).Split('\n').Single(l => l.StartsWith("SCORE:"));
+            Assert.Equal("SCORE: B 60, you 10 · you are 2nd of 2 alive · rounds left after this one: " + (RulesConfig.Default.MaxRounds - 4), line);
+            Assert.DoesNotContain("SCORE:", FichaBuilder.Build(s, 0, new RulesConfig { ModelsKnowPoints = false }));
+        }
 
         [Fact] public void Ficha_StartsWithFixedPrefix()
         {

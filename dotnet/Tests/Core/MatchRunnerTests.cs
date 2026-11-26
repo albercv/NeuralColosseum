@@ -75,14 +75,14 @@ namespace ArenaDecision.Tests.Core
                 Assert.Same(c.Request, calls.First(x => x.Round == c.Round).Request);
                 Assert.Equal("action", c.Request.Question.Name);
                 Assert.Equal("strategy", c.Request.StrategyQuestion!.Name);
-                Assert.Equal("What is your strategy for this match? If you already have a strategy, you may keep it or change it.",
+                Assert.Equal("Which strategy gives you the best chance to finish alive with the most points? If you already have a strategy, you may keep it or change it.",
                     c.Request.StrategyQuestion.Instructions);
                 Assert.Equal("ABCDEF", new string(c.Request.StrategyQuestion.Options.Select(o => o.Letter).ToArray()));
                 Assert.Equal(new[] { "stealth", "extermination", "armament", "diplomacy", "survival", "opportunist" },
                     c.Request.StrategyQuestion.Options.Select(o => o.Text.Split(' ')[0]));
             });
-            const string stealth = "YOUR STRATEGY: stealth — stay unnoticed, keep to your area and look for treasures";
-            const string extermination = "YOUR STRATEGY: extermination — eliminate every rival";
+            const string stealth = "YOUR STRATEGY: stealth — stay away from rivals and score from prizes and the chest";
+            const string extermination = "YOUR STRATEGY: extermination — score from damage and eliminations by hunting every rival";
             Assert.DoesNotContain("YOUR STRATEGY:", calls[0].Request.Ficha);
             Assert.Contains(stealth, calls[1].Request.Ficha.Split('\n'));
             Assert.Contains(stealth, asked[1].Request.Ficha.Split('\n'));

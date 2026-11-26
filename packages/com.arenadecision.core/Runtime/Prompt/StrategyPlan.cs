@@ -12,16 +12,17 @@ namespace ArenaDecision.Core.Prompt
         public const string QuestionName = "strategy";
         private static readonly string[] Descriptions =
         {
-            "stay unnoticed, keep to your area and look for treasures",
-            "eliminate every rival",
-            "get the best weapons and the chest",
-            "avoid making enemies and keep rivals friendly",
-            "avoid fights and be alive at the end",
-            "attack the weakest rival when it pays off",
+            // Each one says how it earns points (the goal), none is forbidden: playing safe stays a choice for whoever is ahead.
+            "stay away from rivals and score from prizes and the chest",
+            "score from damage and eliminations by hunting every rival",
+            "get the chest and the best weapons, then score with them",
+            "avoid making enemies and score from prizes while rivals fight each other",
+            "avoid fights to protect your hp and your lead; scores little by itself",
+            "score by attacking the weakest rival when it pays off",
         };
 
         public static DecisionQuestion Question { get; } = new DecisionQuestion(QuestionName,
-            "What is your strategy for this match? If you already have a strategy, you may keep it or change it.",
+            "Which strategy gives you the best chance to finish alive with the most points? If you already have a strategy, you may keep it or change it.",
             Array.AsReadOnly(Descriptions.Select((_, i) => new DecisionOption((char)('A' + i), Text((FighterStrategy)i), null, null)).ToArray()));
 
         public static string Id(FighterStrategy strategy) => strategy.ToString().ToLowerInvariant();
