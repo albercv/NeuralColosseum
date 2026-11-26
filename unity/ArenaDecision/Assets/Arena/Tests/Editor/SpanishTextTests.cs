@@ -5,6 +5,8 @@ using ArenaDecision.Core.Grid;
 using ArenaDecision.Core.Prompt;
 using ArenaDecision.Live;
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace ArenaDecision.EditorTests
 {
@@ -20,6 +22,58 @@ namespace ArenaDecision.EditorTests
         [Test]
         public void StrategyCardShowsChosenProbability() =>
             Assert.AreEqual("Estrategia: Sigilo (64 %)", SpanishText.PlanCard(new DeclaredPlan(FighterStrategy.Stealth, 0.64, 1)));
+
+        [Test]
+        public void EveryModelStrategyHasASpanishDescription([Values] FighterStrategy strategy)
+        {
+            StringAssert.StartsWith(StrategyPlan.Id(strategy) + " — ", StrategyPlan.Text(strategy));
+            Assert.IsNotEmpty(SpanishText.PlanDescription(strategy));
+        }
+
+        [Test]
+        public void StrategyCardAndScoreboardTooltipFollowPlayback()
+        {
+            var obj = new GameObject("HUD test");
+            try
+            {
+                var hud = obj.AddComponent<HudView>();
+                var root = new VisualElement();
+                hud.Build(root);
+                hud.Init(new[] { "Flash", "Tevo" }, new[] { 1, 2 });
+                var card = root.Q<Label>(className: "card-plan");
+                var description = root.Q<Label>(className: "card-plan-description");
+                var scoreboard = root.Q(className: "seat-plan");
+                var history = new PlaybackHistory();
+                history.Append(new LiveItem { Kind = ItemKind.Init, Positions = new Coord[2], Snap = new FighterSnap[2] });
+                history.Append(new LiveItem { Kind = ItemKind.TurnStarting, FighterId = 0 });
+                history.Append(new LiveItem { Kind = ItemKind.TurnStarted, FighterId = 0 });
+                int beforePlan = history.Head;
+                history.Append(new LiveItem { Kind = ItemKind.Decision, FighterId = 0, Plan = new DeclaredPlan(FighterStrategy.Stealth, 0.64, 1) });
+                int oldPlan = history.Head;
+                var current = new DeclaredPlan(FighterStrategy.Extermination, 1.0, 2);
+                history.Append(new LiveItem { Kind = ItemKind.Decision, FighterId = 0, Plan = current });
+
+                hud.SetActive(0);
+                hud.ShowPlan(0, current);
+                Assert.AreEqual("Estrategia: Exterminio (100 %)", card.text);
+                Assert.AreEqual("Sumar con daño y eliminaciones cazando a todos los rivales.", description.text);
+                Assert.AreEqual(description.text, scoreboard.tooltip);
+
+                hud.Snap(history.At(oldPlan));
+                Assert.AreEqual("Estrategia: Sigilo (64 %)", card.text);
+                Assert.AreEqual("Alejarse de los rivales y sumar con premios y el cofre.", description.text);
+                Assert.AreEqual(Visibility.Visible, description.style.visibility.value);
+                Assert.AreEqual(description.text, scoreboard.tooltip);
+
+                hud.Snap(history.At(beforePlan));
+                Assert.IsEmpty(card.text);
+                Assert.IsEmpty(description.text);
+                Assert.AreEqual(Visibility.Hidden, description.style.visibility.value);
+                Assert.AreNotEqual(DisplayStyle.None, description.style.display.value);
+                Assert.IsTrue(string.IsNullOrEmpty(scoreboard.tooltip));
+            }
+            finally { Object.DestroyImmediate(obj); }
+        }
 
         [Test]
         public void StrategyNoticeUsesDisplayName_OnlyWhenThePlanChanges()

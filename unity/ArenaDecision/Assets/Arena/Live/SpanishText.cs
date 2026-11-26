@@ -173,6 +173,18 @@ namespace ArenaDecision.Live
             _ => "",
         };
 
+        // Keep in step with the model-facing descriptions in StrategyPlan.
+        public static string PlanDescription(FighterStrategy strategy) => strategy switch
+        {
+            FighterStrategy.Stealth => "Alejarse de los rivales y sumar con premios y el cofre.",
+            FighterStrategy.Extermination => "Sumar con daño y eliminaciones cazando a todos los rivales.",
+            FighterStrategy.Armament => "Conseguir el cofre y las mejores armas, y sumar con ellas.",
+            FighterStrategy.Diplomacy => "Hacer pactos de no agresión y sumar con premios mientras los rivales se pelean.",
+            FighterStrategy.Survival => "Evitar peleas para proteger la vida y la ventaja; por sí sola apenas suma.",
+            FighterStrategy.Opportunist => "Sumar atacando al rival más débil cuando compensa.",
+            _ => "",
+        };
+
         public static string PlanCard(DeclaredPlan plan) =>
             "Estrategia: " + PlanName(plan.Strategy) + " (" + (100 * plan.Probability).ToString("F0", CultureInfo.GetCultureInfo("es-ES")) + " %)";
 
@@ -232,6 +244,7 @@ namespace ArenaDecision.Live
         }
 
         public const string HintLegend = "Indicios: grieta = pinchos · humo verde = veneno · remolino = agotamiento";
+        public const string BoardHint = "Zoom: dos dedos · Arrastrar para mover · Doble clic: encuadre";
 
 
         private static string TrapName(TrapKind k) => k == TrapKind.Spikes ? "pinchos" : k == TrapKind.Poison ? "veneno" : "una trampa de agotamiento";

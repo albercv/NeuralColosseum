@@ -14,7 +14,7 @@
 .playback-speed { min-width: 48px; -unity-text-align: middle-center; color: rgb(230, 234, 240); font-size: 18px; }
 .playback-position { margin-left: 8px; width: 260px; color: rgb(201, 209, 217); font-size: 17px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* fixed width: the text changes every action */
 .playback-btn:disabled { opacity: 0.35; }
-.playback-tip { position: absolute; color: white; background-color: rgb(22, 26, 32); font-size: 16px; border-radius: 4px; padding: 3px 7px; }
+.playback-tip { position: absolute; color: white; background-color: rgb(22, 26, 32); font-size: 16px; border-radius: 4px; padding: 3px 7px; white-space: normal; }
 .seats { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; }
 .seats--compact .seat { padding: 3px 8px; margin: 2px 0.4%; width: 23%; }
 .seats--compact { width: 100%; }
@@ -59,6 +59,7 @@
 .card-name { color: rgb(255, 255, 255); font-size: 39px; -unity-font-style: bold; }
 .card-model { color: rgb(150, 156, 166); font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-plan { color: #c3e8f5; font-size: 22px; height: 30px; margin: 0; padding: 0; }
+.card-plan-description { color: #c3e8f5; font-size: 17px; height: 44px; flex-shrink: 0; margin: 0; padding: 0; white-space: normal; overflow: hidden; }
 .stat { color: rgb(230, 234, 240); font-size: 29px; margin-top: 4px; }
 .ap-row { flex-direction: row; align-items: center; }
 .pips { flex-direction: row; margin-left: 12px; margin-top: 4px; }

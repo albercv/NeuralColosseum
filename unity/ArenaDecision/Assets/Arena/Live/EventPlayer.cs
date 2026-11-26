@@ -490,6 +490,7 @@ namespace ArenaDecision.Live
             }
             hud.SetChoiceVisible(CanChoose);
             if (previous != _position) RefreshPlayback();
+            view.PollBoard(hud, _state.Terminal == null);
         }
 
         private void RoundFive()

@@ -53,6 +53,8 @@ namespace ArenaDecision.Live
         /// <summary>HudView layout changed: fractions of the screen taken by the scoreboard (top), the model card (bottom) and the choice panel (right, only used while a human is seated).</summary>
         public void Refit(float top, float bottom, float panel) { Init(); _rig.Refit(top, bottom, panel); }
 
+        internal void PollBoard(HudView hud, bool matchOnScreen) => _rig.PollBoard(hud, matchOnScreen);
+
         /// <summary>Player view: north up, steeper pitch, centred on the fighter and following its moves, kept left of the choice panel. Animated.</summary>
         public void SetPlayerView(int fighterId) { Init(); _rig.MoveCamera(fighterId); }
 
