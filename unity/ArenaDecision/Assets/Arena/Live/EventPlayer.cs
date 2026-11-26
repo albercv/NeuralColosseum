@@ -490,7 +490,8 @@ namespace ArenaDecision.Live
             }
             hud.SetChoiceVisible(CanChoose);
             if (previous != _position) RefreshPlayback();
-            view.PollBoard(hud, _state.Terminal == null);
+            // Automation (-arenaScreenshots) ignores the pointer: stray touchpad scrolls must not zoom its captures.
+            view.PollBoard(hud, _state.Terminal == null && _shotsDir == null);
         }
 
         private void RoundFive()
