@@ -51,8 +51,10 @@ namespace ArenaDecision.Live
             _menu = Add(root, "menu");
             var panel = Add(_menu, "menu-panel");
             var header = Add(panel, "menu-header");
-            header.Add(Lbl("menu-title", "Arena de Decisión"));
-            header.Add(Lbl("menu-subtitle", "Elige a tus combatientes y pon sus decisiones a prueba."));
+            Add(header, "menu-logo").style.backgroundImage = Resources.Load<Texture2D>("Arena/Logo");
+            var titles = Add(header, "menu-titles");
+            titles.Add(Lbl("menu-title", "Coliseo Neuronal"));
+            titles.Add(Lbl("menu-subtitle", "Elige a tus combatientes y pon sus decisiones a prueba."));
 
             _controls = Add(panel, "menu-controls"); // disabled as a whole while models preload or «Puntos…» is open
             _seatsBox = Add(_controls, "menu-seats");
