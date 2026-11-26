@@ -36,7 +36,7 @@ namespace ArenaDecision.Tests.Core
         {
             var p = FichaBuilder.RulesPrefix(RulesConfig.Default);
             Assert.StartsWith("RULES", p);
-            Assert.True(p.Length <= 2300, p.Length.ToString());
+            Assert.True(p.Length <= 3250, p.Length.ToString());
             Assert.Equal(p, FichaBuilder.RulesPrefix(RulesConfig.Default));
             Assert.StartsWith(p, FichaBuilder.Build(S(), 0, RulesConfig.Default));
         }
@@ -86,7 +86,7 @@ namespace ArenaDecision.Tests.Core
             s.Events.Add(new GameEvent(GameEventKind.PrizeTaken, 1, 0, amount: c.CrystalPoints, detail: "Crystal"));
             var f = FichaBuilder.Build(s, 0, c);
             Assert.Contains(Goal, f.Split('\n'));
-            Assert.DoesNotContain("point", f.Replace(Goal, ""), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("point", string.Join("\n", f.Split('\n').Where(line => line != Goal && !line.StartsWith("Diplomacy:"))), StringComparison.OrdinalIgnoreCase);
             for (int award = 731; award <= 736; award++) Assert.DoesNotContain(award.ToString(), f);
             Assert.Contains("PRIZES: crystal a1", f);
             Assert.Contains("CHEST at a3 (contains: treasure) · KEY: carried by you", f);

@@ -24,6 +24,10 @@ namespace ArenaDecision.Core.Game
         /// <summary>From the chest: strike, heavy strike, shove and arrow deal double damage.</summary>
         public bool HasLegendaryWeapon { get; set; }
         public bool Alive { get; set; } = true;
+        public bool CanProposePacts { get; set; }
+        public bool IsHuman { get; set; }
+        internal Dictionary<int, int> Wrath { get; } = new Dictionary<int, int>();
+        public IReadOnlyDictionary<int, int> WrathAgainst => Wrath;
         public int Points { get; set; }
         public Dictionary<int, int> DamageTakenFrom { get; } = new Dictionary<int, int>();
         public Dictionary<int, int> DamageDealtTo { get; } = new Dictionary<int, int>();

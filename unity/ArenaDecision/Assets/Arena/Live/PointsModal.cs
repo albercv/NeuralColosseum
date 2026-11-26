@@ -8,19 +8,20 @@ using UnityEngine.UIElements;
 
 namespace ArenaDecision.Live
 {
-    /// <summary>«Puntos…» overlay: six integer fields (0–1000) saved in the SQLite settings table. Built in code; styles in Hud.uss.</summary>
+    /// <summary>«Puntos…» overlay: nine integer fields (0–1000) saved in the SQLite settings table. Built in code; styles in Hud.uss.</summary>
     public sealed class PointsModal
     {
         public readonly VisualElement Root = new VisualElement();
-        public readonly TextField[] Fields = new TextField[6];
+        public readonly TextField[] Fields = new TextField[Labels.Length];
         public readonly Button Save, Reset, Cancel;
         private readonly Label _msg = new Label();
         public bool IsOpen => Root.style.display == DisplayStyle.Flex;
         public string Message => _msg.text;
         private readonly string _db;
         private readonly Action _onClose;
-        private RulesConfig _loaded = RulesConfig.Default; // what Open() read: Guardar changes only the six fields, nothing else is reset
-        private static readonly string[] Labels = { "Seguir vivo al final", "Cristal", "Daño (por punto de vida)", "Eliminar a un rival", "Último en pie", "Cofre: tesoro" };
+        private RulesConfig _loaded = RulesConfig.Default; // what Open() read: Guardar changes only the point fields, nothing else is reset
+        private static readonly string[] Labels = { "Seguir vivo al final", "Cristal", "Daño (por punto de vida)", "Eliminar a un rival", "Último en pie", "Cofre: tesoro",
+            SpanishText.PactPerRoundField, SpanishText.AllianceCostField, SpanishText.AllianceFailField };
 
         public PointsModal(string dbPath, Action onClose)
         {
@@ -76,6 +77,7 @@ namespace ArenaDecision.Live
             if (!Validate()) return;
             var c = _loaded;
             c.SurviveEndPoints = V(0); c.CrystalPoints = V(1); c.PointsPerDamage = V(2); c.KillPoints = V(3); c.LastStandingPoints = V(4); c.ChestTreasurePoints = V(5);
+            c.PactCostPerRound = V(6); c.AllianceCost = V(7); c.AllianceFailPoints = V(8);
             try { WithStore(s => { PointsSettings.Save(s, c); return c; }); }
             catch (Exception e) { _msg.text = "No se pudieron guardar: " + e.Message; return; } // stay open: nothing is lost
             DoCancel();
@@ -83,7 +85,8 @@ namespace ArenaDecision.Live
 
         private void Fill(RulesConfig c)
         {
-            int[] v = { c.SurviveEndPoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints, c.ChestTreasurePoints };
+            int[] v = { c.SurviveEndPoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints, c.ChestTreasurePoints,
+                c.PactCostPerRound, c.AllianceCost, c.AllianceFailPoints };
             for (int i = 0; i < v.Length; i++) Fields[i].SetValueWithoutNotify(v[i].ToString(CultureInfo.InvariantCulture));
             Validate();
         }

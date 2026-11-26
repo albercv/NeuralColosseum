@@ -60,6 +60,10 @@ namespace ArenaDecision.Live
         public FighterSnap[] Fighters { get; private set; }
         public BoardFighter[] Board { get; private set; } = Array.Empty<BoardFighter>();
         public PlaybackCard[] Cards { get; private set; } = Array.Empty<PlaybackCard>();
+        public List<Pact> Proposals { get; private set; } = new List<Pact>();
+        public List<Pact> Agreements { get; private set; } = new List<Pact>();
+        public Dictionary<int, int>[] Wrath { get; private set; } = Array.Empty<Dictionary<int, int>>();
+        public bool[] Betrayed { get; private set; } = Array.Empty<bool>();
         public TrapSnap[] Traps { get; private set; }
         public FighterSnap[] TrapViewers { get; private set; }
         public Dictionary<Coord, PrizeKind> Prizes { get; private set; } = new Dictionary<Coord, PrizeKind>();
@@ -94,7 +98,13 @@ namespace ArenaDecision.Live
                     Init = it;
                     Board = new BoardFighter[it.Positions.Length];
                     Cards = new PlaybackCard[Board.Length];
-                    for (int i = 0; i < Board.Length; i++) Board[i] = new BoardFighter { Pos = it.Positions[i], Yaw = 180f };
+                    Wrath = new Dictionary<int, int>[Board.Length];
+                    Betrayed = new bool[Board.Length];
+                    for (int i = 0; i < Board.Length; i++)
+                    {
+                        Board[i] = new BoardFighter { Pos = it.Positions[i], Yaw = 180f };
+                        Wrath[i] = new Dictionary<int, int>();
+                    }
                     break;
                 case ItemKind.TurnStarting:
                     Active = it.FighterId;
@@ -118,6 +128,7 @@ namespace ArenaDecision.Live
                     break;
                 case ItemKind.Event:
                     ApplyEvent(it.Event, humanId, it.More);
+                    if (it.Snap == null) ApplyDiplomacyPoints(it.Event);
                     break;
                 case ItemKind.Result:
                 case ItemKind.Failed:
@@ -142,6 +153,32 @@ namespace ArenaDecision.Live
             Chest.Apply(e);
             switch (e.Kind)
             {
+                case GameEventKind.PactProposed:
+                    if (Pact.FromEvent(e) is Pact proposal) Proposals.Add(proposal);
+                    break;
+                case GameEventKind.PactAccepted:
+                case GameEventKind.PactRejected:
+                case GameEventKind.PactLapsed:
+                    Proposals.RemoveAll(p => p.ProposerId == e.ActorId && p.RecipientId == e.TargetId);
+                    if (e.Kind == GameEventKind.PactAccepted && Pact.FromEvent(e) is Pact accepted) Agreements.Add(accepted);
+                    break;
+                case GameEventKind.PactEnded:
+                case GameEventKind.Betrayal:
+                    Agreements.RemoveAll(p => p.Includes(e.ActorId) && p.Includes(e.TargetId.Value));
+                    if (e.Kind == GameEventKind.Betrayal)
+                    {
+                        Betrayed[e.ActorId] = true;
+                        if (e.Amount.GetValueOrDefault() > 0) Wrath[e.TargetId.Value][e.ActorId] = e.Amount.Value;
+                    }
+                    break;
+                case GameEventKind.WrathStarted: Wrath[e.ActorId][e.TargetId.Value] = e.Amount.Value; break;
+                case GameEventKind.WrathEnded: Wrath[e.ActorId].Remove(e.TargetId.Value); break;
+                case GameEventKind.TurnEnded:
+                    var wrath = Wrath[e.ActorId];
+                    if (wrath.Count != 0)
+                        foreach (int id in new List<int>(wrath.Keys))
+                            if (--wrath[id] == 0) wrath.Remove(id);
+                    break;
                 case GameEventKind.RoundStarted: Round = e.Amount ?? 0; break;
                 case GameEventKind.TurnStarted: SetBoardActive(e.ActorId); break;
                 case GameEventKind.Moved:
@@ -178,6 +215,14 @@ namespace ArenaDecision.Live
             }
         }
 
+        private void ApplyDiplomacyPoints(GameEvent e)
+        {
+            if (Fighters == null || (e.Kind != GameEventKind.PactProposed && e.Kind != GameEventKind.AllianceSettled)) return;
+            Fighters = (FighterSnap[])Fighters.Clone();
+            Fighters[e.ActorId].Points += e.Amount.GetValueOrDefault();
+            if (e.Kind == GameEventKind.AllianceSettled) Fighters[e.TargetId.Value].Points += Pact.SettlementRecipientDelta(e);
+        }
+
         private void Face(int id, Coord to)
         {
             var from = Board[id].Pos;
@@ -190,6 +235,10 @@ namespace ArenaDecision.Live
             var copy = (PlaybackState)MemberwiseClone();
             copy.Board = (BoardFighter[])Board.Clone();
             copy.Cards = (PlaybackCard[])Cards.Clone();
+            copy.Proposals = new List<Pact>(Proposals);
+            copy.Agreements = new List<Pact>(Agreements);
+            copy.Betrayed = (bool[])Betrayed.Clone();
+            copy.Wrath = Array.ConvertAll(Wrath, entries => new Dictionary<int, int>(entries));
             copy.Prizes = new Dictionary<Coord, PrizeKind>(Prizes);
             copy.Chest = Chest.Copy();
             copy.Survivors = new HashSet<int>(Survivors);
@@ -245,7 +294,18 @@ namespace ArenaDecision.Live
                 if (_turn != null) _turn.Actions++;
                 _actions.Add(_openAction = new Span { Start = position, End = position });
             }
-            if (item.Kind == ItemKind.Event && _openAction != null) _openAction.End = position;
+            if (item.Kind == ItemKind.Event)
+            {
+                if (item.Event.Kind == GameEventKind.PactProposed || item.Event.Kind == GameEventKind.PactAccepted
+                    || item.Event.Kind == GameEventKind.PactRejected)
+                {
+                    _openAction = null;
+                    _actions.Add(new Span { Start = position, End = position });
+                }
+                else if (_openAction != null) _openAction.End = position;
+                else if (item.Event.Kind == GameEventKind.PactLapsed || item.Event.Kind == GameEventKind.Betrayal)
+                    _actions.Add(new Span { Start = position, End = position });
+            }
             _entries.Add(new Entry { Item = item, At = at, Turn = _turn, Action = _turn?.Actions ?? 0 });
             if (item.Event?.Kind == GameEventKind.RoundStarted)
                 _rounds.Add(new KeyValuePair<int, PlaybackState>(position, _head.Copy()));

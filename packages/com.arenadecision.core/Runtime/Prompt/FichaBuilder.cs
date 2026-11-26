@@ -46,6 +46,7 @@ namespace ArenaDecision.Core.Prompt
                 + "A special chest may appear in the middle of the match: it blocks movement like a wall (not arrows) and the CHEST line shows what it holds. Step on its key to carry it, then Open chest "
                 + c.OpenChestCost + " AP on a cell next to it (up, down, left or right): treasure" + PointsLabel(c.ChestTreasurePoints, c) + ", legendary weapon (double damage for strike, heavy strike, shove and arrow) or elixir (full hp, +"
                 + Rules.ElixirPotions + " potions). The key drops where its carrier is eliminated.\n"
+                + PactQuestions.RulesText(c)
                 + (s != null && s.TurnOrder.Count > 0
                     ? "Turn order is fixed for the whole match: " + string.Join(", ", s.TurnOrder.Select(id => s.Fighters[id].Name)) + ".\n"
                     : "")
@@ -60,7 +61,8 @@ namespace ArenaDecision.Core.Prompt
         public static string Build(MatchState s, int fighterId, RulesConfig c, FighterStrategy? strategy = null)
         {
             var me = s.Fighters[fighterId];
-            var head = new StringBuilder(RulesPrefix(c, s));
+            var rules = RulesPrefix(c, s);
+            var head = new StringBuilder(rules);
             head.Append("R").Append(s.Round).Append(" of ").Append(c.MaxRounds).Append(" · you are ").Append(me.Name).Append(" at ").Append(me.Pos.Name)
                 .Append(" · hp ").Append(me.Hp).Append(" · AP ").Append(me.Ap).Append("/").Append(c.ActionPoints)
                 .Append(" · potions ").Append(me.Potions).Append('\n');
@@ -120,6 +122,23 @@ namespace ArenaDecision.Core.Prompt
                     .Append(flags.Count == 0 ? "-" : string.Join(",", flags)).Append('\n');
             }
 
+            var diplomacy = DiplomacyLines(s, me, c);
+            var betrayals = s.Events.Where(e => e.Kind == GameEventKind.Betrayal && e.TargetId.HasValue).ToArray();
+            string history = betrayals.Length == 0 ? "" : "BETRAYALS: " + string.Join("; ", betrayals.Select(e =>
+                s.Fighters[e.ActorId].Name + " betrayed " + s.Fighters[e.TargetId!.Value].Name + " in R" + e.Round)) + "\n";
+            if (head.Length + diplomacy.Length + history.Length + 10 > MaxChars)
+                history = BetrayalSummary(s, betrayals);
+            if (head.Length + diplomacy.Length + history.Length + 10 > MaxChars)
+            {
+                diplomacy = DiplomacyLines(s, me, c, compact: true);
+                history = BetrayalSummary(s, betrayals, compact: true);
+            }
+            if (head.Length + diplomacy.Length + history.Length + 10 > MaxChars)
+                head.Remove(0, rules.Length).Insert(0, CompactRules(c, s));
+            if (head.Length + diplomacy.Length + history.Length + 10 > MaxChars)
+                history = PackedBetrayals(betrayals) ?? history;
+            head.Append(diplomacy).Append(history);
+
             var last = s.Events.Where(e => (e.ActorId == me.Id || e.TargetId == me.Id) && Line(s, c, me, e) != null)
                 .Select(e => Line(s, c, me, e)!).ToList();
             if (last.Count > MaxLast) last = last.GetRange(last.Count - MaxLast, MaxLast);
@@ -128,9 +147,107 @@ namespace ArenaDecision.Core.Prompt
             while (true)
             {
                 string text = head + (last.Count == 0 ? "LAST: none" : "LAST:\n" + string.Join("\n", last));
-                if (text.Length <= MaxChars || last.Count == 0) return text;
+                if (text.Length <= MaxChars) return text;
+                if (last.Count == 0) return text.Substring(0, MaxChars - 3) + "...";
                 last.RemoveAt(0);
             }
+        }
+
+        private static string CompactRules(RulesConfig c, MatchState s)
+        {
+            string scores = c.ModelsKnowPoints
+                ? $"Points (survive, crystal, damage/hp, kill, last alive, treasure): {c.SurviveEndPoints}, {c.CrystalPoints}, "
+                    + $"{c.PointsPerDamage}, {c.KillPoints}, {c.LastStandingPoints}, {c.ChestTreasurePoints}.\n"
+                : "";
+            return "RULES\nMost points among survivors wins; ties share the win. End after R" + c.MaxRounds + " or at most one alive.\n"
+                + scores + $"Turn: {c.ActionPoints} AP; unused AP lost. Distances Manhattan; steps around walls.\n"
+                + $"Move {c.MoveCost} AP. Adjacent attacks (AP/dmg): strike {c.StrikeCost}/{c.StrikeDamage}, heavy {c.HeavyStrikeCost}/{c.HeavyStrikeDamage} "
+                + $"(ignores defense), shove {c.ShoveCost}/{c.ShoveDamage} (pushes {c.ShoveDistance} cells, blocked by fighters or walls).\n"
+                + $"Arrow {c.ArrowCost} AP/{c.ArrowDamage} dmg, range {c.ArrowMinRange}–{c.ArrowMaxRange}, walls block. "
+                + $"Fireball {c.FireballCost} AP/{c.FireballDamage} dmg, range {c.FireballMaxRange}, 3x3 including self, "
+                + $"burn {c.BurnDamage} hp for {c.BurnTurns} turns, cooldown {c.FireballCooldownRounds} rounds.\n"
+                + $"Defend {c.DefendCost} AP halves damage until next turn. Heal {c.HealCost} AP: +{c.HealAmount} hp, uses potion, cures poison.\n"
+                + $"Step onto prizes: crystal, potion (max {c.MaxPotions}), energy +{c.EnergyBonusAp} AP next turn. Detect {c.DetectCost} AP, range {c.DetectRange}. "
+                + $"Nearby hints: cracked floor = spikes (-{c.SpikesDamage} hp), smell of sulphur = poison (-{c.PoisonDamage} hp for {c.PoisonRounds} rounds), "
+                + $"heavy air = exhaustion ({c.ExhaustedAp} AP for {c.ExhaustedTurns} turns).\n"
+                + $"Chest blocks movement. Step on key, then open from adjacent for {c.OpenChestCost} AP. Treasure, legendary (double weapon damage), "
+                + $"or elixir (full hp, +{Rules.ElixirPotions} potions). Key drops on death.\n"
+                + PactQuestions.RulesText(c)
+                + "Turn order: " + string.Join(", ", s.TurnOrder.Select(id => s.Fighters[id].Name)) + ".\n"
+                + "Table: hit_you = damage taken from rival; you_hit = damage done to rival.\n";
+        }
+
+        private static string DiplomacyLines(MatchState s, Fighter me, RulesConfig c, bool compact = false)
+        {
+            var text = new StringBuilder();
+            string Name(int id) => s.Fighters[id].Name;
+            string Id(int id) => compact ? "#" + (s.Fighters[id].Id + 1) : Name(id);
+            int? leader = Rules.PointsLeader(s);
+            if (leader.HasValue && (me.CanProposePacts || s.Proposals.Count > 0 || s.Agreements.Count > 0))
+                text.Append("LEADER: ").Append(Name(leader.Value)).Append('\n');
+            if (compact)
+            {
+                text.Append("PACT/WRATH IDs: ").Append(string.Join(", ", s.Fighters.Select(f => Id(f.Id) + "=" + f.Name))).Append('\n');
+                if (s.Agreements.Any(p => p.Includes(me.Id) && p.LeaderId.HasValue))
+                    text.Append("Your alliances: ")
+                        .Append(PactQuestions.SettlementText("your partner", c)).Append('\n');
+            }
+            foreach (var p in s.Agreements.Where(p => p.Includes(me.Id)))
+            {
+                string partner = Id(p.PartnerOf(me.Id));
+                int until = p.UntilRound!.Value;
+                if (compact)
+                {
+                    text.Append("PACTS: ").Append(partner);
+                    if (p.LeaderId is int target)
+                        text.Append(" vs ").Append(Id(target)).Append(p.HitLeader(me.Id) ? " (you hit)" : " (you still must hit)");
+                    else text.Append(" pact");
+                    text.Append(" through R").Append(until).Append('\n');
+                    continue;
+                }
+                text.Append("PACTS: ").Append(p.LeaderId.HasValue ? "alliance with " : "non-aggression pact with ").Append(partner);
+                if (p.LeaderId.HasValue) text.Append(" against ").Append(Id(p.LeaderId.Value));
+                text.Append(", until the end of round ").Append(until).Append('.');
+                if (p.LeaderId.HasValue)
+                {
+                    text.Append(p.HitLeader(me.Id) ? " You have damaged the target." : " You have not damaged the target.");
+                    text.Append(' ').Append(PactQuestions.Obligation(Id(p.LeaderId.Value), partner, until, c));
+                }
+                text.Append('\n');
+            }
+            var others = s.Agreements.Where(p => !p.Includes(me.Id)).Select(p => compact
+                ? $"{p.ProposerId + 1}&{p.RecipientId + 1}" + (p.LeaderId is int target ? $">{target + 1}" : "") + $"/R{p.UntilRound}"
+                : Id(p.ProposerId) + " & " + Id(p.RecipientId) + (p.LeaderId is int leaderId ? " vs " + Id(leaderId) : " pact") + " through R" + p.UntilRound);
+            if (others.Any())
+                text.Append(compact ? "PACTS (public, pair>target/end round): " : "PACTS (public, until end of listed round): ")
+                    .Append(string.Join(compact ? " " : "; ", others)).Append('\n');
+            foreach (var p in s.Proposals.Where(p => p.Includes(me.Id)))
+                text.Append("PACTS: pending ").Append(p.ProposerId == me.Id ? "to " : "from ").Append(Id(p.PartnerOf(me.Id)))
+                    .Append(" — ").Append(PactQuestions.Terms(s, p.Rounds, p.LeaderId)).Append('\n');
+            foreach (var wrath in me.WrathAgainst)
+                text.Append("WRATH: you must attack ").Append(Id(wrath.Key)).Append(", ").Append(wrath.Value).Append(" turns left\n");
+            foreach (var rival in s.Fighters)
+                if (rival.WrathAgainst.TryGetValue(me.Id, out int left))
+                    text.Append("WRATH: ").Append(Id(rival.Id)).Append(" is in WRATH against you, ").Append(left).Append(" turns left\n");
+            return text.ToString();
+        }
+
+        private static string BetrayalSummary(MatchState s, IReadOnlyList<GameEvent> events, bool compact = false)
+        {
+            if (events.Count == 0) return "";
+            string names = compact ? "" : string.Join(", ", s.Fighters.Select(f => f.Name)) + " | ";
+            return "BETRAYALS (actor>victim: rounds; IDs are roster positions): " + names
+                + string.Join(compact ? " " : "; ", events.GroupBy(e => (e.ActorId, e.TargetId)).Select(g =>
+                    (g.Key.ActorId + 1) + ">" + (g.Key.TargetId!.Value + 1) + ":R" + string.Join(",", g.Select(e => e.Round)))) + "\n";
+        }
+
+        private static string? PackedBetrayals(IReadOnlyList<GameEvent> events)
+        {
+            const string roundCodes = "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmno";
+            if (events.Count == 0 || events.Any(e => e.Round < 1 || e.Round > roundCodes.Length)) return null;
+            return "BETRAYALS (actor>victim: round codes; rounds 1–50 in order = " + roundCodes + "): "
+                + string.Join(" ", events.GroupBy(e => (e.ActorId, e.TargetId)).Select(g =>
+                    (g.Key.ActorId + 1) + ">" + (g.Key.TargetId!.Value + 1) + ":" + new string(g.Select(e => roundCodes[e.Round - 1]).ToArray()))) + "\n";
         }
 
         private static string StepsText(int n) => n + (n == 1 ? " step" : " steps");

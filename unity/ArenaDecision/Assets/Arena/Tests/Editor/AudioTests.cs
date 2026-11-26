@@ -11,6 +11,13 @@ namespace ArenaDecision.EditorTests
     public class AudioTests
     {
         [TestCase(GameEventKind.RoundStarted, AudioClipId.RoundStart)]
+        [TestCase(GameEventKind.PactProposed, AudioClipId.PactProposed)]
+        [TestCase(GameEventKind.PactAccepted, AudioClipId.PactAccepted)]
+        [TestCase(GameEventKind.PactRejected, AudioClipId.PactRejected)]
+        [TestCase(GameEventKind.PactLapsed, AudioClipId.PactEnded)]
+        [TestCase(GameEventKind.PactEnded, AudioClipId.PactEnded)]
+        [TestCase(GameEventKind.Betrayal, AudioClipId.Betrayal)]
+        [TestCase(GameEventKind.WrathStarted, AudioClipId.Wrath)]
         [TestCase(GameEventKind.TurnStarted, AudioClipId.None)]
         [TestCase(GameEventKind.Moved, AudioClipId.Footstep)]
         [TestCase(GameEventKind.Damaged, AudioClipId.Hurt)]
@@ -40,6 +47,9 @@ namespace ArenaDecision.EditorTests
         [TestCase(GameEventKind.Damaged, "shove", AudioClipId.Shove)]
         [TestCase(GameEventKind.Damaged, "arrow", AudioClipId.ArrowHit)]
         [TestCase(GameEventKind.Damaged, "fireball", AudioClipId.Explosion)]
+        [TestCase(GameEventKind.AllianceSettled, "1:2:8:0:3", AudioClipId.AllianceKept)]
+        [TestCase(GameEventKind.AllianceSettled, "1:2:8:100:1", AudioClipId.AllianceBroken)]
+        [TestCase(GameEventKind.AllianceSettled, "1:2:8:0:0", AudioClipId.AllianceBroken)]
         [TestCase(GameEventKind.Damaged, "spikes", AudioClipId.Hurt)]
         [TestCase(GameEventKind.Damaged, "burn", AudioClipId.None)]
         [TestCase(GameEventKind.Damaged, "poison", AudioClipId.None)]

@@ -8,7 +8,8 @@ namespace ArenaDecision.Core.Game
         RoundStarted, TurnStarted, Moved, Damaged, Pushed, Defended, Healed, Burned, BurnTick, Eliminated, TurnEnded, LevelEnded,
         PrizeSpawned, PrizeTaken, TrapTriggered, TrapsDetected, PoisonTick, RoundAlive,
         // m3: RoundAlive is no longer emitted (kept so old stored matches still deserialize).
-        SurviveEnd, ChestSpawned, KeyTaken, KeyDropped, ChestOpened
+        SurviveEnd, ChestSpawned, KeyTaken, KeyDropped, ChestOpened,
+        PactProposed, PactAccepted, PactRejected, PactLapsed, PactEnded, Betrayal, WrathStarted, WrathEnded, AllianceSettled
     }
 
     public sealed class GameEvent

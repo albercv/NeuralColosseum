@@ -1,6 +1,6 @@
 # Arena de Decisión: cómo funciona el juego
 
-Estado: `main` del 25-11-2026 (versión con cofre, turnos fijos, sonido, reproducción, menú nuevo y halo). Los valores son los de serie; los puntos y las rondas se pueden cambiar en el menú.
+Estado: versión del 26-11-2026 con pactos, alianzas e ira. Los valores son los de serie; los puntos y las rondas se pueden cambiar en el menú.
 
 ## 1. Qué es
 
@@ -15,7 +15,7 @@ Un combate por turnos, todos contra todos, en una mazmorra vista desde arriba. J
 
 Sirve para dos cosas: ver cómo deciden los modelos pequeños (qué opción eligen, con qué seguridad y por qué) y jugar contra ellos.
 
-**Todos los luchadores son iguales**: misma vida, mismos puntos de acción y mismas acciones. El personaje es solo aspecto.
+**Todos los luchadores son iguales**: misma vida inicial, mismos puntos de acción y mismas acciones de combate. El personaje es solo aspecto.
 
 ## 2. La partida
 
@@ -103,8 +103,16 @@ Qué se ve en pantalla:
 - **Gana quien siga vivo al acabar y tenga más puntos entre los supervivientes.** Si hay empate en cabeza entre los supervivientes, comparten la victoria.
 - La clasificación sitúa a los supervivientes por delante de los eliminados. Cada grupo se ordena por puntos y los empates comparten puesto. Si todos quedan eliminados, nadie gana y la clasificación empieza en el puesto 2, reservando el puesto 1 para quienes ganan.
 - El cartel final indica quién gana o si todos quedaron eliminados. Si hay una bonificación por sobrevivir, muestra el importe («por seguir vivo» si eres tú).
-- En el menú, «Puntos…» deja cambiar seis valores: seguir vivo al final, cristal, daño, eliminar, último en pie y cofre (tesoro). Se guardan para las siguientes partidas.
-- «Los modelos conocen los puntos» está en Sí de serie. En No, los modelos conocen el objetivo de sobrevivir y quedar primeros entre los vivos. Sus textos ocultan cómo se consiguen los puntos y cuánto vale cada acción. El ajuste se guarda al empezar y se registra con la partida como `modelsKnowPoints=0` o `modelsKnowPoints=1`. Los textos del jugador humano muestran los valores en ambos casos.
+- En el menú, «Puntos…» deja cambiar nueve valores: seguir vivo al final, cristal, daño, eliminar, último en pie, cofre (tesoro), pacto por ronda, alianza contra el líder e incumplir la alianza. Se guardan para las siguientes partidas.
+- «Los modelos conocen los puntos» está en Sí de serie. En No, los modelos conocen el objetivo de sobrevivir y quedar primeros entre los vivos. Sus textos ocultan la puntuación y los importes, incluidos los costes y las penalizaciones de diplomacia. El ajuste se guarda al empezar y se registra con la partida como `modelsKnowPoints=0` o `modelsKnowPoints=1`. Los textos del jugador humano muestran los valores en ambos casos.
+
+### Pactos, alianzas e ira
+
+- Solo los modelos de Ollama pueden proponer, con un máximo de una propuesta saliente pendiente por luchador. Eligen a quién proponérselo y después qué ofrecer. El destinatario debe estar vivo y no tener ya un acuerdo activo con el proponente. El asiento humano queda fuera de la diplomacia.
+- **Pacto de no agresión** de 1, 2 o 3 rondas. Cuesta **25 puntos por ronda** (25, 50 o 75). **Alianza contra el líder** de 1 ronda. Cuesta **50 puntos** y solo la pueden formar dos luchadores que no sean el líder. El líder es el único luchador vivo con más puntos que todos los demás, si tiene más de cero. El objetivo se fija cuando se hace la propuesta.
+- El proponente paga al enviar la oferta. Solo se ofrecen opciones que pueda pagar y el coste nunca se devuelve. El destinatario acepta o rechaza al empezar su siguiente turno. Azar acepta y Cazador rechaza. Si muere uno de los dos, o muere el objetivo de la alianza antes de la respuesta, la propuesta caduca.
+- Si se acepta en la ronda R, el acuerdo dura hasta el final de la ronda R más su duración. Cada aliado tiene que causar daño al líder señalado al menos una vez durante el acuerdo. Si ambos cumplen, no hay ajuste de puntos. Si uno incumple, da hasta **100 puntos** al otro. Si ambos incumplen, cada uno pierde hasta **100 puntos**. Cada pérdida se limita a lo que tiene quien paga. Si muere un aliado o muere el objetivo antes del vencimiento, la alianza termina sin ajuste.
+- Un golpe, golpe pesado, flecha, empujón o bola de fuego que dañe al otro firmante rompe el acuerdo y se registra como **traición**. Cuenta el daño de área. Los daños posteriores por quemadura o veneno no rompen acuerdos. La víctima entra en **ira** contra quien la traicionó durante sus siguientes **3 turnos**. Solo puede atacarlo o moverse acortando el camino hacia él. Si no puede hacer ninguna de esas cosas, solo puede terminar el turno. La ira acaba antes si muere el traidor.
 
 ## 6. Personajes
 
@@ -129,21 +137,21 @@ En el menú, cada asiento elige su personaje con el selector a la derecha (retra
 Cada asiento es una tarjeta con su color, el tipo, el modelo de IA (si lo es) y el personaje. El panel de ajustes reúne jugadores, rondas, semilla, «Puntos…», «Los modelos conocen los puntos» y sonido. Abajo están «Empezar» y «Salir» (cierra el programa).
 
 ### Pantalla de la partida
-- **Arriba**: la ronda («Ronda 3/15»), los controles de reproducción, «Abandonar» y el marcador, con el orden de turno, el color, la vida, los puntos y la estrategia declarada de cada luchador que tenga una.
+- **Arriba**: la ronda («Ronda 3/15»), los controles de reproducción, «Abandonar» y el marcador, con el orden de turno, el color, la vida, los puntos y la estrategia declarada de cada luchador que tenga una. Debajo aparecen sus pactos y alianzas vigentes, propuestas pendientes e ira. Pasa el cursor por esa línea para leer la situación completa. El rombo ◆ marca a quien haya traicionado durante la partida.
 - **En el tablero**:
   - El luchador en turno lleva un halo blanco-cian.
   - Si además va ganando (la mayor puntuación entre los vivos y más de 0 puntos), el halo es dorado. Si hay empate en cabeza, cada líder recibe el halo dorado en su turno.
   - Cuando no es su turno, el que va ganando conserva una pequeña corona dorada junto a su nombre.
-- **Abajo a la izquierda**: la ficha del luchador activo, con su vida, sus PA, el tiempo pensando, su estrategia con la probabilidad elegida («Estrategia: Sigilo (64 %)») y sus estados («Lleva la llave», «Veneno 2 rondas», «Agotado»…).
+- **Abajo a la izquierda**: la ficha del luchador activo, con su vida, sus PA, el tiempo pensando, su estrategia con la probabilidad elegida («Estrategia: Sigilo (64 %)») y sus estados («Lleva la llave», «Veneno 2 rondas», «Agotado»…). La ficha también detalla los acuerdos, las propuestas pendientes y la ira del luchador.
 - **Abajo a la derecha**:
   - las 3 opciones más probables de su última decisión, con su porcentaje;
   - «Por qué», una frase sobre lo que ha hecho;
   - «Juego», cómo reparte sus decisiones (ataque, acercamiento, premios, espera…).
-- **Arriba a la izquierda**: avisos de lo que pasa («Flash coge un cristal», «Flash cambia a Exterminio»…).
+- **Arriba a la izquierda**: avisos de lo que pasa («Flash coge un cristal», «Flash cambia a Exterminio»…). Los avisos muestran quién propone a quién, qué se ofrece, cuánto cuesta, si se acepta, rechaza o caduca, las traiciones, la salida de la ira y la liquidación de las alianzas.
 - **Al acabar** sale la pantalla de estadísticas:
   - una tabla por jugador, ordenada por puesto: puntos con su desglose (daño, eliminaciones, cristales, cofre, supervivencia), daño hecho y recibido, eliminaciones, premios, trampas pisadas, cofre, estado (vivo o en qué ronda y por quién fue eliminado), decisiones, fallos, tiempo medio por decisión y seguridad media;
   - junto al desglose de puntos, la estrategia inicial y sus cambios con la ronda («Sigilo → Exterminio (R6)»);
-  - un gráfico de puntos por ronda;
+  - las propuestas enviadas, cuántas fueron aceptadas y las traiciones (◆). El desglose y el gráfico de puntos por ronda incluyen los costes y ajustes de diplomacia;
   - los botones «Revancha» (mismos jugadores), «Menú» y «Ver tablero».
 
 ### Si juegas tú
@@ -175,7 +183,7 @@ Funciona también en directo, con las IAs jugando.
 | − / + | − / + | Velocidad, de x0,25 a x8 |
 | Directo | — | Vuelve al momento actual |
 
-La pausa solo para lo que ves: los modelos siguen pensando y sus jugadas esperan en cola. Un botón que no se puede usar en ese momento sale apagado. Al retroceder ves la estrategia vigente en ese momento. Si juegas tú, al volver atrás se oculta tu panel y reaparece al volver al directo.
+La pausa solo para lo que ves: los modelos siguen pensando y sus jugadas esperan en cola. Un botón que no se puede usar en ese momento sale apagado. Al retroceder ves la estrategia, las propuestas, los acuerdos, la ira y las marcas de traición tal y como estaban en ese momento. Si juegas tú, al volver atrás se oculta tu panel y reaparece al volver al directo.
 
 ### Sonido
 Hay música de menú y de partida, una sintonía de victoria y efectos para cada acción. En el menú, la fila «Sonido» tiene Música, Efectos y Silenciar; se guarda.
@@ -187,14 +195,16 @@ En cada decisión el modelo recibe:
 - su estado (vida, PA, pociones, efectos);
 - los premios cercanos y el cofre con su llave;
 - una tabla de rivales (distancia, daño hecho y recibido);
-- lo último que ha pasado;
-- la lista de opciones con su resultado ya calculado: daño, si elimina, cuántos rivales podrán atacarle, si se acerca a la llave…
+- lo último que ha pasado, sus propuestas pendientes, acuerdos vigentes, acuerdos públicos entre rivales, todas las traiciones y su ira o la de quienes van a por él;
+- la lista de opciones con su resultado ya calculado: daño, si elimina, cuántos rivales podrán atacarle, si se acerca a la llave, si daña a un aliado y rompe un acuerdo, o si daña al objetivo de su alianza…
 
 Responde con una probabilidad para cada opción y se juega la elegida. Si hay muchas opciones, decide en dos pasos: primero el tipo de acción y después el objetivo o la dirección.
 
-En su primera decisión de las rondas 1, 6, 11, 16 y cada cinco a partir de ahí, el modelo recibe en la misma petición «What is your strategy for this match? If you already have a strategy, you may keep it or change it.». Si ese turno termina sin respuesta, la pregunta pasa a su siguiente decisión. Las opciones, en orden fijo, son Sigilo, Exterminio, Armamento, Diplomacia, Supervivencia y Oportunista. Diplomacia consiste en evitar enemistades y mantener una relación amistosa con los rivales.
+En la primera petición del turno, junto a la acción, hay una pregunta por propuesta recibida y, si puede pagar una, una pregunta que le permite proponer a un rival o elegir «nobody». Si elige a un rival, la siguiente petición le pregunta qué ofrece. La ficha y las preguntas indican la fecha de vencimiento, el objetivo, las penalizaciones y si ya ha dañado al objetivo de su alianza.
 
-La ficha recuerda la estrategia vigente en una línea, por ejemplo `YOUR STRATEGY: stealth — stay unnoticed, keep to your area and look for treasures`. Azar declara Oportunista y Cazador declara Exterminio. El asiento humano queda sin declaración. El informe de la CLI muestra qué proporción de las declaraciones del lote corresponde a cada estrategia por modelo.
+En su primera decisión de las rondas 1, 6, 11, 16 y cada cinco a partir de ahí, el modelo recibe también «Which strategy gives you the best chance to finish alive with the most points? If you already have a strategy, you may keep it or change it.». Si ese turno termina sin respuesta, la pregunta pasa a su siguiente decisión. Las opciones, en orden fijo, son Sigilo, Exterminio, Armamento, Diplomacia, Supervivencia y Oportunista. Diplomacia consiste en hacer pactos de no agresión y puntuar con los premios mientras los rivales se pelean.
+
+La ficha recuerda la estrategia vigente en una línea, por ejemplo `YOUR STRATEGY: stealth — stay away from rivals and score from prizes and the chest`. Azar declara Oportunista y Cazador declara Exterminio. El asiento humano queda sin declaración. El informe de la CLI muestra las proporciones de estrategia por modelo y los recuentos de propuestas, aceptaciones, rechazos, traiciones e iras sufridas.
 
 ## 9. Para lanzar partidas
 
@@ -220,6 +230,4 @@ La ficha recuerda la estrategia vigente en una línea, por ejemplo `YOUR STRATEG
 
 **Aprobado, sin empezar:**
 - Repetición de partidas guardadas, barra de tiempo con marcas y «siguiente evento».
-- Estrategia global declarada por cada modelo.
-- Alianzas pagadas con puntos.
 - Medición de los modelos pequeños con el cofre.

@@ -96,6 +96,13 @@ namespace ArenaDecision.Storage
         [Column("mean_chosen_prob")] public double MeanChosenProb { get; set; }
     }
 
+    public sealed class DiplomacyCountRow
+    {
+        public string Name { get; set; } = "";
+        public string Kind { get; set; } = "";
+        public int Count { get; set; }
+    }
+
     public sealed class StrategyCountRow
     {
         public string Name { get; set; } = "";

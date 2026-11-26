@@ -9,7 +9,7 @@ namespace ArenaDecision.Live
         public const string ClipFolder = "Arena/Audio/";
         private const int VoiceCount = 12;
         private const float MusicGain = 0.45f;
-        private readonly AudioClip[] _clips = new AudioClip[(int)AudioClipId.RoundStart + 1];
+        private readonly AudioClip[] _clips = new AudioClip[Enum.GetValues(typeof(AudioClipId)).Length];
         private readonly AudioSource[] _voices = new AudioSource[VoiceCount];
         private readonly float[] _gains = new float[VoiceCount];
         private readonly AudioVoicePool _pool = new AudioVoicePool(VoiceCount);

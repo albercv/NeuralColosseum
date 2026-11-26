@@ -21,7 +21,7 @@ namespace ArenaDecision.Live
     }
 
     /// <summary>Seat played by the person at the keyboard: ChooseAsync waits (runner thread) until Submit is called (main thread).</summary>
-    public sealed class HumanBrain : IBrain
+    public sealed class HumanBrain : IHumanBrain
     {
         private sealed class Pending { public TaskCompletionSource<BrainChoice> Tcs; public HashSet<char> Letters; public HumanRequest Request; public CancellationTokenRegistration Reg; }
 

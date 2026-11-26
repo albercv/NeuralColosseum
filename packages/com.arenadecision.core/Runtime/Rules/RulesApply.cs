@@ -26,12 +26,12 @@ namespace ArenaDecision.Core.Game
                     Enter(s, me, me.Id, c);
                     break;
                 }
-                case ActionKind.Strike: DealDamage(s, me.Id, t!, Weapon(me, c.StrikeDamage), false, c, "strike"); break;
-                case ActionKind.HeavyStrike: DealDamage(s, me.Id, t!, Weapon(me, c.HeavyStrikeDamage), true, c, "heavy"); break;
-                case ActionKind.Arrow: DealDamage(s, me.Id, t!, Weapon(me, c.ArrowDamage), false, c, "arrow"); break;
+                case ActionKind.Strike: DealDamage(s, me.Id, t!, Weapon(me, c.StrikeDamage), false, c, "strike", pactAttack: true); break;
+                case ActionKind.HeavyStrike: DealDamage(s, me.Id, t!, Weapon(me, c.HeavyStrikeDamage), true, c, "heavy", pactAttack: true); break;
+                case ActionKind.Arrow: DealDamage(s, me.Id, t!, Weapon(me, c.ArrowDamage), false, c, "arrow", pactAttack: true); break;
                 case ActionKind.Shove:
                 {
-                    DealDamage(s, me.Id, t!, Weapon(me, c.ShoveDamage), false, c, "shove");
+                    DealDamage(s, me.Id, t!, Weapon(me, c.ShoveDamage), false, c, "shove", pactAttack: true);
                     if (t!.Alive)
                     {
                         var from = t.Pos;
@@ -40,7 +40,7 @@ namespace ArenaDecision.Core.Game
                         {
                             t.Pos = landing;
                             s.Events.Add(new GameEvent(GameEventKind.Pushed, s.Round, me.Id, t.Id, from, landing));
-                            Enter(s, t, me.Id, c);
+                            Enter(s, t, me.Id, c, shoved: true);
                         }
                     }
                     break;
@@ -50,7 +50,7 @@ namespace ArenaDecision.Core.Game
                     var hit = s.Alive.Where(f => f.Pos.Chebyshev(t!.Pos) <= 1).OrderBy(f => f.Id).ToList();
                     foreach (var f in hit)
                     {
-                        DealDamage(s, me.Id, f, c.FireballDamage, false, c, "fireball");
+                        DealDamage(s, me.Id, f, c.FireballDamage, false, c, "fireball", pactAttack: true);
                         if (!f.Alive) continue;
                         f.BurnTurnsLeft = c.BurnTurns; f.BurnSourceId = me.Id;
                         s.Events.Add(new GameEvent(GameEventKind.Burned, s.Round, me.Id, f.Id, amount: c.BurnTurns));
@@ -89,12 +89,14 @@ namespace ArenaDecision.Core.Game
                     break;
                 }
             }
+            EndPacts(s);
+            EndWrath(s);
             for (int i = start; i < s.Events.Count; i++) ev.Add(s.Events[i]);
             return ev;
         }
 
         /// <summary>`f` has just entered its cell (own move or shove landing): takes the prize and/or key there and/or triggers the trap, credited to `sourceId`.</summary>
-        private static void Enter(MatchState s, Fighter f, int sourceId, RulesConfig c)
+        private static void Enter(MatchState s, Fighter f, int sourceId, RulesConfig c, bool shoved = false)
         {
             var prize = s.Prizes.FirstOrDefault(p => p.Pos == f.Pos);
             if (prize != null)
@@ -116,12 +118,15 @@ namespace ArenaDecision.Core.Game
             trap.Triggered = true;
             int dmg = trap.Kind == TrapKind.Spikes ? Math.Min(c.SpikesDamage, f.Hp) : 0;
             s.Events.Add(new GameEvent(GameEventKind.TrapTriggered, s.Round, sourceId, f.Id, null, f.Pos, dmg, trap.Kind.ToString()));
-            if (trap.Kind == TrapKind.Spikes) DealDamage(s, sourceId, f, c.SpikesDamage, true, c, "spikes");
+            if (trap.Kind == TrapKind.Spikes) DealDamage(s, sourceId, f, c.SpikesDamage, true, c, "spikes", pactAttack: shoved);
             else if (trap.Kind == TrapKind.Poison) { f.PoisonRoundsLeft = c.PoisonRounds; f.PoisonSourceId = sourceId; }
             else f.ExhaustedTurnsLeft = c.ExhaustedTurns;
         }
 
-        public static int DealDamage(MatchState s, int sourceId, Fighter target, int raw, bool ignoresDefense, RulesConfig c, string detail)
+        public static int DealDamage(MatchState s, int sourceId, Fighter target, int raw, bool ignoresDefense, RulesConfig c, string detail) =>
+            DealDamage(s, sourceId, target, raw, ignoresDefense, c, detail, pactAttack: false);
+
+        private static int DealDamage(MatchState s, int sourceId, Fighter target, int raw, bool ignoresDefense, RulesConfig c, string detail, bool pactAttack)
         {
             int dmg = target.Defending && !ignoresDefense ? raw / 2 : raw;
             dmg = Math.Min(dmg, target.Hp);
@@ -137,6 +142,7 @@ namespace ArenaDecision.Core.Game
                     target.DamageTakenFrom[sourceId] = (target.DamageTakenFrom.TryGetValue(sourceId, out int x) ? x : 0) + dmg;
                     src.DamageDealtTo[target.Id] = (src.DamageDealtTo.TryGetValue(target.Id, out int y) ? y : 0) + dmg;
                 }
+                RecordPactDamage(s, sourceId, target, c, pactAttack);
             }
             if (target.Hp == 0 && target.Alive)
             {
@@ -149,6 +155,7 @@ namespace ArenaDecision.Core.Game
                     s.KeyCarrierId = -1; s.KeyPos = target.Pos;
                     s.Events.Add(new GameEvent(GameEventKind.KeyDropped, s.Round, target.Id, null, null, target.Pos));
                 }
+                if (!pactAttack) { EndPacts(s); EndWrath(s); }
             }
             return dmg;
         }

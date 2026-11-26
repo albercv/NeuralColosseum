@@ -6,7 +6,8 @@ namespace ArenaDecision.Live
     {
         None, MenuMusic, MatchMusic, Victory, Strike, HeavyStrike, Shove, ArrowShot, ArrowHit,
         FireballCast, Explosion, Burn, Defend, Heal, Footstep, Hurt, Death, Prize, Spikes, Poison,
-        Exhaustion, Detect, ChestAppears, KeyPickup, ChestOpen, UiClick, YourTurn, RoundStart
+        Exhaustion, Detect, ChestAppears, KeyPickup, ChestOpen, UiClick, YourTurn, RoundStart,
+        PactProposed, PactAccepted, PactRejected, PactEnded, Betrayal, Wrath, AllianceKept, AllianceBroken
     }
 
     public readonly struct AudioCue
@@ -71,6 +72,15 @@ namespace ArenaDecision.Live
                 case GameEventKind.ChestSpawned: return new AudioCue(AudioClipId.ChestAppears, 0.47f);
                 case GameEventKind.KeyTaken: return new AudioCue(AudioClipId.KeyPickup, 0.46f, 0.06f);
                 case GameEventKind.ChestOpened: return new AudioCue(AudioClipId.ChestOpen, 0.56f, 0.06f);
+                case GameEventKind.PactProposed: return new AudioCue(AudioClipId.PactProposed, 0.42f);
+                case GameEventKind.PactAccepted: return new AudioCue(AudioClipId.PactAccepted, 0.45f);
+                case GameEventKind.PactRejected: return new AudioCue(AudioClipId.PactRejected, 0.40f);
+                case GameEventKind.PactLapsed: case GameEventKind.PactEnded: return new AudioCue(AudioClipId.PactEnded, 0.32f);
+                case GameEventKind.Betrayal: return new AudioCue(AudioClipId.Betrayal, 0.55f);
+                case GameEventKind.WrathStarted: return new AudioCue(AudioClipId.Wrath, 0.50f);
+                // Detail "rounds:leader:until:delta:hits": hits 3 = both allies damaged the target.
+                case GameEventKind.AllianceSettled:
+                    return detail != null && detail.EndsWith(":3") ? new AudioCue(AudioClipId.AllianceKept, 0.48f) : new AudioCue(AudioClipId.AllianceBroken, 0.45f);
                 // Shove damage owns the thud. The result screen owns the victory music.
                 case GameEventKind.Pushed: case GameEventKind.LevelEnded:
                 case GameEventKind.TurnStarted: case GameEventKind.TurnEnded: case GameEventKind.Burned:

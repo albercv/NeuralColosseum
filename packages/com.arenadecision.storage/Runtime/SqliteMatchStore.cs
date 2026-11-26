@@ -115,6 +115,15 @@ namespace ArenaDecision.Storage
                 + "WHERE m.batch_id = ? AND d.question_name = ? AND d.error IS NULL AND d.option_text IS NOT NULL "
                 + "GROUP BY r.name, d.letter ORDER BY r.name, d.letter", batchId, StrategyPlan.QuestionName);
 
+        public IReadOnlyList<DiplomacyCountRow> DiplomacyCounts(long batchId) =>
+            _db.Query<DiplomacyCountRow>(
+                "SELECT r.name AS Name, e.kind AS Kind, COUNT(*) AS Count FROM matches m "
+                + "JOIN events e ON e.match_id = m.id JOIN results r ON r.match_id = m.id "
+                + "AND e.data LIKE (e.kind || '|' || e.round || '|' || r.seat || '|%') "
+                + "WHERE m.batch_id = ? AND e.kind IN (?, ?, ?, ?, ?) GROUP BY r.name, e.kind", batchId,
+                nameof(GameEventKind.PactProposed), nameof(GameEventKind.PactAccepted), nameof(GameEventKind.PactRejected),
+                nameof(GameEventKind.Betrayal), nameof(GameEventKind.WrathStarted));
+
         public void Dispose() => _db.Dispose();
     }
 }

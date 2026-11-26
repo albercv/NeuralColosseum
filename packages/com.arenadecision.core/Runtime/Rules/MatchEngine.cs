@@ -100,12 +100,18 @@ namespace ArenaDecision.Core.Game
                 Emit(GameEventKind.PoisonTick, f.PoisonSourceId, f.Id, f.PoisonRoundsLeft);
                 Rules.DealDamage(_s, f.PoisonSourceId, f, _c.PoisonDamage, true, _c, "poison");
             }
+            Rules.EndPacts(_s, _c);
         }
 
         public void EndTurn()
         {
             Emit(GameEventKind.TurnEnded, CurrentFighterId);
-            if (CurrentFighterId >= 0) _s.Fighters[CurrentFighterId].Ap = 0;
+            if (CurrentFighterId >= 0)
+            {
+                var fighter = _s.Fighters[CurrentFighterId];
+                fighter.Ap = 0;
+                Rules.SpendWrathTurn(_s, fighter);
+            }
             TryFinishLevel();
         }
 

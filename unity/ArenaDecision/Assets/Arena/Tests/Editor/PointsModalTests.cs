@@ -22,7 +22,7 @@ namespace ArenaDecision.EditorTests
         public void Opens_WithDefaults_SaveEnabled()
         {
             var m = Open();
-            CollectionAssert.AreEqual(new[] { "50", "50", "1", "50", "50", "150" }, Array.ConvertAll(m.Fields, f => f.value));
+            CollectionAssert.AreEqual(new[] { "50", "50", "1", "50", "50", "150", "25", "50", "100" }, Array.ConvertAll(m.Fields, f => f.value));
             Assert.IsTrue(m.Save.enabledSelf);
         }
 
@@ -54,19 +54,22 @@ namespace ArenaDecision.EditorTests
         {
             int closed = 0;
             var m = Open(() => closed++);
-            for (int i = 0; i < 6; i++) m.Fields[i].value = (i + 3).ToString();
+            for (int i = 0; i < m.Fields.Length; i++) m.Fields[i].value = (i + 3).ToString();
             m.DoSave();
             Assert.AreEqual(1, closed);
-            CollectionAssert.AreEqual(new[] { "3", "4", "5", "6", "7", "8" }, Array.ConvertAll(Open().Fields, f => f.value));
+            CollectionAssert.AreEqual(new[] { "3", "4", "5", "6", "7", "8", "9", "10", "11" }, Array.ConvertAll(Open().Fields, f => f.value));
             Assert.AreEqual("3", Raw("points.surviveEnd"));
             Assert.AreEqual("8", Raw("points.chestTreasure"));
+            Assert.AreEqual("9", Raw("points.pactPerRound"));
+            Assert.AreEqual("10", Raw("points.alliance"));
+            Assert.AreEqual("11", Raw("points.allianceFail"));
         }
 
         [Test]
-        public void TreasureRow_IsLast_Labelled_AndRangeChecked()
+        public void TreasureAndDiplomacyRows_AreLabelled_AndRangeChecked()
         {
             var m = Open();
-            Assert.AreEqual(6, m.Fields.Length);
+            Assert.AreEqual(9, m.Fields.Length);
             m.Fields[5].value = "1000"; m.Validate();
             Assert.IsTrue(m.Save.enabledSelf);
             m.Fields[5].value = "1001"; m.Validate();
@@ -75,6 +78,12 @@ namespace ArenaDecision.EditorTests
             var labels = m.Root.Query<UnityEngine.UIElements.Label>(className: "points-label").ToList();
             Assert.AreEqual("Cofre: tesoro", labels[5].text);
             Assert.AreEqual("Seguir vivo al final", labels[0].text);
+            Assert.AreEqual("Pacto (por ronda)", labels[6].text);
+            Assert.AreEqual("Alianza contra el líder", labels[7].text);
+            Assert.AreEqual("Incumplir la alianza", labels[8].text);
+            m.Fields[5].value = "1000";
+            m.Fields[8].value = "-1";
+            Assert.IsFalse(m.Validate());
         }
 
         [Test]

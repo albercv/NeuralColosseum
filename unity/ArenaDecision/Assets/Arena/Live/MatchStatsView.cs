@@ -55,7 +55,11 @@ namespace ArenaDecision.Live
             header.AddToClassList("stats-header");
             for (int i = 0; i < Headers.Length; i++) TextCell(header, i, Headers[i]);
 
-            if (stats != null) foreach (var f in stats.Fighters) AddFighter(f, names, labels); // null: stats failed, the banner and buttons still show
+            if (stats != null)
+            {
+                bool diplomacy = stats.Fighters.Any(f => f.Proposed != 0 || f.Betrayals != 0);
+                foreach (var f in stats.Fighters) AddFighter(f, names, labels, diplomacy);
+            }
             _chartSlot.Clear();
             if (stats != null && stats.Rounds > 0) AddChart(stats);
             Expand(true);
@@ -79,7 +83,7 @@ namespace ArenaDecision.Live
             _toggle.text = on ? "Ver tablero" : "Ver estadísticas";
         }
 
-        private void AddFighter(MatchStats.FighterStats f, IReadOnlyList<string> names, IReadOnlyList<string> labels)
+        private void AddFighter(MatchStats.FighterStats f, IReadOnlyList<string> names, IReadOnlyList<string> labels, bool diplomacy)
         {
             int seat = f.Result.Seat;
             var row = Add(_table, "stats-row");
@@ -115,7 +119,9 @@ namespace ArenaDecision.Live
             var detail = Add(row, "stats-detail");
             AddLabel(detail, "stats-breakdown", Parts(new[] { (f.DamagePoints, "daño"), (f.EliminationPoints, "elim."),
                 (f.CrystalPoints, "cristales"), (f.TreasurePoints, "tesoro"), (f.SurvivePoints, "vivo"),
-                (f.LastStandingPoints, "último en pie") }));
+                (f.LastStandingPoints, "último en pie"), (f.DiplomacyPoints, SpanishText.DiplomacyPoints) }));
+            if (diplomacy)
+                AddLabel(detail, "stats-diplomacy", SpanishText.DiplomacyStats(f.Proposed, f.Accepted, f.Betrayals));
             if (f.Plans.Count > 0)
             {
                 string plans = "Estrategia: " + string.Join(" → ", f.Plans.Select((p, i) =>
@@ -157,7 +163,7 @@ namespace ArenaDecision.Live
         {
             AddLabel(_chartSlot, "stats-chart-title", "Puntos por ronda");
             var chart = Add(_chartSlot, "stats-chart");
-            int max = Math.Max(1, stats.Fighters.Max(f => f.Result.Points));
+            int max = Math.Max(1, stats.Fighters.Max(f => Math.Max(f.Result.Points, f.PointsByRound.DefaultIfEmpty(0).Max())));
             var high = AddLabel(chart, "stats-axis-y", Number(max));
             high.style.top = AxisTop - 10;
             var low = AddLabel(chart, "stats-axis-y", "0");

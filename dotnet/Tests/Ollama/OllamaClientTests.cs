@@ -77,11 +77,35 @@ namespace ArenaDecision.Tests.OllamaTests
             Assert.Equal(1, h.Calls);
             var questions = (JObject)JObject.Parse(h.Body)["questions"]!;
             Assert.Equal(new[] { "action", "strategy" }, questions.Properties().Select(p => p.Name));
-            Assert.Equal("diplomacy — avoid making enemies and score from prizes while rivals fight each other", (string?)questions["strategy"]!["criteria"]!["D"]);
+            Assert.Equal("diplomacy — make non-aggression pacts and score from prizes while rivals fight each other", (string?)questions["strategy"]!["criteria"]!["D"]);
             Assert.Equal('B', result.Letter);
             Assert.Equal(0.81, result.ChosenProbability);
             Assert.Equal('A', result.StrategyChoice!.Letter);
             Assert.Equal(0.64, result.StrategyChoice.ChosenProbability);
+        }
+
+        [Fact]
+        public async Task Brain_BatchesMultiplePactRepliesAndProposalWithActionAndStrategy()
+        {
+            var questions = new[] { "pact_reply_1", "pact_reply_2", PactQuestions.ToName }
+                .Select(name => new DecisionQuestion(name, "Pick one.", Q().Options)).ToArray();
+            var h = new FakeHandler
+            {
+                Response = "{\"answers\":{\"action\":{\"choice\":\"B\"},\"strategy\":{\"choice\":\"D\"},"
+                    + "\"pact_reply_1\":{\"choice\":\"A\"},\"pact_reply_2\":{\"choice\":\"B\"},\"pact_to\":{\"choice\":\"B\"}}}",
+            };
+            using var http = new HttpClient(h);
+            var brain = new OllamaBrain(new OllamaClient(http, Base), "m", "Model");
+            var request = new DecisionRequest(null!, 0, "FICHA", Q(), RulesConfig.Default, StrategyPlan.Question, questions);
+            var result = await brain.ChooseAsync(request, CancellationToken.None);
+            Assert.Equal(1, h.Calls);
+            var sent = (JObject)JObject.Parse(h.Body)["questions"]!;
+            Assert.Equal(new[] { "action", "strategy", "pact_reply_1", "pact_reply_2", "pact_to" }, sent.Properties().Select(p => p.Name));
+            Assert.Equal('B', result.Letter);
+            Assert.Equal('D', result.StrategyChoice!.Letter);
+            Assert.Equal('A', result.DiplomacyChoices!["pact_reply_1"].Letter);
+            Assert.Equal('B', result.DiplomacyChoices["pact_reply_2"].Letter);
+            Assert.Equal('B', result.DiplomacyChoices["pact_to"].Letter);
         }
 
         [Theory]
