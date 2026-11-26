@@ -17,7 +17,7 @@ namespace ArenaDecision.Live
             "Luchador", "Puntos", "Daño hecho", "Daño recibido", "Elim.", "Premios", "Trampas", "Cofre",
             "Estado", "Decisiones", "Fallos", "T. medio", "Seguridad"
         };
-        private static readonly int[] Weights = { 16, 5, 7, 8, 4, 13, 5, 9, 14, 6, 4, 6, 7 };
+        private static readonly int[] Weights = { 16, 5, 7, 8, 4, 12, 5, 9, 14, 7, 4, 6, 7 };
 
         private readonly VisualElement _overlay, _body, _table, _chartSlot;
         private readonly Label _title, _bonus;
