@@ -4578,7 +4578,13 @@ namespace SQLite
 			Serialized = 3
 		}
 
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+		// Absolute on Mac: a bare "sqlite3" makes Mono probe paths beside the .app, which macOS treats as a
+		// Documents access and asks permission for again on every new (ad-hoc signed) build.
+		const string LibraryPath = "/usr/lib/libsqlite3.dylib";
+#else
 		const string LibraryPath = "sqlite3";
+#endif
 
 #if !USE_CSHARP_SQLITE && !USE_WP8_NATIVE_SQLITE && !USE_SQLITEPCL_RAW
 		[DllImport(LibraryPath, EntryPoint = "sqlite3_threadsafe", CallingConvention=CallingConvention.Cdecl)]
