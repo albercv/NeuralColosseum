@@ -28,14 +28,31 @@ namespace ArenaDecision.Tests.Storage
                 MatchResult result;
                 var rules = new RulesConfig { ModelsKnowPoints = false };
                 using (var store = new SqliteMatchStore(path))
+                {
+                    var otherBatch = store.BeginBatch("no declarations");
+                    var batch = store.BeginBatch("b");
                     result = await new MatchRunner(rules, store, null, TimeSpan.FromSeconds(5))
-                        .RunAsync(store.BeginBatch("b"), 42UL, Bots(), CancellationToken.None);
+                        .RunAsync(batch, 42UL, Bots(), CancellationToken.None);
+                    Assert.Empty(store.StrategyCounts(otherBatch));
+                    var counts = store.StrategyCounts(batch);
+                    Assert.Equal(new[] { "RANDOM", "RANDOM-2", "RANDOM-3" }, counts.Select(r => r.Name));
+                    Assert.All(counts, r => Assert.Equal("F", r.Letter));
+                    Assert.Equal(mem.Decisions.Count(d => d.Question.Name == "strategy"), counts.Sum(r => r.Count));
+                }
 
                 using (var db = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly))
                 {
                     Assert.Equal(mem.Events.Count, db.ExecuteScalar<int>("select count(*) from events"));
                     Assert.Equal(3, db.ExecuteScalar<int>("select count(*) from results"));
                     Assert.True(db.ExecuteScalar<int>("select count(*) from decisions") > 0);
+                    var declarations = db.Query<DecisionRow>("select * from decisions where question_name = 'strategy'");
+                    Assert.Equal(mem.Decisions.Count(d => d.Question.Name == "strategy"), declarations.Count);
+                    Assert.NotEmpty(declarations);
+                    Assert.All(declarations, d =>
+                    {
+                        Assert.Equal("opportunist — attack the weakest rival when it pays off", d.OptionText);
+                        Assert.Equal("A=0;B=0;C=0;D=0;E=0;F=1", d.Probabilities);
+                    });
                     Assert.Equal(3, db.ExecuteScalar<int>("select count(*) from seats"));
                     Assert.Equal(expected.EventHash, db.ExecuteScalar<string>("select event_hash from matches"));
                     Assert.Equal(result.EventHash, db.ExecuteScalar<string>("select event_hash from matches"));

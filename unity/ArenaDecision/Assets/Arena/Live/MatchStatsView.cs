@@ -17,7 +17,7 @@ namespace ArenaDecision.Live
             "Luchador", "Puntos", "Daño hecho", "Daño recibido", "Elim.", "Premios", "Trampas", "Cofre",
             "Estado", "Decisiones", "Fallos", "T. medio", "Seguridad"
         };
-        private static readonly int[] Weights = { 16, 5, 7, 8, 4, 13, 5, 9, 14, 6, 4, 6, 7 };
+        private static readonly int[] Weights = { 16, 5, 7, 8, 4, 12, 5, 9, 14, 7, 4, 6, 7 };
 
         private readonly VisualElement _overlay, _body, _table, _chartSlot;
         private readonly Label _title, _bonus;
@@ -112,9 +112,16 @@ namespace ArenaDecision.Live
             TextCell(values, 11, f.MeanThinkSeconds is double t ? t.ToString("F1", Es) + " s" : "—");
             TextCell(values, 12, f.MeanConfidence is double p ? (100 * p).ToString("F0", Es) + " %" : "—");
 
-            AddLabel(row, "stats-breakdown", Parts(new[] { (f.DamagePoints, "daño"), (f.EliminationPoints, "elim."),
+            var detail = Add(row, "stats-detail");
+            AddLabel(detail, "stats-breakdown", Parts(new[] { (f.DamagePoints, "daño"), (f.EliminationPoints, "elim."),
                 (f.CrystalPoints, "cristales"), (f.TreasurePoints, "tesoro"), (f.SurvivePoints, "vivo"),
                 (f.LastStandingPoints, "último en pie") }));
+            if (f.Plans.Count > 0)
+            {
+                string plans = "Estrategia: " + string.Join(" → ", f.Plans.Select((p, i) =>
+                    SpanishText.PlanName(p.Strategy) + (i == 0 && p.Round == 1 ? "" : " (R" + Number(p.Round) + ")")));
+                AddLabel(detail, "stats-plan", plans).tooltip = plans;
+            }
         }
 
         private static string Cause(GameEvent death, IReadOnlyList<string> names)

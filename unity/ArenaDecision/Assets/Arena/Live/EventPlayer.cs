@@ -36,6 +36,7 @@ namespace ArenaDecision.Live
         public bool KeepWhy; // Decision: a kind-level step, the card keeps the previous sentence and tally
         public ActionKind? Action; // Decision: the concrete action, if chosen
         public string Why, Strategy; // Decision: sentence for the chosen option and the fighter's intent split so far (built on the runner thread; null when unknown)
+        public DeclaredPlan? Plan; // Decision: strategy declared alongside this action question, if any
         public HumanRequest Request;
         public List<KeyValuePair<char, string>> Choices;
         public Dictionary<PadSlot, string> Details; // cross buttons: destination cell + distance hint
@@ -60,6 +61,8 @@ namespace ArenaDecision.Live
         public bool[] IsModel; public int HumanId = -1;
         private double[] _stepProb;   // runner thread: chosen probability of a pending kind-level step (1 when none)
         private int[][] _intents;   // runner thread: per fighter, how many chosen actions of each Intent so far
+        private List<DeclaredPlan>[] _plans; // runner thread: first plan and subsequent changes, per fighter
+        private DeclaredPlan? _pendingPlan;
         private int[] _exhLeft;      // runner thread: ExhaustedTurnsLeft as of the last snapshot (before the turn-start decrement)
         private string[] _names;     // display names (nicknames; canonical when none given), immutable once set
         private readonly string[] _display, _labels;
@@ -80,6 +83,7 @@ namespace ArenaDecision.Live
             _exhaustedNow = new bool[s.Fighters.Count]; _exhLeft = new int[s.Fighters.Count];
             _stepProb = s.Fighters.Select(_ => 1.0).ToArray();
             _intents = s.Fighters.Select(_ => new int[Enum.GetValues(typeof(Intent)).Length]).ToArray();
+            _plans = s.Fighters.Select(_ => new List<DeclaredPlan>()).ToArray();
             _names = _display != null && _display.Length == s.Fighters.Count ? _display : s.Fighters.Select(f => f.Name).ToArray();
             var turnPositions = new int[s.Fighters.Count];
             for (int i = 0; i < s.TurnOrder.Count; i++) turnPositions[s.TurnOrder[i]] = i + 1;
@@ -149,6 +153,25 @@ namespace ArenaDecision.Live
 
         public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
         {
+            if (q.Name == StrategyPlan.QuestionName)
+            {
+                if (StrategyPlan.FromLetter(c.Letter) is FighterStrategy declared)
+                    _pendingPlan = new DeclaredPlan(declared, c.ChosenProbability, _state.Round);
+                return;
+            }
+
+            // The strategy callback immediately precedes the action callback for the same request.
+            var plan = _pendingPlan;
+            _pendingPlan = null;
+            string notice = null;
+            if (plan is DeclaredPlan next)
+            {
+                var history = _plans[fighterId];
+                FighterStrategy? previous = history.Count == 0 ? (FighterStrategy?)null : history[history.Count - 1].Strategy;
+                notice = SpanishText.PlanChange(_names[fighterId], previous, next.Strategy);
+                if (previous != next.Strategy) history.Add(next);
+            }
+
             _aim = EffectsMap.AimOf(q, c.Letter);
             // Never throw here: an observer exception aborts the match (R14).
             var top = c.Probabilities.OrderByDescending(p => p.Value)
@@ -181,7 +204,8 @@ namespace ArenaDecision.Live
                 }
             }
             catch (Exception) { why = null; keep = false; }
-            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap(), Why = why, Strategy = strategy, KeepWhy = keep, Action = kind });
+            Q(new LiveItem { Kind = ItemKind.Decision, FighterId = fighterId, Seconds = (float)think.TotalSeconds, Top = top, Snap = Snap(),
+                Why = why, Strategy = strategy, KeepWhy = keep, Action = kind, Plan = plan, Text = notice });
         }
 
         /// <summary>A TurnStarted batch arrives after the counter was lowered: `exhLeft` still holds the previous snapshot, so a fighter whose counter was above 0 plays a reduced turn.</summary>
@@ -206,7 +230,7 @@ namespace ArenaDecision.Live
         {
             var winners = r.Seats.Where(x => x.Alive && x.Rank == 1).Select(x => _names[x.Seat]);
             MatchStats stats = null;
-            try { stats = MatchStats.Build(_state.Events, r.Seats, MatchRules, IsModel, HumanId); }
+            try { stats = MatchStats.Build(_state.Events, r.Seats, MatchRules, IsModel, HumanId, _plans); }
             catch (Exception e) { UnityEngine.Debug.LogWarning("Arena: estadísticas no disponibles: " + e.Message); } // the end banner must still arrive
             Q(new LiveItem { Kind = ItemKind.Result, Text = string.Join(" y ", winners), Stats = stats });
         }
@@ -578,6 +602,8 @@ namespace ArenaDecision.Live
                         (it.Action == ActionKind.Arrow ? AnimationMap.ArrowReleaseAt : AnimationMap.FireballLaunchAt));
                     hud.SetThink(_state.Think);
                     hud.ShowDecision(it.FighterId, it.Top, it.Why, it.Strategy, it.KeepWhy);
+                    if (it.Plan.HasValue) hud.ShowPlan(it.FighterId, it.Plan);
+                    hud.Notice(it.Text);
                     if (first && !_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return DecisionWait;
                 case ItemKind.Event:

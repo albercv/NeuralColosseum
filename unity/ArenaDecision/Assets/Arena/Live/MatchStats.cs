@@ -6,7 +6,7 @@ using ArenaDecision.Core.Running;
 
 namespace ArenaDecision.Live
 {
-    /// <summary>Final statistics copied from the runner's event log, in finishing order.</summary>
+    /// <summary>Final statistics copied from the runner's event log and declarations, in finishing order.</summary>
     public sealed class MatchStats
     {
         public IReadOnlyList<FighterStats> Fighters { get; }
@@ -41,8 +41,9 @@ namespace ArenaDecision.Live
             public int LastStandingPoints { get; }
             public int TotalPoints => DamagePoints + EliminationPoints + CrystalPoints + TreasurePoints + SurvivePoints + LastStandingPoints;
             public IReadOnlyList<int> PointsByRound { get; }
+            public IReadOnlyList<DeclaredPlan> Plans { get; }
 
-            internal FighterStats(SeatResult result, Tally tally, bool model, bool human)
+            internal FighterStats(SeatResult result, Tally tally, bool model, bool human, IReadOnlyList<DeclaredPlan> plans)
             {
                 Result = result;
                 MeanThinkSeconds = model ? result.MeanThinkMs / 1000.0 : (double?)null;
@@ -56,6 +57,7 @@ namespace ArenaDecision.Live
                 var points = (int[])tally.PointsByRound.Clone();
                 for (int i = 1; i < points.Length; i++) points[i] += points[i - 1];
                 PointsByRound = Array.AsReadOnly(points);
+                Plans = plans == null ? Array.Empty<DeclaredPlan>() : Array.AsReadOnly(plans.ToArray());
             }
         }
 
@@ -72,7 +74,7 @@ namespace ArenaDecision.Live
         }
 
         public static MatchStats Build(IReadOnlyList<GameEvent> events, IReadOnlyList<SeatResult> seats, RulesConfig rules,
-            IReadOnlyList<bool> isModel = null, int humanId = -1)
+            IReadOnlyList<bool> isModel = null, int humanId = -1, IReadOnlyList<IReadOnlyList<DeclaredPlan>> plans = null)
         {
             // The engine can finish after advancing its round counter, before announcing another round.
             int rounds = events.Where(e => e.Kind == GameEventKind.RoundStarted).Select(e => e.Round).DefaultIfEmpty(0).Max();
@@ -120,7 +122,8 @@ namespace ArenaDecision.Live
             }
 
             var fighters = seats.OrderBy(s => s.Rank).ThenBy(s => s.Seat).Select(s =>
-                new FighterStats(s, tallies[s.Seat], isModel != null && s.Seat < isModel.Count && isModel[s.Seat], s.Seat == humanId)).ToArray();
+                new FighterStats(s, tallies[s.Seat], isModel != null && s.Seat < isModel.Count && isModel[s.Seat], s.Seat == humanId,
+                    plans != null && s.Seat < plans.Count ? plans[s.Seat] : null)).ToArray();
             return new MatchStats(fighters, rounds);
         }
     }

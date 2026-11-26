@@ -57,13 +57,14 @@ namespace ArenaDecision.Core.Prompt
         private static string PointsLabel(int points, RulesConfig c) =>
             !c.ModelsKnowPoints ? "" : points == 0 ? " (no points)" : " " + Award(points) + " points";
 
-        public static string Build(MatchState s, int fighterId, RulesConfig c)
+        public static string Build(MatchState s, int fighterId, RulesConfig c, FighterStrategy? strategy = null)
         {
             var me = s.Fighters[fighterId];
             var head = new StringBuilder(RulesPrefix(c, s));
             head.Append("R").Append(s.Round).Append(" of ").Append(c.MaxRounds).Append(" · you are ").Append(me.Name).Append(" at ").Append(me.Pos.Name)
                 .Append(" · hp ").Append(me.Hp).Append(" · AP ").Append(me.Ap).Append("/").Append(c.ActionPoints)
                 .Append(" · potions ").Append(me.Potions).Append('\n');
+            if (strategy is FighterStrategy plan) head.Append("YOUR STRATEGY: ").Append(StrategyPlan.Text(plan)).Append('\n');
 
             var st = new List<string>();
             if (me.Hp * 100 < c.MaxHp * 30) st.Add("LOW HP");

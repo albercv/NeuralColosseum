@@ -6,6 +6,8 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using ArenaDecision.Core.Brains;
+using ArenaDecision.Core.Game;
 using ArenaDecision.Core.Prompt;
 using ArenaDecision.Ollama;
 using Newtonsoft.Json.Linq;
@@ -15,11 +17,11 @@ namespace ArenaDecision.Tests.OllamaTests
 {
     public sealed class FakeHandler : HttpMessageHandler
     {
-        public HttpMethod? Method; public Uri? Uri; public string Body = "";
+        public HttpMethod? Method; public Uri? Uri; public string Body = ""; public int Calls;
         public HttpStatusCode Status = HttpStatusCode.OK; public string Response = "{}";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
         {
-            ct.ThrowIfCancellationRequested(); Method = req.Method; Uri = req.RequestUri; Body = req.Content == null ? "" : await req.Content.ReadAsStringAsync();
+            ct.ThrowIfCancellationRequested(); Calls++; Method = req.Method; Uri = req.RequestUri; Body = req.Content == null ? "" : await req.Content.ReadAsStringAsync();
             return new HttpResponseMessage(Status) { Content = new StringContent(Response, Encoding.UTF8, "application/json") };
         }
     }
@@ -60,6 +62,26 @@ namespace ArenaDecision.Tests.OllamaTests
             Assert.Equal('E', c.Letter);
             Assert.Equal(0.16, c.Probabilities['E']);
             Assert.Equal(0.013, c.Confidence);
+        }
+
+        [Fact] public async Task Brain_SendsActionAndStrategyInOnePost_AndReturnsBothAnswers()
+        {
+            var h = new FakeHandler
+            {
+                Response = "{\"answers\":{\"action\":{\"choice\":\"B\",\"probabilities\":{\"B\":0.81}},"
+                    + "\"strategy\":{\"choice\":\"A\",\"probabilities\":{\"A\":0.64,\"B\":0.36}}}}",
+            };
+            var brain = new OllamaBrain(new OllamaClient(new HttpClient(h), Base), "m", "Model");
+            var request = new DecisionRequest(null!, 0, "FICHA", Q(), RulesConfig.Default, StrategyPlan.Question);
+            var result = await brain.ChooseAsync(request, CancellationToken.None);
+            Assert.Equal(1, h.Calls);
+            var questions = (JObject)JObject.Parse(h.Body)["questions"]!;
+            Assert.Equal(new[] { "action", "strategy" }, questions.Properties().Select(p => p.Name));
+            Assert.Equal("diplomacy — avoid making enemies and keep rivals friendly", (string?)questions["strategy"]!["criteria"]!["D"]);
+            Assert.Equal('B', result.Letter);
+            Assert.Equal(0.81, result.ChosenProbability);
+            Assert.Equal('A', result.StrategyChoice!.Letter);
+            Assert.Equal(0.64, result.StrategyChoice.ChosenProbability);
         }
 
         [Theory]

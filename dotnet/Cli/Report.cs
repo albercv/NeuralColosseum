@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using ArenaDecision.Core.Prompt;
 using ArenaDecision.Storage;
 
 namespace ArenaDecision.Cli
@@ -43,7 +44,8 @@ namespace ArenaDecision.Cli
 
         public static bool IsBot(string name) => System.Text.RegularExpressions.Regex.IsMatch(name, "^(RANDOM|SIMPLE)(-[0-9]+)?$");
 
-        public static string Render(IReadOnlyList<ResultRow> rows, IReadOnlyList<MatchRow>? matches = null)
+        public static string Render(IReadOnlyList<ResultRow> rows, IReadOnlyList<MatchRow>? matches = null,
+            IReadOnlyList<StrategyCountRow>? strategyCounts = null)
         {
             var sb = new StringBuilder();
             // no match info (old callers) keeps the milestone-1 verdict
@@ -63,6 +65,18 @@ namespace ArenaDecision.Cli
                 int fails = mine.Sum(x => x.Failures);
                 sb.AppendLine(name.PadRight(26) + perMatch.Count.ToString(Inv).PadRight(10) + F(pts).PadRight(12) + wins.ToString(Inv).PadRight(11)
                     + F(ms).PadRight(17) + (F(sec) + "%").PadRight(11) + fails.ToString(Inv));
+            }
+            if (strategyCounts != null)
+            {
+                foreach (var model in strategyCounts.Where(r => !IsBot(r.Name)).GroupBy(r => r.Name))
+                {
+                    var declared = model.Where(r => r.Letter.Length == 1 && StrategyPlan.FromLetter(r.Letter[0]).HasValue)
+                        .OrderBy(r => r.Letter).ToList();
+                    int total = declared.Sum(r => r.Count);
+                    if (total == 0) continue;
+                    sb.AppendLine(model.Key + " · estrategias (" + total.ToString(Inv) + "): " + string.Join(" · ", declared.Select(r =>
+                        StrategyPlan.Id(StrategyPlan.FromLetter(r.Letter[0])!.Value) + " " + F(100.0 * r.Count / total) + "%")));
+                }
             }
             if (matches != null)
             {

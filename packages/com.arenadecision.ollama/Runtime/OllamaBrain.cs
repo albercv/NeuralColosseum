@@ -22,8 +22,11 @@ namespace ArenaDecision.Ollama
 
         public async Task<BrainChoice> ChooseAsync(DecisionRequest r, CancellationToken ct)
         {
-            var res = await _client.SystemOneAsync(_model, r.Ficha, new[] { r.Question }, ct);
-            return res[r.Question.Name];
+            var strategy = r.StrategyQuestion;
+            var questions = strategy == null ? new[] { r.Question } : new[] { r.Question, strategy };
+            var res = await _client.SystemOneAsync(_model, r.Ficha, questions, ct);
+            var action = res[r.Question.Name];
+            return strategy == null ? action : new BrainChoice(action.Letter, action.Probabilities, action.Confidence, res[strategy.Name]);
         }
     }
 }

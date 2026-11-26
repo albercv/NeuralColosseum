@@ -18,6 +18,18 @@ namespace ArenaDecision.EditorTests
             SpanishText.Long(new DecisionOption('A', "x", new GameAction(k, 0, dir, target, cost), k), s, RulesConfig.Default);
 
         [Test]
+        public void StrategyCardShowsChosenProbability() =>
+            Assert.AreEqual("Estrategia: Sigilo (64 %)", SpanishText.PlanCard(new DeclaredPlan(FighterStrategy.Stealth, 0.64, 1)));
+
+        [Test]
+        public void StrategyNoticeUsesDisplayName_OnlyWhenThePlanChanges()
+        {
+            Assert.AreEqual("Flash cambia a Exterminio", SpanishText.PlanChange("Flash", FighterStrategy.Stealth, FighterStrategy.Extermination));
+            Assert.IsNull(SpanishText.PlanChange("Flash", null, FighterStrategy.Stealth));
+            Assert.IsNull(SpanishText.PlanChange("Flash", FighterStrategy.Stealth, FighterStrategy.Stealth));
+        }
+
+        [Test]
         public void Long_ShowsHumanPointsEvenWhenHiddenFromModels_AndOmitsZero()
         {
             var s = State();

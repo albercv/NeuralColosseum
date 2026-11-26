@@ -129,19 +129,20 @@ En el menú, cada asiento elige su personaje con el selector a la derecha (retra
 Cada asiento es una tarjeta con su color, el tipo, el modelo de IA (si lo es) y el personaje. El panel de ajustes reúne jugadores, rondas, semilla, «Puntos…», «Los modelos conocen los puntos» y sonido. Abajo están «Empezar» y «Salir» (cierra el programa).
 
 ### Pantalla de la partida
-- **Arriba**: la ronda («Ronda 3/15»), los controles de reproducción, «Abandonar» y el marcador, con el orden de turno, el color, la vida y los puntos de cada uno.
+- **Arriba**: la ronda («Ronda 3/15»), los controles de reproducción, «Abandonar» y el marcador, con el orden de turno, el color, la vida, los puntos y la estrategia declarada de cada luchador que tenga una.
 - **En el tablero**:
   - El luchador en turno lleva un halo blanco-cian.
   - Si además va ganando (la mayor puntuación entre los vivos y más de 0 puntos), el halo es dorado. Si hay empate en cabeza, cada líder recibe el halo dorado en su turno.
   - Cuando no es su turno, el que va ganando conserva una pequeña corona dorada junto a su nombre.
-- **Abajo a la izquierda**: la ficha del luchador activo, con su vida, sus PA, el tiempo pensando y sus estados («Lleva la llave», «Veneno 2 rondas», «Agotado»…).
+- **Abajo a la izquierda**: la ficha del luchador activo, con su vida, sus PA, el tiempo pensando, su estrategia con la probabilidad elegida («Estrategia: Sigilo (64 %)») y sus estados («Lleva la llave», «Veneno 2 rondas», «Agotado»…).
 - **Abajo a la derecha**:
   - las 3 opciones más probables de su última decisión, con su porcentaje;
   - «Por qué», una frase sobre lo que ha hecho;
   - «Juego», cómo reparte sus decisiones (ataque, acercamiento, premios, espera…).
-- **Arriba a la izquierda**: avisos de lo que pasa («Flash coge un cristal»…).
+- **Arriba a la izquierda**: avisos de lo que pasa («Flash coge un cristal», «Flash cambia a Exterminio»…).
 - **Al acabar** sale la pantalla de estadísticas:
   - una tabla por jugador, ordenada por puesto: puntos con su desglose (daño, eliminaciones, cristales, cofre, supervivencia), daño hecho y recibido, eliminaciones, premios, trampas pisadas, cofre, estado (vivo o en qué ronda y por quién fue eliminado), decisiones, fallos, tiempo medio por decisión y seguridad media;
+  - junto al desglose de puntos, la estrategia inicial y sus cambios con la ronda («Sigilo → Exterminio (R6)»);
   - un gráfico de puntos por ronda;
   - los botones «Revancha» (mismos jugadores), «Menú» y «Ver tablero».
 
@@ -174,7 +175,7 @@ Funciona también en directo, con las IAs jugando.
 | − / + | − / + | Velocidad, de x0,25 a x8 |
 | Directo | — | Vuelve al momento actual |
 
-La pausa solo para lo que ves: los modelos siguen pensando y sus jugadas esperan en cola. Un botón que no se puede usar en ese momento sale apagado. Si juegas tú, al volver atrás se oculta tu panel y reaparece al volver al directo.
+La pausa solo para lo que ves: los modelos siguen pensando y sus jugadas esperan en cola. Un botón que no se puede usar en ese momento sale apagado. Al retroceder ves la estrategia vigente en ese momento. Si juegas tú, al volver atrás se oculta tu panel y reaparece al volver al directo.
 
 ### Sonido
 Hay música de menú y de partida, una sintonía de victoria y efectos para cada acción. En el menú, la fila «Sonido» tiene Música, Efectos y Silenciar; se guarda.
@@ -190,6 +191,10 @@ En cada decisión el modelo recibe:
 - la lista de opciones con su resultado ya calculado: daño, si elimina, cuántos rivales podrán atacarle, si se acerca a la llave…
 
 Responde con una probabilidad para cada opción y se juega la elegida. Si hay muchas opciones, decide en dos pasos: primero el tipo de acción y después el objetivo o la dirección.
+
+En su primera decisión de las rondas 1, 6, 11, 16 y cada cinco a partir de ahí, el modelo recibe en la misma petición «What is your strategy for this match? If you already have a strategy, you may keep it or change it.». Si ese turno termina sin respuesta, la pregunta pasa a su siguiente decisión. Las opciones, en orden fijo, son Sigilo, Exterminio, Armamento, Diplomacia, Supervivencia y Oportunista. Diplomacia consiste en evitar enemistades y mantener una relación amistosa con los rivales.
+
+La ficha recuerda la estrategia vigente en una línea, por ejemplo `YOUR STRATEGY: stealth — stay unnoticed, keep to your area and look for treasures`. Azar declara Oportunista y Cazador declara Exterminio. El asiento humano queda sin declaración. El informe de la CLI muestra qué proporción de las declaraciones del lote corresponde a cada estrategia por modelo.
 
 ## 9. Para lanzar partidas
 

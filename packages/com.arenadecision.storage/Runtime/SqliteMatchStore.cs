@@ -107,6 +107,14 @@ namespace ArenaDecision.Storage
         public IReadOnlyList<MatchRow> Matches(long batchId) =>
             _db.Query<MatchRow>("SELECT * FROM matches WHERE batch_id = ? ORDER BY id", batchId);
 
+        public IReadOnlyList<StrategyCountRow> StrategyCounts(long batchId) =>
+            _db.Query<StrategyCountRow>(
+                "SELECT r.name AS Name, d.letter AS Letter, COUNT(*) AS Count FROM matches m "
+                + "JOIN turns t ON t.match_id = m.id JOIN decisions d ON d.turn_id = t.id "
+                + "JOIN results r ON r.match_id = m.id AND r.seat = t.fighter_id "
+                + "WHERE m.batch_id = ? AND d.question_name = ? AND d.error IS NULL AND d.option_text IS NOT NULL "
+                + "GROUP BY r.name, d.letter ORDER BY r.name, d.letter", batchId, StrategyPlan.QuestionName);
+
         public void Dispose() => _db.Dispose();
     }
 }

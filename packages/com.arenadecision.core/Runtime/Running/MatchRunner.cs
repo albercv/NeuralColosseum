@@ -47,6 +47,8 @@ namespace ArenaDecision.Core.Running
             var failures = new int[seats.Count];
             var thinkMs = seats.Select(_ => new List<double>()).ToList();
             var probs = seats.Select(_ => new List<double>()).ToList();
+            var strategies = new FighterStrategy?[seats.Count];
+            var nextStrategyRound = new int[seats.Count];
 
             void Flush()
             {
@@ -88,13 +90,13 @@ namespace ArenaDecision.Core.Running
                     var ask = new Stopwatch();
 
                     // Only brain interaction (ChooseAsync + letter check) is a turn failure; everything else propagates.
-                    async Task<DecisionOption?> Ask(string ficha, DecisionQuestion q, int step)
+                    async Task<DecisionOption?> Ask(string ficha, DecisionQuestion q, int step, DecisionQuestion? strategyQuestion = null)
                     {
                         ask.Restart();
                         BrainChoice? c = null; DecisionOption? o = null; string? err = null;
                         try
                         {
-                            c = await brain.ChooseAsync(new DecisionRequest(state, fid, ficha, q, _rules), cts.Token).ConfigureAwait(false);
+                            c = await brain.ChooseAsync(new DecisionRequest(state, fid, ficha, q, _rules, strategyQuestion), cts.Token).ConfigureAwait(false);
                             o = q.Options.FirstOrDefault(x => x.Letter == c.Letter);
                             if (o == null) err = "Unknown letter '" + c.Letter + "'";
                         }
@@ -113,20 +115,46 @@ namespace ArenaDecision.Core.Running
                             return null;
                         }
                         _store.RecordDecision(turnId, step, q, c, t, null);
+                        if (strategyQuestion != null)
+                        {
+                            var declaration = c!.StrategyChoice;
+                            var strategy = declaration == null ? null : StrategyPlan.FromLetter(declaration.Letter);
+                            if (declaration == null || strategy.HasValue)
+                            {
+                                // Keep the fixed cadence when a declaration was deferred past its scheduled round.
+                                nextStrategyRound[fid] = state.Round + 5 - (state.Round - 1) % 5;
+                                if (declaration != null)
+                                {
+                                    strategies[fid] = strategy;
+                                    // The action row already accounts for the time of this shared request.
+                                    _store.RecordDecision(turnId, step, strategyQuestion, declaration, TimeSpan.Zero, null);
+                                    _observer?.OnDecision(fid, strategyQuestion, declaration, TimeSpan.Zero);
+                                }
+                            }
+                            else
+                                _store.RecordDecision(turnId, step, strategyQuestion, null, TimeSpan.Zero, "Unknown letter '" + declaration.Letter + "'");
+                        }
                         _observer?.OnDecision(fid, q, c!, t);
                         probs[fid].Add(c!.ChosenProbability);
                         return o;
                     }
 
+                    bool firstDecision = true;
                     while (turnError == null && me.Alive && !engine.LevelOver)
                     {
                         var legal = Rules.LegalActions(state, fid, _rules);
                         if (legal.Count < 2) break; // only EndTurn: brain not called
-                        var ficha = FichaBuilder.Build(state, fid, _rules);
+                        var currentStrategy = strategies[fid];
+                        var ficha = FichaBuilder.Build(state, fid, _rules, currentStrategy);
                         var plan = QuestionBuilder.ForActions(state, legal, _rules, shuffleRng);
-                        var opt = await Ask(ficha, plan.First, 1).ConfigureAwait(false);
+                        var strategyQuestion = firstDecision && state.Round >= nextStrategyRound[fid] ? StrategyPlan.Question : null;
+                        firstDecision = false;
+                        var opt = await Ask(ficha, plan.First, 1, strategyQuestion).ConfigureAwait(false);
                         if (opt != null && opt.Action == null)
+                        {
+                            if (strategies[fid] != currentStrategy) ficha = FichaBuilder.Build(state, fid, _rules, strategies[fid]);
                             opt = await Ask(ficha, plan.Second(opt.Kind!.Value, shuffleRng), 2).ConfigureAwait(false);
+                        }
                         if (opt == null) break;
                         var action = opt.Action!;
                         if (action.Kind == ActionKind.EndTurn) break;

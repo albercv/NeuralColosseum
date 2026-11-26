@@ -95,4 +95,11 @@ namespace ArenaDecision.Storage
         [Column("mean_think_ms")] public double MeanThinkMs { get; set; }
         [Column("mean_chosen_prob")] public double MeanChosenProb { get; set; }
     }
+
+    public sealed class StrategyCountRow
+    {
+        public string Name { get; set; } = "";
+        public string Letter { get; set; } = "";
+        public int Count { get; set; }
+    }
 }
