@@ -75,6 +75,10 @@ namespace ArenaDecision.Live
             _round = AddLabel(head0, "round", "Ronda 1");
             _playback = new PlaybackBar(head0, _top);
             _abandon = AddButton(head0, "top-btn", "Abandonar", () => onAbandon?.Invoke());
+            var brand = Add(_top, "brand"); // absolute, top-left: the stream shows the app's name without moving the centred controls
+            brand.pickingMode = PickingMode.Ignore;
+            Add(brand, "brand-logo").style.backgroundImage = Resources.Load<Texture2D>("Arena/Logo");
+            AddLabel(brand, "brand-name", "Coliseo Neuronal");
             root.RegisterCallback<NavigationMoveEvent>(SwallowWhilePad, TrickleDown.TrickleDown); // arrows/Enter/Space belong to the pad, never to UI focus
             root.RegisterCallback<NavigationSubmitEvent>(SwallowWhilePad, TrickleDown.TrickleDown);
 

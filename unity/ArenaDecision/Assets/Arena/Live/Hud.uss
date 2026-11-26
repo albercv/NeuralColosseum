@@ -2,6 +2,9 @@
 
 .top { padding: 6px 16px; background-color: rgba(12, 14, 18, 0.82); }
 .top-head { flex-direction: row; justify-content: center; align-items: center; }
+.brand { position: absolute; left: 16px; top: 6px; flex-direction: row; align-items: center; }
+.brand-logo { width: 54px; height: 40px; margin-right: 8px; -unity-background-scale-mode: scale-to-fit; }
+.brand-name { color: #f4dca6; font-size: 22px; -unity-font-style: bold; margin: 0; padding: 0; }
 .round { color: rgb(201, 209, 217); font-size: 29px; -unity-font-style: bold; margin-right: 20px; width: 200px; -unity-text-align: middle-right; } /* fixed: «Ronda 9/15» → «Ronda 10/15» must not move the controls */
 .top-btn { font-size: 21px; color: rgb(255, 255, 255); background-color: rgb(42, 47, 55); border-width: 0; border-radius: 6px; padding: 2px 14px; margin: 0; }
 .top-btn:hover { background-color: rgb(110, 50, 55); }
