@@ -182,11 +182,30 @@ namespace ArenaDecision.Core.Running
                         return o;
                     }
 
+                    // Models answer proposals in a request of their own, before choosing an action:
+                    // the action is then built with the pact in force (and its betrayal hints).
+                    if (incoming.Length > 0 && me.CanProposePacts && me.Alive && !engine.LevelOver)
+                    {
+                        var questions = incoming.Select(p => PactQuestions.Reply(state, p, _rules)).ToList();
+                        var first = await Ask(FichaBuilder.Build(state, fid, _rules, strategies[fid]), questions[0], 0, null,
+                            questions.Skip(1).ToList()).ConfigureAwait(false);
+                        if (first != null)
+                        {
+                            Rules.AnswerPact(state, fid, incoming[0], first.Letter == 'A');
+                            for (int i = 1; i < incoming.Length; i++)
+                                if (diplomacyChoices != null && diplomacyChoices.TryGetValue(questions[i].Name, out var answer))
+                                    Rules.AnswerPact(state, fid, incoming[i], answer.Letter == 'A');
+                            Flush();
+                        }
+                        publishFirstAction = null; // a reply is not an action: the viewer ignores diplomacy decisions
+                        diplomacyChoices = null;
+                    }
+
                     bool firstDecision = true;
                     while (turnError == null && me.Alive && !engine.LevelOver)
                     {
                         var legal = Rules.LegalActions(state, fid, _rules);
-                        var replies = firstDecision && me.CanProposePacts ? incoming : Array.Empty<Pact>();
+                        var replies = Array.Empty<Pact>(); // answered above
                         var recipients = firstDecision && me.CanProposePacts ? Rules.PactRecipients(state, fid, _rules).ToArray() : Array.Empty<int>();
                         var diplomacy = replies.Select(p => PactQuestions.Reply(state, p, _rules)).ToList();
                         if (recipients.Length > 0) diplomacy.Add(PactQuestions.To(state, recipients));
@@ -211,8 +230,19 @@ namespace ArenaDecision.Core.Running
                                 if (Rules.PactRecipients(state, fid, _rules).Contains(recipient))
                                 {
                                     var offer = PactQuestions.Offer(state, fid, recipient, _rules, out var offers);
-                                    ficha = FichaBuilder.Build(state, fid, _rules, strategies[fid]);
-                                    var selected = await Ask(ficha, offer, nextStep++).ConfigureAwait(false);
+                                    DecisionOption? selected;
+                                    if (offer.Options.Count == 1)
+                                    {
+                                        // Picking the rival already picked its only affordable offer (a question needs two options).
+                                        selected = offer.Options[0];
+                                        _store.RecordDecision(turnId, nextStep++, offer,
+                                            new BrainChoice(selected.Letter, new Dictionary<char, double> { [selected.Letter] = 1 }, 1), TimeSpan.Zero, null);
+                                    }
+                                    else
+                                    {
+                                        ficha = FichaBuilder.Build(state, fid, _rules, strategies[fid]);
+                                        selected = await Ask(ficha, offer, nextStep++).ConfigureAwait(false);
+                                    }
                                     if (selected != null)
                                     {
                                         var terms = offers[selected.Letter - 'A'];

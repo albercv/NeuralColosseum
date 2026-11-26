@@ -31,7 +31,7 @@ namespace ArenaDecision.Core.Prompt
 
             int answerRound = s.Round + (s.TurnOrder.TakeWhile(id => id != proposer).Contains(recipient) ? 1 : 0);
             offers = available.ToArray();
-            return Make(OfferName, "What do you propose to " + partner + "? Pay now, no refund. " + BetrayalRule(c),
+            return Make(OfferName, "What do you propose to " + partner + "? You pay now, even if refused.",
                 available.Select(o => Terms(s, o.Rounds, o.Leader) + " ("
                     + Cost(o.Leader.HasValue ? c.AllianceCost : o.Rounds * c.PactCostPerRound, c)
                     + "), active until the end of round " + (answerRound + o.Rounds) + " if accepted"
@@ -43,8 +43,8 @@ namespace ArenaDecision.Core.Prompt
             int until = s.Round + p.Rounds;
             string proposer = s.Fighters[p.ProposerId].Name;
             return Make(ReplyPrefix + p.ProposerId, proposer + " proposes " + (p.LeaderId.HasValue ? "an " : "a ") + Terms(s, p.Rounds, p.LeaderId)
-                + ", active until the end of round " + until + " if accepted. Accept or reject before your action. "
-                + BetrayalRule(c) + (p.LeaderId.HasValue ? " " + Obligation(s.Fighters[p.LeaderId.Value].Name, proposer, until, c) : ""),
+                + ", active until the end of round " + until + " if accepted. Answer before your action."
+                + (p.LeaderId.HasValue ? " " + Obligation(s.Fighters[p.LeaderId.Value].Name, proposer, until, c) : ""),
                 new[] { "accept", "reject" });
         }
 
@@ -64,22 +64,20 @@ namespace ArenaDecision.Core.Prompt
         internal static string SettlementText(string partner, RulesConfig c)
         {
             string points = c.ModelsKnowPoints ? c.AllianceFailPoints + " points" : "points";
-            return "If only you fail, you give "
-                + partner + " " + points + "; if only " + partner + " fails, you receive " + points
-                + "; if neither of you does, you both lose " + points + ". Losses are capped at each fighter's score.";
+            return "If only you fail, you give " + partner + " " + points + "; if only " + partner + " fails, you get " + points
+                + "; if neither does, you both lose " + points + ".";
         }
 
         internal static string RulesText(RulesConfig c)
         {
             string points = c.ModelsKnowPoints ? c.AllianceFailPoints + " points" : "points";
-            return "Diplomacy: models pick a rival or nobody, then an affordable offer. A non-aggression pact lasts 1, 2 or 3 rounds ("
-                + Cost(c.PactCostPerRound, c) + " per round); an alliance lasts 1 round (" + Cost(c.AllianceCost, c)
-                + "). Only two non-leaders can ally against the unique positive points leader, fixed when proposed. "
-                + "Humans cannot join. Pay to propose, no refunds. One outgoing offer at a time. Recipients accept or reject on their next turn. "
-                + "Azar (RANDOM) accepts; Cazador (SIMPLE) rejects. Accepted in round R, it lasts until the end of round R + duration. Pacts are voluntary. " + BetrayalRule(c)
-                + " Old burn and poison ticks cannot betray. Both allies must damage their target before expiry. If one fails, it gives "
-                + points + " to the other; if both fail, each loses " + points
-                + ". Losses are capped at your score. No settlement on betrayal or if an ally or the target dies early.\n";
+            // Kept short: small models have a 2048-token prompt limit and this sits in every ficha.
+            return "Diplomacy: at the start of your turn you may offer one rival a deal (one pending offer at a time); it accepts or rejects on its next turn. "
+                + "You pay when offering, even if refused. Non-aggression pact: 1, 2 or 3 rounds, " + Cost(c.PactCostPerRound, c) + " per round. "
+                + "Alliance against the leader (the single fighter with the most points; neither ally may be it): 1 round, " + Cost(c.AllianceCost, c)
+                + "; both allies must damage the leader before it ends: if one fails it gives the other " + points + ", if both fail each loses "
+                + points + " (never below 0). A deal accepted in round R lasts until the end of round R + its rounds. " + BetrayalRule(c)
+                + " Azar accepts deals, Cazador rejects them, humans take none.\n";
         }
 
         internal static IEnumerable<string> Hints(MatchState s, GameAction action, RulesConfig c)

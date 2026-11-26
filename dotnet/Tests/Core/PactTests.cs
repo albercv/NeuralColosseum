@@ -347,9 +347,13 @@ namespace ArenaDecision.Tests.Core
                 Assert.Equal("action", from.Calls[0].Request.Question.Name);
                 Assert.NotNull(from.Calls[0].Request.StrategyQuestion);
                 Assert.Equal(PactQuestions.ToName, Assert.Single(from.Calls[0].Request.DiplomacyQuestions).Name);
-                Assert.Equal(PactQuestions.OfferName, from.Calls[1].Request.Question.Name);
-                Assert.Single(from.Calls[1].Request.Question.Options);
-                var reply = Assert.Single(to.Calls.SelectMany(call => call.Request.DiplomacyQuestions));
+                // 25 points buy only the 1-round pact: picking Kev picked it, no second request (a question needs two options).
+                Assert.DoesNotContain(from.Calls, call => call.Request.Question.Name == PactQuestions.OfferName);
+                // Kev answers in a request of its own, before its first action.
+                int replyAt = to.Calls.FindIndex(call => call.Request.Question.Name.StartsWith(PactQuestions.ReplyPrefix));
+                var reply = to.Calls[replyAt].Request.Question;
+                Assert.Empty(to.Calls[replyAt].Request.DiplomacyQuestions);
+                Assert.Equal("action", to.Calls[replyAt + 1].Request.Question.Name);
                 Assert.Equal("pact_reply_0", reply.Name);
                 Assert.Contains("Flash proposes a non-aggression pact for 1 round", reply.Instructions);
                 using var db = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly);
