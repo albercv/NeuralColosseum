@@ -77,7 +77,7 @@ namespace ArenaDecision.Tests.OllamaTests
             Assert.Equal(1, h.Calls);
             var questions = (JObject)JObject.Parse(h.Body)["questions"]!;
             Assert.Equal(new[] { "action", "strategy" }, questions.Properties().Select(p => p.Name));
-            Assert.Equal("diplomacy — avoid making enemies and keep rivals friendly", (string?)questions["strategy"]!["criteria"]!["D"]);
+            Assert.Equal("diplomacy — avoid making enemies and score from prizes while rivals fight each other", (string?)questions["strategy"]!["criteria"]!["D"]);
             Assert.Equal('B', result.Letter);
             Assert.Equal(0.81, result.ChosenProbability);
             Assert.Equal('A', result.StrategyChoice!.Letter);
