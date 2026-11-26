@@ -39,7 +39,11 @@ namespace ArenaDecision.Live
             public int TreasurePoints { get; }
             public int SurvivePoints { get; }
             public int LastStandingPoints { get; }
-            public int TotalPoints => DamagePoints + EliminationPoints + CrystalPoints + TreasurePoints + SurvivePoints + LastStandingPoints;
+            public int DiplomacyPoints { get; }
+            public int Proposed { get; }
+            public int Accepted { get; }
+            public int Betrayals { get; }
+            public int TotalPoints => DamagePoints + EliminationPoints + CrystalPoints + TreasurePoints + SurvivePoints + LastStandingPoints + DiplomacyPoints;
             public IReadOnlyList<int> PointsByRound { get; }
             public IReadOnlyList<DeclaredPlan> Plans { get; }
 
@@ -54,6 +58,7 @@ namespace ArenaDecision.Live
                 TookKey = tally.TookKey; OpenedChest = tally.OpenedChest;
                 DamagePoints = tally.DamagePoints; EliminationPoints = tally.EliminationPoints; CrystalPoints = tally.CrystalPoints;
                 TreasurePoints = tally.TreasurePoints; SurvivePoints = tally.SurvivePoints; LastStandingPoints = tally.LastStandingPoints;
+                DiplomacyPoints = tally.DiplomacyPoints; Proposed = tally.Proposed; Accepted = tally.Accepted; Betrayals = tally.Betrayals;
                 var points = (int[])tally.PointsByRound.Clone();
                 for (int i = 1; i < points.Length; i++) points[i] += points[i - 1];
                 PointsByRound = Array.AsReadOnly(points);
@@ -68,6 +73,7 @@ namespace ArenaDecision.Live
             public bool TookKey;
             public ChestContent? OpenedChest;
             public int DamagePoints, EliminationPoints, CrystalPoints, TreasurePoints, SurvivePoints, LastStandingPoints;
+            public int DiplomacyPoints, Proposed, Accepted, Betrayals;
             public readonly int[] PointsByRound;
 
             public Tally(int rounds) { PointsByRound = new int[rounds]; }
@@ -112,6 +118,18 @@ namespace ArenaDecision.Live
                     case GameEventKind.ChestOpened:
                         if (Enum.TryParse(e.Detail, out ChestContent content)) actor.OpenedChest = content;
                         actor.TreasurePoints += points = amount;
+                        break;
+                    case GameEventKind.PactProposed:
+                        actor.Proposed++;
+                        actor.DiplomacyPoints += points = amount;
+                        break;
+                    case GameEventKind.PactAccepted: actor.Accepted++; break;
+                    case GameEventKind.Betrayal: actor.Betrayals++; break;
+                    case GameEventKind.AllianceSettled:
+                        int recipientDelta = Pact.SettlementRecipientDelta(e);
+                        target.DiplomacyPoints += recipientDelta;
+                        if (rounds > 0) target.PointsByRound[Math.Min(e.Round, rounds) - 1] += recipientDelta;
+                        actor.DiplomacyPoints += points = amount;
                         break;
                     case GameEventKind.SurviveEnd: actor.SurvivePoints += points = amount; break;
                     case GameEventKind.LevelEnded:

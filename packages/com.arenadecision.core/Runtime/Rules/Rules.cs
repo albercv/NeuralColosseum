@@ -43,7 +43,8 @@ namespace ArenaDecision.Core.Game
             if (me.Potions > 0 && (me.Hp < c.MaxHp || me.PoisonRoundsLeft > 0)) Add(ActionKind.Heal, null, null, c.HealCost);
             Add(ActionKind.Detect, null, null, c.DetectCost);
             if (s.Chest != null && s.KeyCarrierId == me.Id && me.Pos.Manhattan(s.Chest.Pos) == 1) Add(ActionKind.OpenChest, null, null, c.OpenChestCost);
-            list.Add(new GameAction(ActionKind.EndTurn, me.Id, null, null, 0));
+            if (me.Wrath.Count != 0) FilterWrath(s, me, list, c);
+            if (me.Wrath.Count == 0 || list.Count == 0) list.Add(new GameAction(ActionKind.EndTurn, me.Id, null, null, 0));
             return list;
         }
 

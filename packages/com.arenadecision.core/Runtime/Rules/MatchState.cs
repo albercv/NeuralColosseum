@@ -21,6 +21,10 @@ namespace ArenaDecision.Core.Game
         /// <summary>Key lying on the floor, or null when carried or not spawned.</summary>
         public Coord? KeyPos { get; set; }
         public int KeyCarrierId { get; set; } = -1;
+        internal List<Pact> PendingPacts { get; } = new List<Pact>();
+        internal List<Pact> ActivePacts { get; } = new List<Pact>();
+        public IReadOnlyList<Pact> Proposals => PendingPacts;
+        public IReadOnlyList<Pact> Agreements => ActivePacts;
         public List<GameEvent> Events { get; } = new List<GameEvent>();
 
         public MatchState(ArenaMap map, IReadOnlyList<Fighter> fighters) { Map = map; Fighters = fighters; }

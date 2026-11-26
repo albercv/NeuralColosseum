@@ -43,6 +43,8 @@ Estos modelos de decisión **no escriben texto**: eligen una opción y dan proba
 - Una alianza se puede **respetar o romper** (traición).
 Se diseñará junto con la diplomacia del spec principal (§5.7).
 
+Implementado el 26-11-2026 con pactos de 1–3 rondas y alianzas de una ronda contra el líder único, propuestas de pago en dos pasos, aceptación o rechazo en el siguiente turno, liquidación por daño al objetivo e ira por traición. El visor muestra cada cambio y lo reconstruye al retroceder.
+
 ## 5. Fuera de esto
 Más de un cofre por partida, cofres trampa, robar la llave sin matar. Elegir clase de luchador.
 

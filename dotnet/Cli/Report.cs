@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using ArenaDecision.Core.Game;
 using ArenaDecision.Core.Prompt;
 using ArenaDecision.Storage;
 
@@ -45,7 +46,7 @@ namespace ArenaDecision.Cli
         public static bool IsBot(string name) => System.Text.RegularExpressions.Regex.IsMatch(name, "^(RANDOM|SIMPLE)(-[0-9]+)?$");
 
         public static string Render(IReadOnlyList<ResultRow> rows, IReadOnlyList<MatchRow>? matches = null,
-            IReadOnlyList<StrategyCountRow>? strategyCounts = null)
+            IReadOnlyList<StrategyCountRow>? strategyCounts = null, IReadOnlyList<DiplomacyCountRow>? diplomacyCounts = null)
         {
             var sb = new StringBuilder();
             // no match info (old callers) keeps the milestone-1 verdict
@@ -78,6 +79,13 @@ namespace ArenaDecision.Cli
                         StrategyPlan.Id(StrategyPlan.FromLetter(r.Letter[0])!.Value) + " " + F(100.0 * r.Count / total) + "%")));
                 }
             }
+            if (diplomacyCounts != null)
+                foreach (var name in names.Where(x => !IsBot(x)))
+                {
+                    int Count(GameEventKind kind) => diplomacyCounts.Where(r => r.Name == name && r.Kind == kind.ToString()).Sum(r => r.Count);
+                    sb.AppendLine($"{name} · propuestas {Count(GameEventKind.PactProposed)} · aceptadas {Count(GameEventKind.PactAccepted)}"
+                        + $" · rechazadas {Count(GameEventKind.PactRejected)} · traiciones {Count(GameEventKind.Betrayal)} · iras sufridas {Count(GameEventKind.WrathStarted)}");
+                }
             if (matches != null)
             {
                 if (matches.Select(m => m.PointsConfig ?? "").Distinct().Count() > 1)

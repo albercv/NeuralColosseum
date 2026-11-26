@@ -8,13 +8,15 @@ namespace ArenaDecision.Core.Brains
         public char Letter { get; }
         public IReadOnlyDictionary<char, double> Probabilities { get; }
         public double Confidence { get; }
+        public IReadOnlyDictionary<string, BrainChoice>? DiplomacyChoices { get; }
         public BrainChoice? StrategyChoice { get; }
         public double ChosenProbability => Probabilities.TryGetValue(Letter, out var p) ? p : 0;
 
-        public BrainChoice(char letter, IReadOnlyDictionary<char, double> probabilities, double confidence, BrainChoice? strategyChoice = null)
+        public BrainChoice(char letter, IReadOnlyDictionary<char, double> probabilities, double confidence, BrainChoice? strategyChoice = null,
+            IReadOnlyDictionary<string, BrainChoice>? diplomacyChoices = null)
         {
             Letter = letter; Probabilities = probabilities; Confidence = confidence;
-            StrategyChoice = strategyChoice;
+            StrategyChoice = strategyChoice; DiplomacyChoices = diplomacyChoices;
         }
     }
 }

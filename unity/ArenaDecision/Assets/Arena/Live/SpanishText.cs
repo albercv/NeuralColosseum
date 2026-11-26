@@ -244,8 +244,86 @@ namespace ArenaDecision.Live
         }
 
         /// <summary>HUD line for an event (display names), or null when the event has none. `humanId` = the seated human's fighter id: its own events read in second person.</summary>
+        public const string BetrayalMark = "◆";
+        public const string PactPerRoundField = "Pacto (por ronda)";
+        public const string AllianceCostField = "Alianza contra el líder";
+        public const string AllianceFailField = "Incumplir la alianza";
+        public const string DiplomacyPoints = "diplomacia";
+        public const string BetrayalTooltip = "Ha traicionado un pacto o una alianza";
+
+        public static string DiplomacyStats(int proposed, int accepted, int betrayals) =>
+            $"Propuestas {proposed} · Aceptadas {accepted} · ◆ {betrayals}";
+
+        public static string Diplomacy(PlaybackState state, int seat, IReadOnlyList<string> names, bool compact)
+        {
+            var parts = new List<string>();
+            foreach (var pair in state.Wrath[seat])
+                parts.Add(compact ? $"Ira → {names[pair.Key]} ({pair.Value})"
+                    : $"Ira contra {names[pair.Key]} · {pair.Value} {(pair.Value == 1 ? "turno" : "turnos")}");
+            foreach (var pact in state.Agreements)
+            {
+                if (!pact.Includes(seat)) continue;
+                string partner = names[pact.PartnerOf(seat)];
+                string until = compact ? $"hasta R{pact.UntilRound}" : $"hasta el final de la ronda {pact.UntilRound}";
+                parts.Add(pact.LeaderId is int leader
+                    ? (compact ? $"{partner} vs {names[leader]} · {until}" : $"Alianza con {partner} contra {names[leader]} · {until}")
+                    : $"Pacto con {partner} · {until}");
+            }
+            foreach (var pact in state.Proposals)
+            {
+                if (!pact.Includes(seat)) continue;
+                bool sent = pact.ProposerId == seat;
+                string partner = names[pact.PartnerOf(seat)];
+                string terms = pact.LeaderId is int leader ? $"alianza contra {names[leader]}" : $"pacto de {Rounds(pact.Rounds)}";
+                parts.Add(compact ? $"Pend. {(sent ? "→" : "←")} {partner}"
+                    : $"Pendiente {(sent ? "a" : "de")} {partner}: {terms}");
+            }
+            return string.Join(compact ? " | " : "\n", parts);
+        }
+
+        private static string Rounds(int rounds) => rounds + (rounds == 1 ? " ronda" : " rondas");
+
+        private static string PactNotice(GameEvent e, Pact pact, IReadOnlyList<string> names)
+        {
+            string from = names[pact.ProposerId], to = names[pact.RecipientId];
+            string leader = pact.LeaderId is int id ? names[id] : null;
+            switch (e.Kind)
+            {
+                case GameEventKind.PactProposed:
+                    string cost = e.Amount.GetValueOrDefault().ToString("+0;−0;0");
+                    return $"{from} propone a {to} " + (leader == null
+                        ? $"un pacto de no agresión de {Rounds(pact.Rounds)}" : $"aliarse contra {leader}") + $" ({cost})";
+                case GameEventKind.PactAccepted:
+                    return $"{to} acepta: " + (leader == null ? $"pacto con {from}" : $"alianza con {from} contra {leader}")
+                        + $" hasta el final de la ronda {pact.UntilRound}";
+                case GameEventKind.PactRejected: return $"{to} rechaza la propuesta de {from}";
+                case GameEventKind.PactLapsed: return $"La propuesta de {from} a {to} caduca";
+                case GameEventKind.PactEnded: return leader == null ? $"Termina el pacto entre {from} y {to}"
+                    : $"Termina la alianza entre {from} y {to} contra {leader}";
+                case GameEventKind.AllianceSettled:
+                    int first = e.Amount.GetValueOrDefault(), second = Pact.SettlementRecipientDelta(e);
+                    if (pact.ProposerHitLeader && pact.RecipientHitLeader)
+                        return $"Alianza cumplida: {from} y {to} atacaron a {leader}";
+                    if (!pact.ProposerHitLeader && !pact.RecipientHitLeader)
+                        return $"Ni {from} ni {to} cumplen la alianza: " + (first == second
+                            ? $"pierden {-first} puntos cada uno" : $"{from} pierde {-first} puntos y {to} pierde {-second}");
+                    return pact.ProposerHitLeader ? $"{to} no cumple la alianza: da {-second} puntos a {from}"
+                        : $"{from} no cumple la alianza: da {-first} puntos a {to}";
+                default: return null;
+            }
+        }
+
         public static string Notice(GameEvent e, IReadOnlyList<string> names, RulesConfig c, int humanId = -1)
         {
+            if (Pact.FromEvent(e) is Pact pact) return PactNotice(e, pact, names);
+            if (e.Kind == GameEventKind.Betrayal)
+            {
+                string victim = names[e.TargetId.Value];
+                int turns = e.Amount.GetValueOrDefault();
+                return $"{BetrayalMark} {names[e.ActorId]} traiciona a {victim}" + (turns > 0
+                    ? $": {victim} entra en ira {turns} {(turns == 1 ? "turno" : "turnos")}" : "");
+            }
+            if (e.Kind == GameEventKind.WrathEnded) return $"{names[e.ActorId]} sale de la ira";
             bool me(int? id) => humanId >= 0 && id == humanId; // the seated human reads their own notices in second person
             string N(int? id) => id is int i && i >= 0 && i < names.Count ? names[i] : "?";
             switch (e.Kind)

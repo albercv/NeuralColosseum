@@ -26,11 +26,11 @@ namespace ArenaDecision.Tests.Core
 
         [Fact] public void Defaults_AndPointsText()
         {
-            Assert.Equal("surviveEnd=50;crystal=50;damage=1;kill=50;lastStanding=50;chestTreasure=150;rounds=15;modelsKnowPoints=1", C.PointsText());
+            Assert.Equal("surviveEnd=50;crystal=50;damage=1;kill=50;lastStanding=50;chestTreasure=150;pactPerRound=25;alliance=50;allianceFail=100;rounds=15;modelsKnowPoints=1", C.PointsText());
             var c = new RulesConfig { SurviveEndPoints = 7, CrystalPoints = 3, PointsPerDamage = 2, KillPoints = 0, LastStandingPoints = 9, ChestTreasurePoints = 4 };
-            Assert.Equal("surviveEnd=7;crystal=3;damage=2;kill=0;lastStanding=9;chestTreasure=4;rounds=15;modelsKnowPoints=1", c.PointsText());
+            Assert.Equal("surviveEnd=7;crystal=3;damage=2;kill=0;lastStanding=9;chestTreasure=4;pactPerRound=25;alliance=50;allianceFail=100;rounds=15;modelsKnowPoints=1", c.PointsText());
             Assert.Equal(2, C.OpenChestCost); Assert.Equal(6, C.ChestKeyMinSteps);
-            Assert.Equal("m3.2-2026-11-25", ArenaDecision.Core.Running.MatchRunner.RulesVersion);
+            Assert.Equal("m3.3-2026-11-26", ArenaDecision.Core.Running.MatchRunner.RulesVersion);
         }
 
         // ---- prizes ----

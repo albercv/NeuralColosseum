@@ -195,7 +195,7 @@ namespace ArenaDecision.Tests.Core
 
         [Fact] public void PointsText_RecordsTheRoundLimitAndDisclosureSetting()
         {
-            Assert.EndsWith(";chestTreasure=150;rounds=15;modelsKnowPoints=1", C.PointsText());
+            Assert.EndsWith(";chestTreasure=150;pactPerRound=25;alliance=50;allianceFail=100;rounds=15;modelsKnowPoints=1", C.PointsText());
             Assert.EndsWith(";rounds=9;modelsKnowPoints=0", new RulesConfig { MaxRounds = 9, ModelsKnowPoints = false }.PointsText());
         }
 

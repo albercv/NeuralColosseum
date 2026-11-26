@@ -17,17 +17,18 @@ namespace ArenaDecision.Live
         private static readonly int MaxHp = RulesConfig.Default.MaxHp, MaxAp = RulesConfig.Default.ActionPoints;
         public const string Warning = "❗";
 
-        private sealed class Seat { public VisualElement Box, Fill, Plan; public Label Warn, Pts, PlanName; }
+        private sealed class Seat { public VisualElement Box, Fill, Plan; public Label Warn, Pts, PlanName, Diplomacy, Betrayal; }
 
         public Action onAbandon, onRematch, onMenu; // set by ArenaBootstrap
         public Action<float, float, float> onLayout; // (scoreboard, card, choice panel) as fractions of the screen; for the camera fit
         public Func<bool> canRematch; // false when there is nothing to replay (the match never started)
 
         private VisualElement _middle, _card, _top, _seatBox, _pips, _choice, _padTargets, _abandon, _endButtons, _rematch;
-        private VisualElement _notes;
+        private VisualElement _notes, _endDiplomacyNotes;
         private Label _legend, _chestLine;
         private readonly List<KeyValuePair<float, Label>> _noteList = new List<KeyValuePair<float, Label>>();
-        private Label _why, _strategy, _plan, _fx, _cardDot, _round, _overlay, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
+        private Label _why, _strategy, _plan, _cardDiplomacy, _fx, _cardDot, _round, _overlay, _error, _cardName, _cardModel, _hp, _ap, _think, _optTitle;
+        private PlaybackState _diplomacy;
         private readonly List<Seat> _seats = new List<Seat>();
         private readonly List<VisualElement> _optFill = new List<VisualElement>();
         private readonly List<Label> _optLabel = new List<Label>();
@@ -111,6 +112,11 @@ namespace ArenaDecision.Live
             _think = AddLabel(left, "stat", "");
             _plan = AddLabel(left, "card-plan", "");
             _fx = AddLabel(left, "stat", ""); _fx.AddToClassList("fx");
+            var diplomacy = new ScrollView(ScrollViewMode.Vertical);
+            diplomacy.AddToClassList("card-diplomacy");
+            diplomacy.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            left.Add(diplomacy);
+            _cardDiplomacy = AddLabel(diplomacy, "card-diplomacy-text", "");
 
             var right = Add(card, "card-right");
             _optTitle = AddLabel(right, "opt-title", "Opciones más probables de su última decisión");
@@ -125,6 +131,7 @@ namespace ArenaDecision.Live
             ShowOptions(null);
             ShowWhy(null, null);
             _stats = new MatchStatsView(root, () => onRematch?.Invoke(), () => onMenu?.Invoke());
+            _endDiplomacyNotes = Add(root, "notes");
             foreach (var e in new[] { root, _top, card }) e.RegisterCallback<GeometryChangedEvent>(_ => ReportLayout());
         }
 
@@ -137,7 +144,11 @@ namespace ArenaDecision.Live
             float w = tree.layout.width, h = tree.layout.height;
             if (!(w > 0) || !(h > 0)) return;
             float top = _top.layout.height / h, bottom = _card.layout.height / h;
-            if (!float.IsNaN(top)) _stats.SetTop(_top.layout.height);
+            if (!float.IsNaN(top))
+            {
+                _stats.SetTop(_top.layout.height);
+                _endDiplomacyNotes.style.top = _top.layout.height + 12f;
+            }
             onLayout?.Invoke(float.IsNaN(top) ? 0 : top, float.IsNaN(bottom) ? 0 : bottom, ChoiceRefWidth / w);
         }
 
@@ -156,11 +167,19 @@ namespace ArenaDecision.Live
                 dot.style.backgroundColor = Palette.ForSeat(i);
                 // The strategy goes under the name: beside it, four seats no longer fit one row.
                 var id = Add(s.Box, "seat-id");
-                AddLabel(id, "name", names[i]);
+                var nameRow = Add(id, "seat-name-row");
+                s.Betrayal = AddLabel(nameRow, "seat-betrayal", SpanishText.BetrayalMark);
+                s.Betrayal.tooltip = SpanishText.BetrayalTooltip;
+                s.Betrayal.pickingMode = PickingMode.Position;
+                Keep(s.Betrayal, false);
+                AddLabel(nameRow, "name", names[i]);
                 s.Plan = Add(id, "seat-plan");
                 Add(s.Plan, "plan-dot");
                 s.PlanName = AddLabel(s.Plan, "plan-name", "");
                 Keep(s.Plan, false); // hidden but keeps its line: the scoreboard height never jumps
+                s.Diplomacy = AddLabel(Add(id, "seat-diplomacy-line"), "seat-diplomacy", "");
+                s.Diplomacy.pickingMode = PickingMode.Position;
+                Keep(s.Diplomacy, false);
                 var hp = Add(s.Box, "hp");
                 s.Fill = Add(hp, "hp-fill");
                 s.Warn = AddLabel(s.Box, "warn", "");
@@ -188,6 +207,26 @@ namespace ArenaDecision.Live
                 s.Box.EnableInClassList("seat--dead", !f.Alive);
             }
             RefreshCard();
+        }
+
+        internal void SetDiplomacy(PlaybackState state)
+        {
+            _diplomacy = state;
+            for (int i = 0; i < _seats.Count; i++)
+            {
+                var seat = _seats[i];
+                seat.Diplomacy.text = SpanishText.Diplomacy(state, i, _names, compact: true);
+                seat.Diplomacy.tooltip = SpanishText.Diplomacy(state, i, _names, compact: false);
+                Keep(seat.Diplomacy, seat.Diplomacy.text.Length > 0);
+                Keep(seat.Betrayal, state.Betrayed[i]);
+            }
+            RefreshDiplomacyCard();
+        }
+
+        private void RefreshDiplomacyCard()
+        {
+            if (_active < 0 || _diplomacy == null) return;
+            _cardDiplomacy.text = SpanishText.Diplomacy(_diplomacy, _active, _names, compact: false);
         }
 
         public void SetActive(int id)
@@ -328,7 +367,13 @@ namespace ArenaDecision.Live
 
         internal void ShowEnd(string text, MatchStats stats)
         {
-            ClearNotices();
+            for (int i = 0; i < _noteList.Count;)
+            {
+                var note = _noteList[i].Value;
+                note.RemoveFromHierarchy();
+                if (note.ClassListContains("note-diplomacy")) { _endDiplomacyNotes.Add(note); i++; }
+                else _noteList.RemoveAt(i);
+            }
             HideOverlay();
             Keep(_abandon, false);
             _stats.Present(text, stats, _names, _labels, canRematch?.Invoke() ?? true);
@@ -351,9 +396,9 @@ namespace ArenaDecision.Live
         {
             foreach (var s in _seats) s.Box.RemoveFromHierarchy();
             _seats.Clear();
-            _names = null; _labels = null; _snap = null; _lastTop = null; _lastWhy = _lastStrategy = _lastPlan = null; _active = -1;
+            _names = null; _labels = null; _snap = null; _diplomacy = null; _lastTop = null; _lastWhy = _lastStrategy = _lastPlan = null; _active = -1;
             HideOverlay();
-            _notes.Clear(); _noteList.Clear(); Show(_legend, false); ShowChest(null);
+            ClearNotices(); Show(_legend, false); ShowChest(null);
             _round.text = "Ronda 1";
             _stats.Hide();
             foreach (var e in new[] { _overlay, _error }) { e.text = ""; Show(e, false); }
@@ -365,7 +410,7 @@ namespace ArenaDecision.Live
 
         private void ClearCard()
         {
-            _cardName.text = _cardModel.text = _cardDot.text = _hp.text = _ap.text = _think.text = _fx.text = _plan.text = "";
+            _cardName.text = _cardModel.text = _cardDot.text = _hp.text = _ap.text = _think.text = _fx.text = _plan.text = _cardDiplomacy.text = "";
             _cardDot.style.backgroundColor = StyleKeyword.Null;
             for (int i = 0; i < MaxAp; i++) _pips[i].EnableInClassList("pip--on", false);
             ShowOptions(null);
@@ -382,6 +427,7 @@ namespace ArenaDecision.Live
             if (state.Round > 0) SetRound(state.Round);
             _active = -1;
             SetFighters(state.Fighters);
+            SetDiplomacy(state);
             for (int i = 0; i < state.Cards.Length; i++)
             {
                 var card = state.Cards[i];
@@ -411,10 +457,12 @@ namespace ArenaDecision.Live
         public void ShowChest(string text) { _chestLine.text = text ?? ""; Show(_chestLine, text != null); }
 
         /// <summary>One line in the notice stack under the overlay; fades out after a few seconds, at most five at a time.</summary>
-        public void Notice(string text)
+        public void Notice(string text, bool diplomacy = false)
         {
             if (string.IsNullOrEmpty(text) || _notes == null) return;
-            _noteList.Add(new KeyValuePair<float, Label>(Time.time + 4f, AddLabel(_notes, "note", text)));
+            var label = AddLabel(_notes, "note", text);
+            label.EnableInClassList("note-diplomacy", diplomacy);
+            _noteList.Add(new KeyValuePair<float, Label>(Time.time + 4f, label));
             while (_noteList.Count > 5) { _noteList[0].Value.RemoveFromHierarchy(); _noteList.RemoveAt(0); }
         }
 
@@ -436,6 +484,7 @@ namespace ArenaDecision.Live
             _cardDot.text = _names[_active].Substring(0, 1);
             _cardDot.style.backgroundColor = Palette.ForSeat(_active);
             _cardName.text = _names[_active];
+            RefreshDiplomacyCard();
             _cardModel.text = _labels != null && _active < _labels.Length ? _labels[_active] : "";
             _hp.text = "Vida " + f.Hp + (Palette.HpWarning(f.Hp, MaxHp) ? " " + Warning : "");
             _hp.style.color = Palette.HpBar(f.Hp, MaxHp);

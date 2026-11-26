@@ -153,6 +153,7 @@ namespace ArenaDecision.Live
 
         public void OnDecision(int fighterId, DecisionQuestion q, BrainChoice c, TimeSpan think)
         {
+            if (PactQuestions.IsDiplomacy(q.Name)) return;
             if (q.Name == StrategyPlan.QuestionName)
             {
                 if (StrategyPlan.FromLetter(c.Letter) is FighterStrategy declared)
@@ -222,8 +223,37 @@ namespace ArenaDecision.Live
             var snap = Snap(); // state after the whole batch; shown from its first event on
             var traps = TrapSnaps(_state);
             var more = AnimationMap.Concurrent(events);
-            for (int i = 0; i < events.Count; i++) Q(new LiveItem { Kind = ItemKind.Event, Event = events[i], Snap = snap, Traps = traps, More = more[i], Aim = _aim });
+            var snaps = DiplomacySnapshots(events, snap, MatchRules);
+            for (int i = 0; i < events.Count; i++) Q(new LiveItem { Kind = ItemKind.Event, Event = events[i], Snap = snaps?[i] ?? snap, Traps = traps, More = more[i], Aim = _aim });
             _aim = -1;
+        }
+
+        // Preserve the event boundary when a batch contains several point changes from diplomacy.
+        private static FighterSnap[][] DiplomacySnapshots(IReadOnlyList<GameEvent> events, FighterSnap[] final, RulesConfig rules)
+        {
+            if (final == null || events.Count < 2 || !events.Any(e => e.Kind == GameEventKind.PactProposed
+                || e.Kind == GameEventKind.AllianceSettled)) return null;
+            var snapshots = new FighterSnap[events.Count][];
+            var current = final;
+            for (int i = events.Count - 1; i >= 0; i--)
+            {
+                snapshots[i] = current;
+                var e = events[i];
+                int amount = e.Amount.GetValueOrDefault();
+                int actorDelta = e.Kind switch
+                {
+                    GameEventKind.Damaged when e.ActorId != e.TargetId => amount * rules.PointsPerDamage,
+                    GameEventKind.Eliminated or GameEventKind.PrizeTaken or GameEventKind.ChestOpened or GameEventKind.SurviveEnd
+                        or GameEventKind.LevelEnded or GameEventKind.PactProposed or GameEventKind.AllianceSettled => amount,
+                    _ => 0
+                };
+                int recipientDelta = Pact.SettlementRecipientDelta(e);
+                if (actorDelta == 0 && recipientDelta == 0) continue;
+                current = (FighterSnap[])current.Clone();
+                current[e.ActorId].Points -= actorDelta;
+                if (recipientDelta != 0) current[e.TargetId.Value].Points -= recipientDelta;
+            }
+            return snapshots;
         }
 
         public void Finish(MatchResult r)
@@ -607,6 +637,9 @@ namespace ArenaDecision.Live
                     if (first && !_firstDecisionShot) { _firstDecisionShot = true; Shot("01-first-decision.png", 0.25f); }
                     return DecisionWait;
                 case ItemKind.Event:
+                    if (it.Event.Kind >= GameEventKind.PactProposed ||
+                        (it.Event.Kind == GameEventKind.TurnEnded && _state.Wrath[it.Event.ActorId].Count > 0))
+                        hud.SetDiplomacy(_state);
                     { float w = PlayEvent(it.Event, it.More, it.Aim); if (it.Traps != null) DrawTraps(); return it.More ? 0 : w; }
                 case ItemKind.HumanChoice:
                     if (!first || human == null || it.Request == null || !it.Request.IsOpen) return 0;
@@ -673,7 +706,7 @@ namespace ArenaDecision.Live
                     if (e.Kind == GameEventKind.Damaged && delay > 0f) audioView.Play(AudioMap.Hurt, delay);
                 }
             }
-            if (_names != null) hud.Notice(SpanishText.Notice(e, _names, _rules, ViewerId));
+            if (_names != null) hud.Notice(SpanishText.Notice(e, _names, _rules, ViewerId), e.Kind >= GameEventKind.PactProposed);
             if (_chest != null && ChestState.IsChestEvent(e.Kind))
             {
                 _chest.Apply(e);

@@ -154,6 +154,7 @@ namespace ArenaDecision.Tests.Storage
                 {
                     Assert.Null(s.Get("x"));
                     var c = RulesConfig.Default; c.SurviveEndPoints = 7; c.CrystalPoints = 0; c.PointsPerDamage = 1000; c.KillPoints = 3; c.LastStandingPoints = 9;
+                    c.PactCostPerRound = 12; c.AllianceCost = 13; c.AllianceFailPoints = 14;
                     PointsSettings.Save(s, c);
                     s.Set("x", "1"); s.Set("x", "2");
                 }
@@ -161,10 +162,11 @@ namespace ArenaDecision.Tests.Storage
                 {
                     Assert.Equal("2", s.Get("x"));
                     var c = PointsSettings.Load(s);
-                    Assert.Equal("surviveEnd=7;crystal=0;damage=1000;kill=3;lastStanding=9;chestTreasure=150;rounds=15;modelsKnowPoints=1", c.PointsText());
+                    Assert.Equal("surviveEnd=7;crystal=0;damage=1000;kill=3;lastStanding=9;chestTreasure=150;pactPerRound=12;alliance=13;allianceFail=14;rounds=15;modelsKnowPoints=1", c.PointsText());
                     s.Set("points.surviveEnd", "-1"); s.Set("points.roundAlive", "5"); s.Set("points.crystal", "abc"); s.Set("points.damage", "1001");
-                    s.Set("points.kill", "12.5"); // lastStanding stays valid
-                    Assert.Equal("surviveEnd=50;crystal=50;damage=1;kill=50;lastStanding=9;chestTreasure=150;rounds=15;modelsKnowPoints=1", PointsSettings.Load(s).PointsText());
+                    s.Set("points.kill", "12.5"); // lastStanding and the alliance cost stay valid
+                    s.Set("points.pactPerRound", "-8"); s.Set("points.allianceFail", "9999");
+                    Assert.Equal("surviveEnd=50;crystal=50;damage=1;kill=50;lastStanding=9;chestTreasure=150;pactPerRound=25;alliance=13;allianceFail=100;rounds=15;modelsKnowPoints=1", PointsSettings.Load(s).PointsText());
                 }
                 using (var s = new SqliteSettings(path + ".none"))
                     Assert.Equal(RulesConfig.Default.PointsText(), PointsSettings.Load(s).PointsText());
@@ -182,7 +184,7 @@ namespace ArenaDecision.Tests.Storage
                 using (var store = new SqliteMatchStore(path))
                     await new MatchRunner(cfg, store, null, TimeSpan.FromSeconds(5)).RunAsync(store.BeginBatch("b"), 5UL, Bots(), CancellationToken.None);
                 using var db = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly);
-                Assert.Equal("surviveEnd=50;crystal=77;damage=1;kill=50;lastStanding=50;chestTreasure=150;rounds=15;modelsKnowPoints=1", db.ExecuteScalar<string>("select points_config from matches"));
+                Assert.Equal("surviveEnd=50;crystal=77;damage=1;kill=50;lastStanding=50;chestTreasure=150;pactPerRound=25;alliance=50;allianceFail=100;rounds=15;modelsKnowPoints=1", db.ExecuteScalar<string>("select points_config from matches"));
             }
             finally { Cleanup(path); }
         }

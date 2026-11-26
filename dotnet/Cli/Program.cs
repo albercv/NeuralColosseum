@@ -112,7 +112,7 @@ namespace ArenaDecision.Cli
             int batch = Args.PosInt(Get(o, "batch"), "batch");
             var rows = store.Results(batch);
             if (rows.Count == 0) { Console.Error.WriteLine("lote " + batch + " no existe"); return 1; }
-            Console.Write(Report.Render(rows, store.Matches(batch), store.StrategyCounts(batch)));
+            Console.Write(Report.Render(rows, store.Matches(batch), store.StrategyCounts(batch), store.DiplomacyCounts(batch)));
             return 0;
         }
     }

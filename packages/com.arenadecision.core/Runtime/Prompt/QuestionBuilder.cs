@@ -24,32 +24,42 @@ namespace ArenaDecision.Core.Prompt
         {
             var actions = _legal.Where(a => a.Kind == kind).ToList();
             if (actions.Count < 2) throw new InvalidOperationException("Kind " + kind + " has fewer than 2 legal actions");
-            return QuestionBuilder.Make("target", "Pick which one.", actions, a => new DecisionOption(' ', a.Describe(_s, _c), a, a.Kind), shuffleRng);
+            return QuestionBuilder.Make("target", "Pick which one.", actions, a => new DecisionOption(' ', QuestionBuilder.Describe(a, _s, _c), a, a.Kind), shuffleRng);
         }
     }
 
     public static class QuestionBuilder
     {
         public const int MaxOptions = 26;
-        /// <summary>Option texts are cut here (never reached by real games: the longest Move option with three hints is far shorter).</summary>
+        /// <summary>Option texts are cut here after adding any tactical hints.</summary>
         public const int MaxOptionChars = 400;
         private const string ActionInstructions = "Pick the action that best helps you stay alive and finish with the most points among survivors.";
 
-        public static ActionQuestionPlan ForActions(MatchState s, IReadOnlyList<GameAction> legal, RulesConfig c, SeededRng shuffleRng)
+        public static ActionQuestionPlan ForActions(MatchState s, IReadOnlyList<GameAction> legal, RulesConfig c, SeededRng shuffleRng) =>
+            ForActions(s, legal, c, shuffleRng, allowSingle: false);
+
+        internal static ActionQuestionPlan ForActions(MatchState s, IReadOnlyList<GameAction> legal, RulesConfig c, SeededRng shuffleRng, bool allowSingle)
         {
-            if (legal.Count < 2) throw new ArgumentException("Need at least 2 legal actions", nameof(legal));
+            if (legal.Count == 0 || (!allowSingle && legal.Count == 1))
+                throw new ArgumentException(allowSingle ? "Need a legal action" : "Need at least 2 legal actions", nameof(legal));
             if (legal.Count <= MaxOptions)
                 return new ActionQuestionPlan(s, c, legal, Make("action", ActionInstructions, legal,
-                    a => new DecisionOption(' ', a.Describe(s, c), a, a.Kind), shuffleRng), false);
+                    a => new DecisionOption(' ', Describe(a, s, c), a, a.Kind), shuffleRng), false);
 
             var kinds = legal.Select(a => a.Kind).Distinct().ToList();
             var first = Make("action", ActionInstructions, kinds, k =>
             {
                 var of = legal.Where(a => a.Kind == k).ToList();
-                if (of.Count == 1) return new DecisionOption(' ', of[0].Describe(s, c), of[0], k);
+                if (of.Count == 1) return new DecisionOption(' ', Describe(of[0], s, c), of[0], k);
                 return new DecisionOption(' ', Label(k) + " - choose which next (" + of.Count + " options)", null, k);
             }, shuffleRng);
             return new ActionQuestionPlan(s, c, legal, first, true);
+        }
+
+        internal static string Describe(GameAction a, MatchState s, RulesConfig c)
+        {
+            var hints = string.Join("; ", PactQuestions.Hints(s, a, c));
+            return hints.Length == 0 ? a.Describe(s, c) : hints + " — " + a.Describe(s, c);
         }
 
         // Letters are assigned after shuffling.

@@ -29,6 +29,10 @@ namespace ArenaDecision.Core.Game
         public int HealCost { get; set; } = 3;
         public int HealAmount { get; set; } = 25;
         public int PointsPerDamage { get; set; } = 1;
+        public int PactCostPerRound { get; set; } = 25;
+        public int AllianceCost { get; set; } = 50;
+        public int AllianceFailPoints { get; set; } = 100;
+        public int WrathTurns { get; set; } = 3;
         public int KillPoints { get; set; } = 50;
         public int LastStandingPoints { get; set; } = 50;
         /// <summary>Paid once, at the end of the match, to every fighter still alive (before LastStanding).</summary>
@@ -56,7 +60,7 @@ namespace ArenaDecision.Core.Game
         public string PointsText() =>
             "surviveEnd=" + SurviveEndPoints + ";crystal=" + CrystalPoints + ";damage=" + PointsPerDamage
             + ";kill=" + KillPoints + ";lastStanding=" + LastStandingPoints
-            + ";chestTreasure=" + ChestTreasurePoints + ";rounds=" + MaxRounds
+            + ";chestTreasure=" + ChestTreasurePoints + ";pactPerRound=" + PactCostPerRound + ";alliance=" + AllianceCost + ";allianceFail=" + AllianceFailPoints + ";rounds=" + MaxRounds
             + ";modelsKnowPoints=" + (ModelsKnowPoints ? "1" : "0");
 
         public static RulesConfig Default => new RulesConfig();

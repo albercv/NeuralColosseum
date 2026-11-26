@@ -14,7 +14,7 @@ namespace ArenaDecision.Core.Running
     /// <summary>Plays one whole level-1 match: preload, think clock, questions, actions, store and observer.</summary>
     public sealed class MatchRunner
     {
-        public const string RulesVersion = "m3.2-2026-11-25";
+        public const string RulesVersion = "m3.3-2026-11-26";
 
         private readonly RulesConfig _rules;
         private readonly IMatchStore _store;
@@ -40,6 +40,11 @@ namespace ArenaDecision.Core.Running
             var gameRng = new SeededRng(seed);
             var shuffleRng = gameRng.Fork(1);
             var state = StateFactory(names, gameRng);
+            for (int i = 0; i < seats.Count; i++)
+            {
+                state.Fighters[i].IsHuman = seats[i] is IHumanBrain;
+                state.Fighters[i].CanProposePacts = seats[i] is IModelBrain && !state.Fighters[i].IsHuman;
+            }
             var engine = new MatchEngine(state, _rules, gameRng);
             long matchId = _store.BeginMatch(batchId, seed, RulesVersion, names, _rules.PointsText());
             OnMatchInitialized?.Invoke(state);
@@ -83,20 +88,38 @@ namespace ArenaDecision.Core.Running
                 long turnId = _store.RecordTurn(matchId, state.Round, fid, load);
                 _observer?.OnTurnStarted(fid, load);
                 var think = Stopwatch.StartNew();
+                var incoming = state.Proposals.Where(p => p.RecipientId == fid).ToArray();
+                if (brain is RandomBot || brain is SimpleBot)
+                {
+                    foreach (var p in incoming)
+                    {
+                        bool accept = brain is RandomBot;
+                        var q = PactQuestions.Reply(state, p, _rules);
+                        char letter = accept ? 'A' : 'B';
+                        var choice = new BrainChoice(letter, new Dictionary<char, double> { [letter] = 1 }, 1);
+                        _store.RecordDecision(turnId, 1, q, choice, TimeSpan.Zero, null);
+                        Rules.AnswerPact(state, fid, p, accept);
+                    }
+                    Flush();
+                }
 
                 using (var cts = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
                     cts.CancelAfter(_turnLimit);
                     var ask = new Stopwatch();
 
+                    IReadOnlyDictionary<string, BrainChoice>? diplomacyChoices = null;
+                    Action? publishFirstAction = null;
+
                     // Only brain interaction (ChooseAsync + letter check) is a turn failure; everything else propagates.
-                    async Task<DecisionOption?> Ask(string ficha, DecisionQuestion q, int step, DecisionQuestion? strategyQuestion = null)
+                    async Task<DecisionOption?> Ask(string ficha, DecisionQuestion q, int step, DecisionQuestion? strategyQuestion = null,
+                        IReadOnlyList<DecisionQuestion>? diplomacyQuestions = null)
                     {
                         ask.Restart();
                         BrainChoice? c = null; DecisionOption? o = null; string? err = null;
                         try
                         {
-                            c = await brain.ChooseAsync(new DecisionRequest(state, fid, ficha, q, _rules, strategyQuestion), cts.Token).ConfigureAwait(false);
+                            c = await brain.ChooseAsync(new DecisionRequest(state, fid, ficha, q, _rules, strategyQuestion, diplomacyQuestions), cts.Token).ConfigureAwait(false);
                             o = q.Options.FirstOrDefault(x => x.Letter == c.Letter);
                             if (o == null) err = "Unknown letter '" + c.Letter + "'";
                         }
@@ -111,6 +134,9 @@ namespace ArenaDecision.Core.Running
                         if (err != null)
                         {
                             _store.RecordDecision(turnId, step, q, null, t, err);
+                            if (diplomacyQuestions != null)
+                                foreach (var question in diplomacyQuestions)
+                                    _store.RecordDecision(turnId, step, question, null, TimeSpan.Zero, err);
                             turnError = err;
                             return null;
                         }
@@ -134,8 +160,25 @@ namespace ArenaDecision.Core.Running
                             else
                                 _store.RecordDecision(turnId, step, strategyQuestion, null, TimeSpan.Zero, "Unknown letter '" + declaration.Letter + "'");
                         }
-                        _observer?.OnDecision(fid, q, c!, t);
-                        probs[fid].Add(c!.ChosenProbability);
+                        if (diplomacyQuestions?.Count > 0)
+                            publishFirstAction = () => _observer?.OnDecision(fid, q, c!, t);
+                        else _observer?.OnDecision(fid, q, c!, t);
+                        if (!PactQuestions.IsDiplomacy(q.Name)) probs[fid].Add(c!.ChosenProbability);
+                        diplomacyChoices = null;
+                        if (diplomacyQuestions != null)
+                        {
+                            var valid = new Dictionary<string, BrainChoice>();
+                            foreach (var question in diplomacyQuestions)
+                            {
+                                BrainChoice? answer = null;
+                                c!.DiplomacyChoices?.TryGetValue(question.Name, out answer);
+                                bool known = answer != null && question.Options.Any(x => x.Letter == answer.Letter);
+                                _store.RecordDecision(turnId, step, question, known ? answer : null, TimeSpan.Zero,
+                                    known ? null : answer == null ? "Missing answer" : "Unknown letter '" + answer.Letter + "'");
+                                if (known) valid.Add(question.Name, answer!);
+                            }
+                            diplomacyChoices = valid;
+                        }
                         return o;
                     }
 
@@ -143,17 +186,49 @@ namespace ArenaDecision.Core.Running
                     while (turnError == null && me.Alive && !engine.LevelOver)
                     {
                         var legal = Rules.LegalActions(state, fid, _rules);
-                        if (legal.Count < 2) break; // only EndTurn: brain not called
+                        var replies = firstDecision && me.CanProposePacts ? incoming : Array.Empty<Pact>();
+                        var recipients = firstDecision && me.CanProposePacts ? Rules.PactRecipients(state, fid, _rules).ToArray() : Array.Empty<int>();
+                        var diplomacy = replies.Select(p => PactQuestions.Reply(state, p, _rules)).ToList();
+                        if (recipients.Length > 0) diplomacy.Add(PactQuestions.To(state, recipients));
+                        if (legal.Count == 1 && legal[0].Kind == ActionKind.EndTurn && diplomacy.Count == 0) break;
                         var currentStrategy = strategies[fid];
                         var ficha = FichaBuilder.Build(state, fid, _rules, currentStrategy);
-                        var plan = QuestionBuilder.ForActions(state, legal, _rules, shuffleRng);
+                        var plan = QuestionBuilder.ForActions(state, legal, _rules, shuffleRng, allowSingle: true);
                         var strategyQuestion = firstDecision && state.Round >= nextStrategyRound[fid] ? StrategyPlan.Question : null;
                         firstDecision = false;
-                        var opt = await Ask(ficha, plan.First, 1, strategyQuestion).ConfigureAwait(false);
+                        var opt = await Ask(ficha, plan.First, 1, strategyQuestion, diplomacy).ConfigureAwait(false);
+                        int nextStep = 2;
+                        if (diplomacyChoices != null && diplomacy.Count > 0)
+                        {
+                            for (int i = 0; i < replies.Length; i++)
+                                if (diplomacyChoices.TryGetValue(diplomacy[i].Name, out var answer))
+                                    Rules.AnswerPact(state, fid, replies[i], answer.Letter == 'A');
+                            Flush();
+
+                            if (diplomacyChoices.TryGetValue(PactQuestions.ToName, out var targetChoice) && targetChoice.Letter != 'A')
+                            {
+                                int recipient = recipients[targetChoice.Letter - 'B'];
+                                if (Rules.PactRecipients(state, fid, _rules).Contains(recipient))
+                                {
+                                    var offer = PactQuestions.Offer(state, fid, recipient, _rules, out var offers);
+                                    ficha = FichaBuilder.Build(state, fid, _rules, strategies[fid]);
+                                    var selected = await Ask(ficha, offer, nextStep++).ConfigureAwait(false);
+                                    if (selected != null)
+                                    {
+                                        var terms = offers[selected.Letter - 'A'];
+                                        Rules.ProposePact(state, fid, recipient, terms.Rounds, terms.Leader, _rules);
+                                        Flush();
+                                    }
+                                }
+                            }
+                        }
+                        publishFirstAction?.Invoke();
+                        publishFirstAction = null;
+                        if (turnError != null) break;
                         if (opt != null && opt.Action == null)
                         {
-                            if (strategies[fid] != currentStrategy) ficha = FichaBuilder.Build(state, fid, _rules, strategies[fid]);
-                            opt = await Ask(ficha, plan.Second(opt.Kind!.Value, shuffleRng), 2).ConfigureAwait(false);
+                            if (diplomacy.Count > 0 || strategies[fid] != currentStrategy) ficha = FichaBuilder.Build(state, fid, _rules, strategies[fid]);
+                            opt = await Ask(ficha, plan.Second(opt.Kind!.Value, shuffleRng), nextStep).ConfigureAwait(false);
                         }
                         if (opt == null) break;
                         var action = opt.Action!;

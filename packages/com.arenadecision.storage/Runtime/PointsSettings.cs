@@ -21,13 +21,17 @@ namespace ArenaDecision.Storage
             c.KillPoints = Read(s, "points.kill", c.KillPoints);
             c.LastStandingPoints = Read(s, "points.lastStanding", c.LastStandingPoints);
             c.ChestTreasurePoints = Read(s, "points.chestTreasure", c.ChestTreasurePoints);
+            c.PactCostPerRound = Read(s, "points.pactPerRound", c.PactCostPerRound);
+            c.AllianceCost = Read(s, "points.alliance", c.AllianceCost);
+            c.AllianceFailPoints = Read(s, "points.allianceFail", c.AllianceFailPoints);
             c.ModelsKnowPoints = LoadModelsKnowPoints(s);
             return c;
         }
 
         public static void Save(SqliteSettings s, RulesConfig c)
         {
-            foreach (var v in new[] { c.SurviveEndPoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints, c.ChestTreasurePoints })
+            foreach (var v in new[] { c.SurviveEndPoints, c.CrystalPoints, c.PointsPerDamage, c.KillPoints, c.LastStandingPoints, c.ChestTreasurePoints,
+                c.PactCostPerRound, c.AllianceCost, c.AllianceFailPoints })
                 if (v < 0 || v > 1000) throw new System.ArgumentOutOfRangeException(nameof(c), v, "points must be 0-1000");
             s.Set("points.surviveEnd", c.SurviveEndPoints.ToString(CultureInfo.InvariantCulture));
             s.Set("points.crystal", c.CrystalPoints.ToString(CultureInfo.InvariantCulture));
@@ -35,6 +39,9 @@ namespace ArenaDecision.Storage
             s.Set("points.kill", c.KillPoints.ToString(CultureInfo.InvariantCulture));
             s.Set("points.lastStanding", c.LastStandingPoints.ToString(CultureInfo.InvariantCulture));
             s.Set("points.chestTreasure", c.ChestTreasurePoints.ToString(CultureInfo.InvariantCulture));
+            s.Set("points.pactPerRound", c.PactCostPerRound.ToString(CultureInfo.InvariantCulture));
+            s.Set("points.alliance", c.AllianceCost.ToString(CultureInfo.InvariantCulture));
+            s.Set("points.allianceFail", c.AllianceFailPoints.ToString(CultureInfo.InvariantCulture));
         }
 
         public const int MinRounds = 5, MaxRoundsLimit = 50;

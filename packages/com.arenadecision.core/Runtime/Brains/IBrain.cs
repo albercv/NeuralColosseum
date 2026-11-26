@@ -5,6 +5,9 @@ using System.Threading.Tasks;
 
 namespace ArenaDecision.Core.Brains
 {
+    public interface IModelBrain : IBrain { }
+    public interface IHumanBrain : IBrain { }
+
     public interface IBrain
     {
         string Name { get; }

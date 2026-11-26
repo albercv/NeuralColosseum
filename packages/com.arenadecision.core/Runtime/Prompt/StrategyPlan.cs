@@ -16,7 +16,7 @@ namespace ArenaDecision.Core.Prompt
             "stay away from rivals and score from prizes and the chest",
             "score from damage and eliminations by hunting every rival",
             "get the chest and the best weapons, then score with them",
-            "avoid making enemies and score from prizes while rivals fight each other",
+            "make non-aggression pacts and score from prizes while rivals fight each other",
             "avoid fights to protect your hp and your lead; scores little by itself",
             "score by attacking the weakest rival when it pays off",
         };
