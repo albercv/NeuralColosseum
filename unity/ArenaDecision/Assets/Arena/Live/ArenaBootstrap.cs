@@ -49,9 +49,24 @@ namespace ArenaDecision.Live
 
         private static readonly string[] SizeArgs = { "-screen-width", "-screen-height", "-screen-fullscreen", "-window-mode" };
 
-        /// <summary>Plain double-click launch: ignore window prefs that automation runs may have saved (a tiny 1280x720 window on Retina).</summary>
+        /// <summary>Plain double-click launch: the menu's «Pantalla completa» choice wins over window prefs that automation runs may have saved (a tiny 1280x720 window on Retina).</summary>
         public static bool ShouldForceFullScreen(bool batchMode, string[] args) =>
             !batchMode && !args.Any(a => Array.IndexOf(SizeArgs, a) >= 0);
+
+        /// <summary>PlayerPrefs key of the menu's «Pantalla completa» switch (1 = full screen, the default).</summary>
+        public const string FullScreenKey = "ArenaFullScreen";
+
+        /// <summary>What the screen is set to (the switch shows it; Screen.fullScreenMode only changes a frame later).</summary>
+        public static bool FullScreen { get; private set; }
+
+        /// <summary>Full screen at the display's size, or a 1920x1080 window (the size the OBS command uses). `save`: remember it for the next plain launch.</summary>
+        public static void SetScreenMode(bool full, bool save = false)
+        {
+            FullScreen = full;
+            if (save) { PlayerPrefs.SetInt(FullScreenKey, full ? 1 : 0); PlayerPrefs.Save(); }
+            if (full) Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
+            else Screen.SetResolution(Math.Min(1920, Display.main.systemWidth), Math.Min(1080, Display.main.systemHeight), FullScreenMode.Windowed);
+        }
 
         /// <summary>The menu path plays with the points saved in «Puntos…»; -arenaRoster automation with the defaults (like the CLI) unless -arenaUseSavedPoints.</summary>
         public static bool UseSavedPoints(bool rosterGiven, string[] args) => !rosterGiven || Array.IndexOf(args, "-arenaUseSavedPoints") >= 0;
@@ -60,7 +75,8 @@ namespace ArenaDecision.Live
         {
             Application.runInBackground = true; // the player keeps playing when launched unfocused from a shell
             if (ShouldForceFullScreen(Application.isBatchMode, Environment.GetCommandLineArgs()))
-                Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
+                SetScreenMode(PlayerPrefs.GetInt(FullScreenKey, 1) != 0);
+            else FullScreen = Screen.fullScreenMode != FullScreenMode.Windowed; // size given on the command line (OBS): keep it
             string shots = null; bool quitAtEnd = false, rosterGiven = false;
             try
             {
