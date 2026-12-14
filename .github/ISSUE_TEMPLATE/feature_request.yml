@@ -1,0 +1,15 @@
+name: Idea / Propuesta
+description: A new rule, model, screen or tool. / Una regla, modelo, pantalla o herramienta nueva.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea / La idea
+      description: What you would like and why it makes the game or the benchmark better. / Qué te gustaría y por qué mejora el juego o el banco de pruebas.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives / Alternativas

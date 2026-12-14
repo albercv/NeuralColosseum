@@ -1,0 +1,18 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  dotnet-tests:
+    # macOS: the storage tests load the system SQLite the way the game does.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test rules engine, prompts, storage and CLI
+        run: dotnet test dotnet/ArenaDecision.sln

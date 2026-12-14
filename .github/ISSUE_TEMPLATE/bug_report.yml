@@ -1,0 +1,27 @@
+name: Bug report / Error
+description: Something doesn't work as it should. / Algo no funciona como debería.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / ¿Qué ha pasado?
+      description: What you did, what you expected and what you saw. Screenshots help. / Qué hiciste, qué esperabas y qué viste. Las capturas ayudan.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce / Cómo reproducirlo
+      description: Fighters (roster), seed and round if you know them. / Luchadores, semilla y ronda si los sabes.
+  - type: input
+    id: version
+    attributes:
+      label: Version, macOS and Ollama / Versión, macOS y Ollama
+      placeholder: v0.1.0 · macOS 26.1 · Ollama 0.40.16
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: ~/Library/Logs/DefaultCompany/ArenaDecision/Player.log
+      render: text
