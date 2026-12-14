@@ -77,7 +77,7 @@ namespace ArenaDecision.Live
             if (ShouldForceFullScreen(Application.isBatchMode, Environment.GetCommandLineArgs()))
                 SetScreenMode(PlayerPrefs.GetInt(FullScreenKey, 1) != 0);
             else FullScreen = Screen.fullScreenMode != FullScreenMode.Windowed; // size given on the command line (OBS): keep it
-            string shots = null; bool quitAtEnd = false, rosterGiven = false;
+            string shots = null, frames = null; bool quitAtEnd = false, rosterGiven = false;
             try
             {
                 var a = Environment.GetCommandLineArgs();
@@ -97,6 +97,7 @@ namespace ArenaDecision.Live
                         case "-arenaDb": { var v = Value(a, ref i); if (v != null) dbPath = v; break; }
                         case "-arenaOllama": { var v = Value(a, ref i); if (v != null) ollamaUrl = v; break; }
                         case "-arenaScreenshots": shots = Value(a, ref i); break;
+                        case "-arenaFrames": frames = Value(a, ref i); break;
                         case "-arenaRounds":
                         {
                             var v = Value(a, ref i);
@@ -113,6 +114,7 @@ namespace ArenaDecision.Live
                 _audio.Configure(_db, player.view.cam, Application.isBatchMode || Array.IndexOf(a, "-arenaMute") >= 0);
                 player.audioView = _audio;
                 player.Configure(shots, quitAtEnd);
+                player.ConfigureFrames(frames);
                 var hud = player.hud;
                 hud.BindAudio(_audio);
                 hud.BindPlayback(player);

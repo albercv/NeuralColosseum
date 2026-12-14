@@ -327,6 +327,18 @@ namespace ArenaDecision.Live
         private readonly List<KeyValuePair<float, string>> _shots = new List<KeyValuePair<float, string>>();
         private float _quitAt = float.MaxValue;
 
+        private string _framesDir;
+        private int _frame;
+        private float _nextFrame;
+
+        /// <summary>-arenaFrames: one capture every 0.2 s of real time while a match is on screen (frames for a demo GIF).</summary>
+        public void ConfigureFrames(string framesDir)
+        {
+            if (string.IsNullOrEmpty(framesDir)) return;
+            _framesDir = Path.GetFullPath(framesDir);
+            Directory.CreateDirectory(_framesDir);
+        }
+
         public void Configure(string shotsDir, bool quitAtEnd)
         {
             _quitAtEnd = quitAtEnd;
@@ -459,6 +471,11 @@ namespace ArenaDecision.Live
             hud.Tick();
             // A menu (including its points modal) ends the viewer session before showing its UI.
             if (!_matchActive) return;
+            if (_framesDir != null && Time.unscaledTime >= _nextFrame)
+            {
+                _nextFrame = Time.unscaledTime + 0.2f;
+                ScreenCapture.CaptureScreenshot(Path.Combine(_framesDir, "f" + (_frame++).ToString("D5") + ".png"));
+            }
             hud.PollPlaybackKeys();
             if (AtHead && !_paused) TickAutomation();
             if (_choosing && !_shown.IsOpen) CloseChoice(); // answered elsewhere or cancelled (abandon, turn limit, shutdown)
@@ -491,7 +508,7 @@ namespace ArenaDecision.Live
             hud.SetChoiceVisible(CanChoose);
             if (previous != _position) RefreshPlayback();
             // Automation (-arenaScreenshots) ignores the pointer: stray touchpad scrolls must not zoom its captures.
-            view.PollBoard(hud, _state.Terminal == null && _shotsDir == null);
+            view.PollBoard(hud, _state.Terminal == null && _shotsDir == null && _framesDir == null);
         }
 
         private void RoundFive()
