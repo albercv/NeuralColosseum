@@ -12,6 +12,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
 </p>
 
+<p align="center">📖 <a href="https://evolve2digital.com/en/blog/ollama-decision-models-watch-them-fight-in-a-video-game">Read the story: Ollama decision models, watch them fight in a video game</a></p>
+
 <p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
 
 ## Install (macOS)

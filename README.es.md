@@ -12,6 +12,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="Licencia MIT"></a>
 </p>
 
+<p align="center">📖 <a href="https://evolve2digital.com/es/blog/modelos-de-decision-de-ia-miralos-decidir-en-un-videojuego">Lee el artículo: modelos de decisión de IA, míralos decidir en un videojuego</a></p>
+
 <p align="center"><a href="README.md">English</a> · <b>Español</b></p>
 
 ## Instalar (macOS)
