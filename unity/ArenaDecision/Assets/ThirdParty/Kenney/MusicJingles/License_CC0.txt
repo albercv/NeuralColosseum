@@ -2,6 +2,8 @@ https://kenney.nl/assets/music-jingles
 
 ChestAppears.ogg from Audio/Pizzicato jingles/jingles_PIZZI12.ogg
 Victory.ogg from Audio/Pizzicato jingles/jingles_PIZZI03.ogg
+Betrayal.ogg from jingles_STEEL07.ogg, Wrath.ogg from jingles_HIT01.ogg, AllianceKept.ogg from jingles_STEEL09.ogg
+(the pact sounds come from the same pack as published by Kenney on OpenGameArt: https://opengameart.org/content/85-short-music-jingles)
 
 Music Jingles
 

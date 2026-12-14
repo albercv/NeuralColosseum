@@ -5,6 +5,11 @@ Detect.ogg from Audio/question_002.ogg
 UiClick.ogg from Audio/click_001.ogg
 YourTurn.ogg from Audio/confirmation_003.ogg
 RoundStart.ogg from Audio/tick_001.ogg
+PactProposed.ogg from Audio/question_001.ogg
+PactAccepted.ogg from Audio/confirmation_002.ogg
+PactRejected.ogg from Audio/error_006.ogg
+PactEnded.ogg from Audio/drop_002.ogg
+AllianceBroken.ogg from Audio/error_003.ogg
 
 Interface Sounds (1.0)
 

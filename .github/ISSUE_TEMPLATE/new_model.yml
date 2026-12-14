@@ -1,0 +1,19 @@
+name: Model report / Informe de modelo
+description: Results of a decision model you ran in the arena. / Resultados de un modelo de decisión que has probado.
+labels: [models]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Ollama tag / Etiqueta de Ollama
+      placeholder: tev1:4b-nvfp4
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Results / Resultados
+      description: Output of `probe` and `report`, and anything odd you saw. / Salida de `probe` y `report`, y lo raro que hayas visto.
+      render: text
+    validations:
+      required: true
