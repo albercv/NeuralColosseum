@@ -279,7 +279,8 @@ namespace ArenaDecision.Live
         internal void ShowPlan(int id, DeclaredPlan? plan)
         {
             var seat = _seats[id];
-            seat.PlanName.text = plan.HasValue ? SpanishText.PlanName(plan.Value.Strategy) : "";
+            int nextRound = plan.HasValue ? plan.Value.Round + 5 - (plan.Value.Round - 1) % 5 : 0;
+            seat.PlanName.text = plan.HasValue ? SpanishText.PlanName(plan.Value.Strategy) + " · hasta R" + nextRound : "";            
             seat.Plan.tooltip = plan.HasValue ? SpanishText.PlanDescription(plan.Value.Strategy) : "";
             Keep(seat.Plan, plan.HasValue);
             _playback.RefreshTooltip(seat.Plan);
